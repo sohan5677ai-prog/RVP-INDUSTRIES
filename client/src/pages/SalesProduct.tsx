@@ -1447,7 +1447,14 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                     {hasBroker && <TableCell className="text-muted-foreground">{o.broker?.name ?? '-'}</TableCell>}
                     <TableCell className="text-muted-foreground">{o.destination ?? '-'}</TableCell>
                     <TableCell className="text-right font-mono tabular-nums font-medium">{toTonnes(o.tonnageKg).toFixed(2)} t</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">{toTonnes(dispatchedKg).toFixed(2)} t</TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">
+                      {toTonnes(dispatchedKg).toFixed(2)} t
+                      {!!o.qtyAdjustKg && (
+                        <div className="text-[10px] font-sans text-muted-foreground" title={o.qtyAdjustNote ?? undefined}>
+                          incl. {o.qtyAdjustKg > 0 ? '+' : '−'}{toTonnes(Math.abs(o.qtyAdjustKg)).toFixed(2)} t adj.
+                        </div>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
                       {remainingKg > 0
                         ? <span className="text-amber-600 dark:text-amber-400">{toTonnes(remainingKg).toFixed(2)} t</span>

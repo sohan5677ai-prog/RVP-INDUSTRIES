@@ -478,3 +478,13 @@ describe('Krishi Nutrition HSN code pinning', () => {
     expect(resolveProductHsn(null, defaultPappuTax, false)).toBe('120799');
   });
 });
+
+describe('orderFilledKg', () => {
+  it('sums lorries plus the quantity adjustment', async () => {
+    const { orderFilledKg } = await import('./calc.js');
+    expect(orderFilledKg({ dispatches: [{ weightKg: 26000 }, { weightKg: 29290 }], qtyAdjustKg: 4710 })).toBe(60000);
+    expect(orderFilledKg({ dispatches: [{ weightKg: 29000 }, { weightKg: 29000 }], qtyAdjustKg: -4710 })).toBe(53290);
+    expect(orderFilledKg({ dispatches: [{ weightKg: 1000 }] })).toBe(1000);
+    expect(orderFilledKg({ dispatches: null, qtyAdjustKg: null })).toBe(0);
+  });
+});

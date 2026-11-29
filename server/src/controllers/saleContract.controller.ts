@@ -6,7 +6,7 @@ import { logger } from '../lib/logger.js';
 import { clearCache } from '../lib/cache.js';
 import { fyLabelShort, istFinancialYearStart, istMidnight } from '../lib/istDate.js';
 import { allocateSaleOrderNumber, releaseSaleSerial } from '../lib/saleOrderNumber.js';
-import { isSaleOrderFulfilled } from '../lib/calc.js';
+import { isSaleOrderFulfilled, orderFilledKg } from '../lib/calc.js';
 import { closeTolerancePctFor } from '../services/delivery.service.js';
 import { whatsappService } from '../services/whatsapp.service.js';
 import { getCompanyProfileRow } from './settings.controller.js';
@@ -65,6 +65,8 @@ const contractInclude = {
       status: true,
       closedAt: true,
       closeReason: true,
+      qtyAdjustKg: true,
+      qtyAdjustNote: true,
       dispatches: {
         orderBy: { dispatchDate: 'asc' },
         select: { id: true, dispatchDate: true, weightKg: true, vehicleNumber: true, invoiceNumber: true, status: true },
@@ -82,7 +84,8 @@ async function actorName(req: Request): Promise<string | null> {
   return u?.name ?? null;
 }
 
-const dispatchedOf = (o: { dispatches: { weightKg: number }[] }) => o.dispatches.reduce((s, d) => s + d.weightKg, 0);
+// Lifted against the contract: lorries plus any manual quantity adjustment.
+const dispatchedOf = (o: { dispatches: { weightKg: number }[]; qtyAdjustKg?: number | null }) => orderFilledKg(o);
 const isOpenOrder = (o: { closedAt: Date | null; status: string }) =>
   o.closedAt == null && (o.status === 'PENDING' || o.status === 'PARTIAL');
 
@@ -636,7 +639,7 @@ export async function linkableSaleOrders(req: Request, res: Response) {
     orderBy: { saleDate: 'desc' },
     take: 200,
     select: {
-      id: true, orderNumber: true, saleDate: true, tonnageKg: true, ratePerKg: true, status: true, closedAt: true,
+      id: true, orderNumber: true, saleDate: true, tonnageKg: true, ratePerKg: true, status: true, closedAt: true, qtyAdjustKg: true,
       dispatches: { select: { weightKg: true } },
     },
   });

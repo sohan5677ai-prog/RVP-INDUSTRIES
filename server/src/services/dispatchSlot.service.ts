@@ -1,5 +1,6 @@
 import type { Prisma, DispatchSlotStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
+import { orderFilledKg } from '../lib/calc.js';
 import { HttpError } from '../lib/httpError.js';
 import { istCalendar, istMidnight } from '../lib/istDate.js';
 import { nextDaySequence } from '../lib/lorryCode.js';
@@ -111,6 +112,7 @@ async function orderRoom(saleOrderId: string, excludeSlotId?: string) {
       id: true,
       tonnageKg: true,
       closedAt: true,
+      qtyAdjustKg: true,
       buyer: { select: { name: true } },
       dispatches: { select: { weightKg: true } },
     },
@@ -118,7 +120,7 @@ async function orderRoom(saleOrderId: string, excludeSlotId?: string) {
   if (!order) throw new HttpError(404, 'Sale order not found');
   if (order.closedAt) throw new HttpError(400, 'That sale order is closed');
 
-  const dispatchedKg = order.dispatches.reduce((s, d) => s + d.weightKg, 0);
+  const dispatchedKg = orderFilledKg(order);
   const remainingKg = Math.max(0, order.tonnageKg - dispatchedKg);
   const alreadyPlanned = await plannedKgForOrder(order.id, excludeSlotId);
   return { order, unplannedKg: remainingKg - alreadyPlanned };
@@ -256,6 +258,7 @@ export const SLOT_INCLUDE = {
       saleDate: true,
       reminderDate: true,
       closedAt: true,
+      qtyAdjustKg: true,
       buyer: { select: { id: true, name: true, city: true } },
       dispatches: { select: { weightKg: true } },
     },
@@ -268,7 +271,7 @@ export type SlotWithOrder = Prisma.DispatchSlotGetPayload<{ include: typeof SLOT
 /** Shape the client reads: the slot plus the few order facts its card shows. */
 export function serializeSlot(slot: SlotWithOrder) {
   const { saleOrder, ...rest } = slot;
-  const dispatchedKg = saleOrder.dispatches.reduce((s, d) => s + d.weightKg, 0);
+  const dispatchedKg = orderFilledKg(saleOrder);
   return {
     ...rest,
     dateKey: slotDateKey(slot.date),
@@ -304,6 +307,7 @@ export async function buildBacklog() {
       destination: true,
       reminderDate: true,
       dueDays: true,
+      qtyAdjustKg: true,
       buyer: { select: { id: true, name: true, city: true } },
       dispatches: { select: { weightKg: true } },
       dispatchSlots: {
@@ -315,7 +319,7 @@ export async function buildBacklog() {
 
   return orders
     .map((o) => {
-      const dispatchedKg = o.dispatches.reduce((s, d) => s + d.weightKg, 0);
+      const dispatchedKg = orderFilledKg(o);
       const remainingKg = Math.max(0, o.tonnageKg - dispatchedKg);
       const plannedKg = o.dispatchSlots.reduce((s, d) => s + d.plannedKg, 0);
       return {

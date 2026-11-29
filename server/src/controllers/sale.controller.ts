@@ -33,6 +33,7 @@ import {
   saleCloseToleranceKg,
   DEFAULT_SALE_CLOSE_TOLERANCE_PCT,
   DEFAULT_SALE_CLOSE_TOLERANCE_BYPRODUCT_PCT,
+  orderFilledKg,
 } from '../lib/calc.js';
 import {
   flatTripFreight,
@@ -112,9 +113,10 @@ export async function deriveDestinationFreight(buyer: Party, weightKg: number, p
  * silently vanishing.
  */
 function withFulfilment<
-  T extends { tonnageKg: number; closedAt?: Date | null; dispatches?: { weightKg: number; status?: string }[]; status?: string },
+  T extends { tonnageKg: number; closedAt?: Date | null; dispatches?: { weightKg: number; status?: string }[]; status?: string; qtyAdjustKg?: number | null },
 >(order: T) {
-  const dispatchedKg = (order.dispatches ?? []).reduce((s, d) => s + d.weightKg, 0);
+  // Includes any manual quantity adjustment (kg carried on another order's lorry).
+  const dispatchedKg = orderFilledKg(order);
   const balanceKg = Math.max(0, order.tonnageKg - dispatchedKg);
   const closed = order.closedAt != null;
   const status = closed && (order.status === 'PARTIAL' || order.status === 'PENDING')
@@ -730,7 +732,7 @@ export async function updateSaleOrder(req: Request, res: Response) {
   const stamps = dispatchedKg > 0 ? {} : await currentCostStamps(destination ?? effectiveDestination, priceType);
 
   const tolerancePct = await closeTolerancePctFor(data.product);
-  const isFulfilled = isSaleOrderFulfilled(data.tonnageKg, dispatchedKg, tolerancePct);
+  const isFulfilled = isSaleOrderFulfilled(data.tonnageKg, orderFilledKg(order), tolerancePct);
   const isClosed = order.closedAt != null || isFulfilled;
   const status = dispatchedKg === 0
     ? 'PENDING'
@@ -1072,7 +1074,7 @@ export async function dispatchSaleOrder(req: Request, res: Response) {
   // the configured tolerance of the booked tonnage - 24.87 t against a 25 t husk
   // order IS the whole order, and holding 130 kg open forever helps nobody. A
   // wider gap needs the user to say so, by ticking "final lorry for this order".
-  const totalDispatchedKg = alreadyDispatchedKg + weightKg;
+  const totalDispatchedKg = alreadyDispatchedKg + weightKg + (order.qtyAdjustKg ?? 0);
   const tolerancePct = await closeTolerancePctFor(order.product);
   const withinTolerance = isSaleOrderFulfilled(order.tonnageKg, totalDispatchedKg, tolerancePct);
   const fullyDispatched = withinTolerance || data.finalDispatch;
@@ -1325,7 +1327,7 @@ export async function undoSaleDispatch(req: Request, res: Response) {
     //    back to DISPATCHED.
     const remaining = await tx.saleDispatch.findMany({ where: { saleOrderId: order.id } });
     const dispatchedKg = remaining.reduce((s, d) => s + d.weightKg, 0);
-    const fulfilled = isSaleOrderFulfilled(order.tonnageKg, dispatchedKg, tolerancePct);
+    const fulfilled = isSaleOrderFulfilled(order.tonnageKg, dispatchedKg + (order.qtyAdjustKg ?? 0), tolerancePct);
     const status = dispatchedKg === 0
       ? 'PENDING'
       : !fulfilled
@@ -1384,7 +1386,7 @@ export async function closeSaleOrder(req: Request, res: Response) {
     throw new HttpError(400, 'Nothing has been dispatched against this order - delete it instead of closing it.');
   }
 
-  const dispatchedKg = order.dispatches.reduce((s, d) => s + d.weightKg, 0);
+  const dispatchedKg = orderFilledKg(order);
   const shortKg = Math.max(0, order.tonnageKg - dispatchedKg);
   if (shortKg === 0) throw new HttpError(400, 'This sale order is already fully dispatched');
 

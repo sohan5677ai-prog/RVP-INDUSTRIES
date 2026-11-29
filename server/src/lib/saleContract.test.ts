@@ -50,6 +50,42 @@ describe('buildSchedule', () => {
     expect(rows[3].state).toBe('UPCOMING');
   });
 
+  it('does not project a shortfall into months that have not started', () => {
+    const rows = buildSchedule({
+      startMonth: '2026-11',
+      totalKg: 1_200_000,
+      monthlyKg: M,
+      liftedByMonth: { '2026-11': 53_290 },
+      currentMonth: '2026-11',
+    });
+    expect(rows).toHaveLength(12);
+    expect(rows[0]).toMatchObject({ carriedInKg: 0, targetKg: 100_000, liftedKg: 53_290, state: 'CURRENT' });
+    for (const r of rows.slice(1)) expect(r).toMatchObject({ carriedInKg: 0, targetKg: 100_000, state: 'UPCOMING' });
+  });
+
+  it('carries a shortfall only into the month after it ended', () => {
+    const rows = buildSchedule({
+      startMonth: '2026-11',
+      totalKg: 1_200_000,
+      monthlyKg: M,
+      liftedByMonth: { '2026-11': 80_000 },
+      currentMonth: '2026-12',
+    });
+    expect(rows[1]).toMatchObject({ carriedInKg: 20_000, targetKg: 120_000, state: 'CURRENT' });
+    expect(rows[2]).toMatchObject({ carriedInKg: 0, targetKg: 100_000, state: 'UPCOMING' });
+  });
+
+  it('shortens the tail when lifted ahead', () => {
+    const rows = buildSchedule({
+      startMonth: '2026-11',
+      totalKg: 300_000,
+      monthlyKg: M,
+      liftedByMonth: { '2026-11': 250_000 },
+      currentMonth: '2026-11',
+    });
+    expect(rows.map((r) => r.targetKg)).toEqual([100_000, 50_000, 0]);
+  });
+
   it('keeps carrying an unlifted balance past the last scheduled month', () => {
     const rows = buildSchedule({
       startMonth: '2026-12',

@@ -1,3 +1,4 @@
+import { showPdfPlaceholder } from '@/lib/pdfPlaceholder';
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -1020,6 +1021,7 @@ export default function UnfixedContractsPage() {
 async function openContractPdf(c: Contract) {
   // Open the tab synchronously so the browser treats it as user-initiated.
   const win = window.open('', '_blank');
+  showPdfPlaceholder(win, c.contractNo);
   try {
     const blob = await apiBlob(`/unfixed-contracts/${c.id}/pdf`);
     const url = URL.createObjectURL(blob);

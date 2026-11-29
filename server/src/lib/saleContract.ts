@@ -117,15 +117,30 @@ export function buildSchedule(args: {
   let lastIdx = Math.max(scheduled - 1, lastLiftIdx);
   if (totalLifted < totalKg) lastIdx = Math.max(lastIdx, curIdx);
 
+  // Carry-forward is only real once a month has ENDED. Months still to come
+  // show their own quota, never a projection of today's shortfall rolled
+  // forward as if nothing more will be lifted. Their quotas share out what the
+  // contract has left after this month (at least this month's due, or
+  // everything lifted so far if that is more), so lifting ahead shortens the
+  // tail instead of showing quotas beyond the contract total.
+  const upcomingPool = Math.max(0, totalKg - Math.max(totalLifted, curIdx >= 0 ? dueThrough(curIdx, totalKg, monthlyKg) : 0));
+  let upcomingLeft = upcomingPool;
+
   const rows: ScheduleRow[] = [];
   let liftedBefore = 0;
   for (let i = 0; i <= lastIdx; i++) {
     const month = addMonths(startMonth, i);
     const lifted = liftedByMonth[month] ?? 0;
     const due = dueThrough(i, totalKg, monthlyKg);
-    const carriedIn = dueThrough(i - 1, totalKg, monthlyKg) - liftedBefore;
-    const target = Math.max(0, due - liftedBefore);
-    const closing = due - (liftedBefore + lifted);
+    let carriedIn = dueThrough(i - 1, totalKg, monthlyKg) - liftedBefore;
+    let target = Math.max(0, due - liftedBefore);
+    let closing = due - (liftedBefore + lifted);
+    if (i > curIdx) {
+      target = Math.min(quotaOf(i, totalKg, monthlyKg), upcomingLeft);
+      upcomingLeft -= target;
+      carriedIn = 0;
+      closing = target - lifted;
+    }
     let state: MonthState;
     if (i > curIdx) state = 'UPCOMING';
     else if (i === curIdx) state = 'CURRENT';

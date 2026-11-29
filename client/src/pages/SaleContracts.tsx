@@ -1,3 +1,4 @@
+import { showPdfPlaceholder } from '@/lib/pdfPlaceholder';
 import { Fragment, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -196,6 +197,7 @@ function Progress({ pct }: { pct: number }) {
 
 async function openPdf(c: Contract) {
   const win = window.open('', '_blank');
+  showPdfPlaceholder(win, c.contractNo);
   try {
     const blob = await apiBlob(`/sale-contracts/${c.id}/pdf`);
     const url = URL.createObjectURL(blob);

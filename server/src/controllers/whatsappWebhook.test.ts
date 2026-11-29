@@ -13,6 +13,8 @@ const create = vi.fn();
 const update = vi.fn();
 const tcCreate = vi.fn();
 const tcFindFirst = vi.fn();
+const tcUpdate = vi.fn();
+const tcUpdateMany = vi.fn();
 const slotFindUnique = vi.fn();
 const slotUpdate = vi.fn();
 const parseTransport = vi.fn();
@@ -27,6 +29,8 @@ vi.mock('../lib/prisma.js', () => ({
     transportConfirmation: {
       create: (...a: unknown[]) => tcCreate(...a),
       findFirst: (...a: unknown[]) => tcFindFirst(...a),
+      update: (...a: unknown[]) => tcUpdate(...a),
+      updateMany: (...a: unknown[]) => tcUpdateMany(...a),
     },
     purchaseOrder: { findUnique: vi.fn().mockResolvedValue(null) },
     dispatchSlot: {
@@ -98,6 +102,8 @@ beforeEach(() => {
   create.mockResolvedValue({ id: 'log1' });
   tcCreate.mockResolvedValue({ id: 'tc1' });
   tcFindFirst.mockResolvedValue(null);
+  tcUpdate.mockResolvedValue({});
+  tcUpdateMany.mockResolvedValue({});
   slotFindUnique.mockResolvedValue(null);
   slotUpdate.mockResolvedValue({});
   parseTransport.mockResolvedValue({
@@ -395,6 +401,133 @@ describe('Fast2SMS webhook routing', () => {
       })
     );
     expect(tcCreate).not.toHaveBeenCalled();
+  });
+
+  it('switches loading slot back to a previously confirmed vehicle number when re-confirmed by transporter', async () => {
+    // Transporter previously confirmed GJ18BW7958 (twin exists as tc-7958).
+    // The slot currently has a different plate (GJ18BW3923).
+    // Now the transporter re-sends 26NOV-01 with GJ18BW7958.
+    slotFindUnique.mockImplementation(async (args: any) => {
+      if (args.where.code === '26NOV-01') {
+        return {
+          id: 'slot-1',
+          code: '26NOV-01',
+          status: 'CONFIRMED',
+          plannedKg: 35000,
+          transportId: null,
+          saleDispatchId: null,
+          saleOrder: { destination: 'Surat', buyer: { city: 'Surat' } },
+        };
+      }
+      if (args.where.id === 'slot-1') {
+        return {
+          id: 'slot-1',
+          lorryNumber: 'GJ18BW3923', // Currently assigned to another lorry!
+          transportConfirmationId: 'tc-3923',
+        };
+      }
+      return null;
+    });
+
+    tcFindFirst.mockImplementation(async (args: any) => {
+      if (args.where.requirementCode === '26NOV-01' && args.where.lorryNumber === 'GJ18BW7958') {
+        return { id: 'tc-7958' };
+      }
+      return null;
+    });
+
+    const body = '26NOV-01\nGJ18BW7958\n+918602810965\n35 MT\nSURAT';
+    const res = await post({
+      webhook_type: 'incoming_message',
+      from: '917227021924',
+      body,
+      message_id: 'wamid.RESEND_7958',
+    });
+
+    expect(res.statusCode).toBe(200);
+    // Should have updated slot-1 to GJ18BW7958 and linked to twin tc-7958
+    expect(slotUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'slot-1' },
+        data: expect.objectContaining({
+          lorryNumber: 'GJ18BW7958',
+          status: 'CONFIRMED',
+          transportConfirmationId: 'tc-7958',
+        }),
+      }),
+    );
+    // Should have updated tc-7958 to WAITING status and linked to slot-1
+    expect(tcUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'tc-7958' },
+        data: expect.objectContaining({
+          status: 'WAITING',
+          dispatchSlotId: 'slot-1',
+        }),
+      }),
+    );
+    // Should have dismissed any other confirmations for slot-1
+    expect(tcUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          dispatchSlotId: 'slot-1',
+          id: { not: 'tc-7958' },
+        },
+        data: { status: 'DISMISSED' },
+      }),
+    );
+  });
+
+  it('treats identical repeat message for a slot already on that plate as a duplicate resend', async () => {
+    slotFindUnique.mockImplementation(async (args: any) => {
+      if (args.where.code === '26NOV-01') {
+        return {
+          id: 'slot-1',
+          code: '26NOV-01',
+          status: 'CONFIRMED',
+          plannedKg: 35000,
+          transportId: null,
+          saleDispatchId: null,
+          saleOrder: { destination: 'Surat', buyer: { city: 'Surat' } },
+        };
+      }
+      if (args.where.id === 'slot-1') {
+        return {
+          id: 'slot-1',
+          lorryNumber: 'GJ18BW7958', // Already assigned to this exact lorry
+          transportConfirmationId: 'tc-7958',
+        };
+      }
+      return null;
+    });
+
+    tcFindFirst.mockImplementation(async (args: any) => {
+      if (args.where.requirementCode === '26NOV-01' && args.where.lorryNumber === 'GJ18BW7958') {
+        return { id: 'tc-7958' };
+      }
+      return null;
+    });
+
+    const body = '26NOV-01\nGJ18BW7958\n+918602810965\n35 MT\nSURAT';
+    const res = await post({
+      webhook_type: 'incoming_message',
+      from: '917227021924',
+      body,
+      message_id: 'wamid.DUPLICATE_7958',
+    });
+
+    expect(res.statusCode).toBe(200);
+    // Does not re-file a new confirmation
+    expect(tcCreate).not.toHaveBeenCalled();
+    // Does not overwrite slot
+    expect(slotUpdate).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'CONFIRMED',
+          transportConfirmationId: 'tc-7958',
+        }),
+      }),
+    );
   });
 });
 

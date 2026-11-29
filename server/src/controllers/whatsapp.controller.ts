@@ -667,12 +667,101 @@ async function fileBooking(
       select: { id: true },
     });
     if (twin) {
+      if (requirement.kind === 'LOADING') {
+        const slot = await prisma.dispatchSlot.findUnique({
+          where: { id: requirement.slotId },
+          select: { lorryNumber: true },
+        });
+        if (slot && slot.lorryNumber === lorryNumber) {
+          logger.info(
+            `[whatsapp] ${lorryNumber} is already confirmed on slot ${requirementCode} (${twin.id}) - duplicate resend`,
+          );
+          if (parsed.driverPhone || parsed.driverName) {
+            await prisma.dispatchSlot
+              .update({
+                where: { id: requirement.slotId },
+                data: {
+                  driverName: parsed.driverName ?? undefined,
+                  driverPhone: parsed.driverPhone ?? undefined,
+                },
+              })
+              .catch(() => {});
+          }
+          return true;
+        }
+
+        logger.info(
+          `[whatsapp] Switching slot ${requirementCode} back to ${lorryNumber} (twin ${twin.id}) from log ${logRow.id}`,
+        );
+        await confirmSlotWithBooking(requirement.slotId, twin.id, lorryNumber, parsed);
+        await prisma.transportConfirmation
+          .update({
+            where: { id: twin.id },
+            data: {
+              rawText: text,
+              fromPhone: from ?? undefined,
+              driverName: parsed.driverName ?? undefined,
+              driverPhone: parsed.driverPhone ?? undefined,
+              status: 'WAITING',
+              dispatchSlotId: requirement.slotId,
+            },
+          })
+          .catch(() => {});
+
+        // Dismiss other confirmations previously attached to this slot that had a different plate
+        await prisma.transportConfirmation
+          .updateMany({
+            where: {
+              dispatchSlotId: requirement.slotId,
+              id: { not: twin.id },
+            },
+            data: {
+              status: 'DISMISSED',
+            },
+          })
+          .catch(() => {});
+
+        return true;
+      }
+
+      if (requirement.kind === 'PURCHASE') {
+        const currentActive = await prisma.transportConfirmation.findFirst({
+          where: {
+            purchaseOrderId: requirement.purchaseOrderId,
+            status: { in: ['WAITING', 'CONFIRMED'] },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, lorryNumber: true },
+        });
+        if (currentActive && currentActive.lorryNumber === lorryNumber) {
+          logger.info(
+            `[whatsapp] ${lorryNumber} is already active on purchase ${requirementCode} (${twin.id}) - duplicate resend`,
+          );
+          return true;
+        }
+
+        logger.info(
+          `[whatsapp] Switching purchase ${requirementCode} back to ${lorryNumber} (twin ${twin.id}) from log ${logRow.id}`,
+        );
+        await prisma.transportConfirmation
+          .update({
+            where: { id: twin.id },
+            data: {
+              rawText: text,
+              fromPhone: from ?? undefined,
+              driverName: parsed.driverName ?? undefined,
+              driverPhone: parsed.driverPhone ?? undefined,
+              status: 'WAITING',
+              purchaseOrderId: requirement.purchaseOrderId,
+            },
+          })
+          .catch(() => {});
+        return true;
+      }
+
       logger.info(
         `[whatsapp] ${lorryNumber} is already on the register against ${requirementCode} (${twin.id}) - nothing filed for log ${logRow.id}`,
       );
-      if (requirement.kind === 'LOADING') {
-        await confirmSlotWithBooking(requirement.slotId, twin.id, lorryNumber, parsed, { onlyIfUnset: true });
-      }
       return true;
     }
   }
@@ -751,6 +840,17 @@ async function fileBooking(
 
   if (requirement.kind === 'LOADING') {
     await confirmSlotWithBooking(requirement.slotId, booking.id, lorryNumber, parsed);
+    await prisma.transportConfirmation
+      .updateMany({
+        where: {
+          dispatchSlotId: requirement.slotId,
+          id: { not: booking.id },
+        },
+        data: {
+          status: 'DISMISSED',
+        },
+      })
+      .catch(() => {});
     if (agreedFreight != null) {
       logger.info(
         `[whatsapp] slot ${requirementCode} freight set from the agreed rate for ${destination ?? 'destination'}: ₹${agreedFreight}`,
@@ -2759,6 +2859,26 @@ export async function updateTransportConfirmation(req: Request, res: Response) {
     });
     data.fromPlace = route.fromPlace;
     data.toPlace = route.toPlace;
+  } else if (
+    row.dispatchSlotId &&
+    (data.lorryNumber !== undefined || data.driverName !== undefined || data.driverPhone !== undefined)
+  ) {
+    const lorryNumber = (data.lorryNumber as string | null | undefined) ?? row.lorryNumber ?? null;
+    await prisma.dispatchSlot
+      .update({
+        where: { id: row.dispatchSlotId },
+        data: {
+          ...(data.lorryNumber !== undefined ? { lorryNumber } : {}),
+          ...(data.driverName !== undefined ? { driverName: data.driverName as string | null } : {}),
+          ...(data.driverPhone !== undefined ? { driverPhone: data.driverPhone as string | null } : {}),
+          status: 'CONFIRMED',
+          confirmedAt: new Date(),
+          transportConfirmationId: row.id,
+        },
+      })
+      .catch((err) =>
+        logger.warn(`[whatsapp] could not sync slot ${row.dispatchSlotId}: ${err?.message ?? err}`),
+      );
   }
   if (body.driverLanguage !== undefined) {
     const raw = String(body.driverLanguage ?? '').toUpperCase();

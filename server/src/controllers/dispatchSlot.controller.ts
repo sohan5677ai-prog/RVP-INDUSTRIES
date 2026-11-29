@@ -223,6 +223,32 @@ export async function confirmDispatchSlot(req: Request, res: Response) {
   // so "AP 39 T 8217" and "AP39T8217" are the same lorry to both.
   const lorryNumber = body.lorryNumber.toUpperCase().replace(/[\s-]/g, '');
 
+  // Look for any TransportConfirmation matching this slot code and lorry plate
+  const matchingConf = await prisma.transportConfirmation.findFirst({
+    where: { requirementCode: existing.code, lorryNumber },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true },
+  });
+
+  // If there was an old confirmation pointing to this slot with a different plate, dismiss it
+  if (existing.transportConfirmationId && existing.transportConfirmationId !== matchingConf?.id) {
+    await prisma.transportConfirmation
+      .updateMany({
+        where: { id: existing.transportConfirmationId, dispatchSlotId: existing.id },
+        data: { status: 'DISMISSED' },
+      })
+      .catch(() => {});
+  }
+
+  if (matchingConf) {
+    await prisma.transportConfirmation
+      .update({
+        where: { id: matchingConf.id },
+        data: { dispatchSlotId: existing.id, status: 'WAITING' },
+      })
+      .catch(() => {});
+  }
+
   const slot = await prisma.dispatchSlot.update({
     where: { id: existing.id },
     data: {
@@ -231,9 +257,15 @@ export async function confirmDispatchSlot(req: Request, res: Response) {
       driverPhone: body.driverPhone ?? null,
       status: 'CONFIRMED',
       confirmedAt: new Date(),
+      transportConfirmationId: matchingConf?.id ?? null,
     },
     include: SLOT_INCLUDE,
   });
+
+  void import('../services/locanix.service.js')
+    .then((m) => m.invalidateActiveDispatchPlates())
+    .catch(() => undefined);
+
   res.json(serializeSlot(slot));
 }
 
@@ -243,6 +275,15 @@ export async function unconfirmDispatchSlot(req: Request, res: Response) {
   if (!existing) throw new HttpError(404, 'Slot not found');
   if (existing.status === 'LOADED') throw new HttpError(400, 'That lorry has already loaded');
 
+  if (existing.transportConfirmationId) {
+    await prisma.transportConfirmation
+      .updateMany({
+        where: { id: existing.transportConfirmationId, dispatchSlotId: existing.id },
+        data: { status: 'DISMISSED' },
+      })
+      .catch(() => {});
+  }
+
   const slot = await prisma.dispatchSlot.update({
     where: { id: existing.id },
     data: {
@@ -250,10 +291,16 @@ export async function unconfirmDispatchSlot(req: Request, res: Response) {
       driverName: null,
       driverPhone: null,
       confirmedAt: null,
+      transportConfirmationId: null,
       status: existing.requestedAt ? 'REQUESTED' : 'PLANNED',
     },
     include: SLOT_INCLUDE,
   });
+
+  void import('../services/locanix.service.js')
+    .then((m) => m.invalidateActiveDispatchPlates())
+    .catch(() => undefined);
+
   res.json(serializeSlot(slot));
 }
 

@@ -197,10 +197,19 @@ async function getActiveDispatchPlates(): Promise<Set<string>> {
         status: 'CONFIRMED',
         lorryNumber: { not: null },
         saleDispatchId: null,
-        date: {
-          gte: new Date(Date.now() - 3 * 24 * 3_600_000),
-          lte: new Date(Date.now() + 7 * 24 * 3_600_000),
-        },
+        OR: [
+          {
+            date: {
+              gte: new Date(Date.now() - ACTIVE_DISPATCH_DAYS * 24 * 3_600_000),
+              lte: new Date(Date.now() + 7 * 24 * 3_600_000),
+            },
+          },
+          {
+            confirmedAt: {
+              gte: new Date(Date.now() - ACTIVE_DISPATCH_DAYS * 24 * 3_600_000),
+            },
+          },
+        ],
       },
       select: { lorryNumber: true },
     }),

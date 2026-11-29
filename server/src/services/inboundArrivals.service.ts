@@ -208,13 +208,12 @@ const ARRIVAL_WINDOW_DAYS = 14;
 /**
  * How far back and forward a confirmed loading slot counts as "coming".
  *
- * Tighter than the purchase window on purpose. A purchase booking has no date
- * of its own - it is live until its order is stocked in, however long the lorry
- * takes - whereas a loading slot is planned for a day. Three days past that day
- * it is a slot somebody forgot to close, not a lorry at the gate; a week ahead
- * is as far as the yard can usefully look.
+ * Matches the fourteen-day window used by purchase bookings and active
+ * dispatches. Long-distance routes (such as Gujarat/Maharashtra to Andhra)
+ * take several days in transit, and delayed or rescheduled lorries must not
+ * drop off the arrivals board while still en route to the yard.
  */
-const SLOT_WINDOW_BACK_DAYS = 3;
+const SLOT_WINDOW_BACK_DAYS = 14;
 const SLOT_WINDOW_AHEAD_DAYS = 7;
 
 /** A fix older than this says where the lorry WAS, and cannot ring a bell. */
@@ -319,10 +318,19 @@ async function liveLoadingSlots(): Promise<SlotRow[]> {
       status: 'CONFIRMED',
       lorryNumber: { not: null },
       saleDispatchId: null,
-      date: {
-        gte: new Date(now - SLOT_WINDOW_BACK_DAYS * 24 * 3_600_000),
-        lte: new Date(now + SLOT_WINDOW_AHEAD_DAYS * 24 * 3_600_000),
-      },
+      OR: [
+        {
+          date: {
+            gte: new Date(now - SLOT_WINDOW_BACK_DAYS * 24 * 3_600_000),
+            lte: new Date(now + SLOT_WINDOW_AHEAD_DAYS * 24 * 3_600_000),
+          },
+        },
+        {
+          confirmedAt: {
+            gte: new Date(now - SLOT_WINDOW_BACK_DAYS * 24 * 3_600_000),
+          },
+        },
+      ],
     },
     orderBy: { date: 'asc' },
     select: {

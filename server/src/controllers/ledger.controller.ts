@@ -621,14 +621,19 @@ function buildPartyLedger(
       id: `UNFIXED-${u.id}`,
       date: u.date.toISOString(),
       kind: 'PURCHASE',
-      particulars: `Price fixed at ₹${u.finalRate}/kg - unfixed contract ${u.contractNo}`,
+      // The line is the DIFFERENCE, not the full value: say so, and show the
+      // per-kg difference in the rate column so kg × rate reads true.
+      particulars:
+        `Rate difference ₹${u.diffPerKg}/kg × ${u.netKg.toLocaleString('en-IN')} kg (fixed at ₹${u.finalRate}/kg)`
+        + `${u.gst > 0 ? ` + GST ₹${u.gst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : ''}`
+        + ` - unfixed contract ${u.contractNo}`,
       invoiceNumber: u.suppInvoiceNo,
       vehicleNumber: null,
       reference: u.contractNo,
       utr: null,
       transferredDate: null,
       weightKg: u.netKg,
-      ratePerKg: u.finalRate,
+      ratePerKg: u.diffPerKg,
       product: 'BLACK SEED',
       debit: amt < 0 ? -amt : 0,
       credit: amt > 0 ? amt : 0,

@@ -265,10 +265,36 @@ export async function getUnfixedContract(req: Request, res: Response) {
  * Planner's "Unfixed" chip and Purchase Dues' "held" badge. Open contracts only.
  */
 export async function unfixedFlags(_req: Request, res: Response) {
-  const [contracts, market] = await Promise.all([
+  const [contracts, fixedContracts, market] = await Promise.all([
     prisma.unfixedContract.findMany({ where: { status: { not: 'FIXED' } }, include: contractInclude }),
+    prisma.unfixedContract.findMany({
+      where: { status: 'FIXED' },
+      select: {
+        id: true, contractNo: true, finalRate: true,
+        purchaseOrders: {
+          select: { stockIns: { select: { purchase: { select: { id: true, verification: { select: { pricePerKg: true } } } } } } },
+        },
+      },
+    }),
     currentMarketRate(),
   ]);
+  // Fixed contracts: the seed's real rate is now the final rate. The Order
+  // Planner costs whatever is still unsold at it; nothing else re-prices.
+  const fixedByPurchaseId: Record<string, { contractId: string; contractNo: string; finalRate: number; extraPerKg: number }> = {};
+  for (const c of fixedContracts) {
+    const finalRate = Number(c.finalRate ?? 0);
+    for (const po of c.purchaseOrders) {
+      for (const si of po.stockIns) {
+        if (!si.purchase?.verification) continue;
+        fixedByPurchaseId[si.purchase.id] = {
+          contractId: c.id,
+          contractNo: c.contractNo,
+          finalRate,
+          extraPerKg: Math.round((finalRate - Number(si.purchase.verification.pricePerKg)) * 10_000) / 10_000,
+        };
+      }
+    }
+  }
   const byPurchaseId: Record<string, { contractId: string; contractNo: string; baseRate: number; fixDeadline: Date; extraPerKg: number }> = {};
   const byPoId: Record<string, { contractId: string; contractNo: string; baseRate: number; extraPerKg: number }> = {};
   for (const c of contracts) {
@@ -295,7 +321,7 @@ export async function unfixedFlags(_req: Request, res: Response) {
       }
     }
   }
-  res.json({ market, byPurchaseId, byPoId });
+  res.json({ market, byPurchaseId, byPoId, fixedByPurchaseId });
 }
 
 /** This party's POs that can still be linked (not on any contract, not cancelled). */
@@ -1050,6 +1076,10 @@ export async function loadUnfixedAdjustments(partyId?: string) {
     date: r.fixDate ?? new Date(),
     finalRate: Number(r.finalRate ?? 0),
     netKg: r.fixedNetKg ?? 0,
+    uplift: r2(Number(r.upliftAmount ?? 0)),
+    gst: r2(Number(r.upliftGst ?? 0)),
+    /** Average price difference per kg (lorries can be billed at slightly different rates). */
+    diffPerKg: r.fixedNetKg ? Math.round((Number(r.upliftAmount ?? 0) / r.fixedNetKg) * 10_000) / 10_000 : 0,
     amount: r2(Number(r.upliftAmount ?? 0) + Number(r.upliftGst ?? 0)),
     suppInvoiceNo: r.suppInvoiceNo,
   }));

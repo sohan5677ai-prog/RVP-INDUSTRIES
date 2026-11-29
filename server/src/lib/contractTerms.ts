@@ -33,7 +33,8 @@ export const CONTRACT_PLACEHOLDERS: { key: string; meaning: string }[] = [
   { key: 'basis', meaning: 'Price basis sentence (base / delivery)' },
   { key: 'dealDate', meaning: 'Contract date' },
   { key: 'deadline', meaning: 'Price-fix deadline' },
-  { key: 'advancePct', meaning: 'Advance %, e.g. 80' },
+  { key: 'advanceLimit', meaning: '“80% of the value at the base rate” or a fixed “₹ 1,00,00,000”' },
+  { key: 'advancePct', meaning: 'Advance %, e.g. 80 (a fixed amount as its % of the value)' },
   { key: 'heldPct', meaning: 'Held-back %, e.g. 20' },
   { key: 'jurisdiction', meaning: 'Courts named in the schedule' },
   { key: 'freightTerms', meaning: 'Freight & risk sentence for the basis' },
@@ -94,8 +95,8 @@ export const DEFAULT_TERMS: ContractClause[] = [
   {
     title: 'Payment',
     body:
-      'Before fixation the Buyer may pay up to {advancePct}% of the value at the {rateName}, as advances or against '
-      + 'individual deliveries, at its discretion. The remaining {heldPct}% is held back until fixation. On fixation '
+      'Before fixation the Buyer may pay up to {advanceLimit}, as advances or against '
+      + 'individual deliveries, at its discretion. The rest is held back until fixation. On fixation '
       + 'the balance - the delivered quantity at the fixed rate, plus applicable GST, less all payments made - becomes '
       + 'payable forthwith. Should payments made exceed the final value, the excess shall be refunded by the Seller.',
   },
@@ -186,6 +187,8 @@ export interface TermsVars {
   dealDate: string;
   deadline: string;
   advancePct: number;
+  /** Fixed rupee advance limit, when the contract uses one instead of the %. */
+  advanceAmount?: number | null;
   jurisdiction: string;
 }
 
@@ -200,6 +203,9 @@ export function fillPlaceholders(text: string, v: TermsVars): string {
     basis: BASIS[v.priceType],
     dealDate: v.dealDate,
     deadline: v.deadline,
+    advanceLimit: v.advanceAmount != null && v.advanceAmount > 0
+      ? `₹ ${v.advanceAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })} in all`
+      : `${v.advancePct}% of the value at the ${v.priceType === 'BASE' ? 'base rate' : 'delivery rate'}`,
     advancePct: String(v.advancePct),
     heldPct: String(Math.round((100 - v.advancePct) * 100) / 100),
     jurisdiction: v.jurisdiction,

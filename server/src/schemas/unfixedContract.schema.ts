@@ -9,6 +9,8 @@ export const createUnfixedContractSchema = z.object({
   baseRate: rate,
   priceType: z.enum(['BASE', 'DELIVERY']).optional().default('DELIVERY'),
   advancePct: z.coerce.number().min(0).max(100).optional().default(80),
+  /** Fixed rupee advance limit; replaces the % when given. Null/omitted → the %. */
+  advanceAmount: z.coerce.number().positive().max(10_000_000_000).optional().nullable(),
   fixDeadline: z.coerce.date(),
   notes: z.string().trim().max(2000).optional().nullable(),
 });

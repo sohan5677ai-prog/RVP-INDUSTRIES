@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -443,6 +444,16 @@ export default function SaleOrders() {
                   <div>{o.buyer?.name ?? '-'}</div>
                   {o.orderNumber && (
                     <div className="text-xs text-muted-foreground font-mono mt-0.5">{o.orderNumber}</div>
+                  )}
+                  {o.saleContract && (
+                    <Link
+                      to="/sale-contracts"
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-0.5 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/20"
+                      title="Booked by a fixed-price sale contract"
+                    >
+                      Contract {o.saleContract.contractNo}{o.contractMonth ? ` · ${o.contractMonth}` : ''}
+                    </Link>
                   )}
                   {o.poNumber && (
                     <div className="text-xs text-muted-foreground font-sans mt-0.5">

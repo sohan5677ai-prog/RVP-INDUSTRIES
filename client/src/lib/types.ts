@@ -607,6 +607,10 @@ export interface SaleOrder {
   product: SaleProduct;
   buyerId: string;
   buyer?: Party;
+  // Set on the monthly order a fixed-price sale (husk) contract books.
+  saleContractId?: string | null;
+  contractMonth?: string | null;
+  saleContract?: { id: string; contractNo: string } | null;
   brokerId: string | null;
   broker?: Broker | null;
   tonnageKg: number; // total weight ORDERED, per RVP kata (kg)

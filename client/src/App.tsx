@@ -73,6 +73,7 @@ const PrivateLoans = lazyWithPreload('/private-loans', () => import('@/pages/Pri
 const UnfixedContracts = lazyWithPreload('/unfixed-contracts', () => import('@/pages/UnfixedContracts'));
 const StockByState = lazyWithPreload('/stock/state', () => import('@/pages/StockByState'));
 const SaleOrders = lazyWithPreload('/sale-orders', () => import('@/pages/SaleOrders'));
+const SaleContracts = lazyWithPreload('/sale-contracts', () => import('@/pages/SaleContracts'));
 const LoadingCalendar = lazyWithPreload('/sales/loading-calendar', () => import('@/pages/LoadingCalendar'));
 const InvoiceView = lazyWithPreload('/sale-dispatches/:id/invoice', () => import('@/pages/InvoiceView'));
 const EWayBillView = lazyWithPreload('/sale-dispatches/:id/ewaybill', () => import('@/pages/EWayBillView'));
@@ -194,6 +195,7 @@ export default function App() {
                         <Route path="/private-loans" element={<PrivateLoans />} />
                         <Route path="/unfixed-contracts" element={<UnfixedContracts />} />
                         <Route path="/sale-orders" element={<SaleOrders />} />
+                        <Route path="/sale-contracts" element={<SaleContracts />} />
                         <Route path="/sales/loading-calendar" element={<LoadingCalendar />} />
                         <Route path="/sales/pappu" element={<SalesProduct product="PAPPU" />} />
                         <Route path="/sales/husk" element={<Husk />} />

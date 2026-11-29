@@ -1,5 +1,6 @@
 import cron, { type ScheduledTask } from 'node-cron';
 import { runUnfixedDeadlineReminders } from '../controllers/unfixedContract.controller.js';
+import { runSaleContractMonthly } from '../controllers/saleContract.controller.js';
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { whatsappService, type OwnerWeeklyStats, type ProductWeekStats } from '../services/whatsapp.service.js';
@@ -1029,6 +1030,10 @@ export async function registerWhatsappCron() {
   // Unfixed-price contracts: deadline reminders 30/7/1/0 days out, 09:30 IST.
   cron.schedule('30 9 * * *', () => {
     void runUnfixedDeadlineReminders().catch((e) => logger.error('[whatsapp-cron] unfixed deadline reminders failed', e));
+  }, { timezone: TZ });
+  // Sale (husk) contracts: book the month's orders + month-start quantity note, 09:45 IST.
+  cron.schedule('45 9 * * *', () => {
+    void runSaleContractMonthly().catch((e) => logger.error('[whatsapp-cron] sale contract monthly failed', e));
   }, { timezone: TZ });
   logger.info('[whatsapp-cron] scheduled from CompanyProfile (per-job cron, IST) + party & broker due-today reminders + party & private loan sweeps (every 10 min)');
 }

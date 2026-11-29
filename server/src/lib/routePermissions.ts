@@ -103,6 +103,11 @@ export const ROUTE_RULES: readonly RouteRule[] = [
   { methods: REMOVE, path: '/sale-dispatches/*', permission: 'sale.delete' },
   { methods: WRITE, path: '/sale-dispatches*', permission: 'sale.dispatch.manage' },
 
+  // Fixed-price monthly sale (husk) contracts: order-taking work.
+  { methods: READ, path: '/sale-contracts*', permission: 'sale.view' },
+  { methods: REMOVE, path: '/sale-contracts/*', permission: 'sale.delete' },
+  { methods: WRITE, path: '/sale-contracts*', permission: 'sale.manage' },
+
   { methods: READ, path: '/sale-orders*', permission: 'sale.view' },
   { methods: READ, path: '/sale-dues*', permission: 'sale.view' },
   { methods: REMOVE, path: '/sale-orders/*', permission: 'sale.delete' },

@@ -618,6 +618,7 @@ model Party {
   emailLogs             EmailLog[]
   setOffs               PartySetOff[]
   unfixedContracts      UnfixedContract[]
+  saleContracts         SaleContract[]
   reminderSchedule      PartyReminderSchedule?
   addresses             PartyAddress[]
   internalWeightRecords InternalWeightRecord[]
@@ -666,6 +667,7 @@ model Broker {
   // configurable per broker (was a single hardcoded ₹2,000 for everyone).
   brokerageAmount Decimal        @default(2000) @db.Decimal(12, 2)
   saleOrders      SaleOrder[]
+  saleContracts   SaleContract[]
   payments        Payment[]
 }
 
@@ -1241,6 +1243,9 @@ model SaleOrder {
   // Set on the one order per month the contract books for its buyer; null on
   // every ordinary order. contractMonth is the IST calendar month "YYYY-MM" the
   // order serves - one order per contract per month.
+  saleContractId String?
+  saleContract   SaleContract? @relation(fields: [saleContractId], references: [id], onDelete: SetNull)
+  contractMonth  String?
 
   // Each physical dispatch (lorry) is a SaleDispatch billed against this order.
   dispatches    SaleDispatch[]
@@ -1272,6 +1277,7 @@ model SaleOrder {
   @@index([brokerId])
   // One order per contract per month is enforced in code (advisory lock per
   // contract in saleContract.controller), not by a unique index.
+  @@index([saleContractId])
   @@index([product])
   @@index([saleDate])
   @@index([status])
@@ -3603,3 +3609,59 @@ model UnfixedContract {
   @@index([status])
 }
 
+enum SaleContractStatus {
+  ACTIVE // months still running / balance still to lift
+  COMPLETED // the whole contract quantity lifted, or closed by the user
+  CANCELLED // stopped early; the unlifted balance is written off
+}
+
+/// A fixed-price supply contract with a buyer - mostly husk, but any
+/// byproduct can be sold this way: a total quantity at ONE agreed rate,
+/// lifted at an agreed quantity per month.
+///
+/// The contract books one SaleOrder per calendar month (IST) for that month's
+/// quota, and lorries are dispatched against it the usual way. The monthly
+/// figure is CUMULATIVE: a month that lifts less carries the balance into the
+/// next month's order (the previous order is short-closed), and a month that
+/// lifts more reduces what the following months are asked for. The total never
+/// moves - only Close / Cancel ends a contract with a balance left.
+model SaleContract {
+  id                 String             @id @default(cuid())
+  contractNo         String             @unique // HSC/01/26-27
+  buyer              Party              @relation(fields: [buyerId], references: [id])
+  buyerId            String
+  product            SaleProduct        @default(HUSK)
+  dealDate           DateTime
+  // First IST calendar month of supply, "YYYY-MM".
+  startMonth         String
+  totalQtyKg         Int
+  monthlyQtyKg       Int
+  ratePerKg          Decimal            @db.Decimal(12, 2)
+  priceType          PriceType          @default(BASE)
+  gstExempt          Boolean            @default(false)
+  broker             Broker?            @relation(fields: [brokerId], references: [id])
+  brokerId           String?
+  brokerageRatePerKg Decimal            @default(0) @db.Decimal(12, 2)
+  dueDays            Int?
+  buyerAddressId     String?
+  notes              String?
+  status             SaleContractStatus @default(ACTIVE)
+  closedAt           DateTime?
+  closedBy           String?
+  closeReason        String?
+
+  // Contract wording for the PDF: [{ title, body }]. Null = standard terms.
+  terms Json?
+
+  // Monthly WhatsApp de-dupe: the "YYYY-MM" of the last month-start message.
+  lastReminderMonth String?
+
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  saleOrders SaleOrder[]
+
+  @@index([buyerId])
+  @@index([status])
+}

@@ -105,12 +105,12 @@ const RUPEE_FONT_FILES = {
 } as const;
 
 type FontKey = keyof typeof FONT_FILES | keyof typeof RUPEE_FONT_FILES;
-type FontMap = Record<FontKey, string>;
+export type FontMap = Record<FontKey, string>;
 type Weight = 'body' | 'semi' | 'bold';
 
 let warnedMissingFonts = false;
 
-function useFonts(doc: PDFKit.PDFDocument): FontMap {
+export function useFonts(doc: PDFKit.PDFDocument): FontMap {
   const names = {} as FontMap;
   const load = (key: FontKey, file: string, fallback: string) => {
     const path = fileURLToPath(new URL(file, FONT_DIR));

@@ -6,6 +6,8 @@ import { LedgerService } from '../services/ledger.service.js';
 import { postReversal } from '../services/reversal.service.js';
 import { whatsappService } from '../services/whatsapp.service.js';
 import { logger } from '../lib/logger.js';
+import { renderContractPdf } from '../lib/contractPdf.js';
+import { getCompanyProfileRow } from './settings.controller.js';
 import { fyLabelShort, istFinancialYearStart } from '../lib/istDate.js';
 import {
   advanceCap,
@@ -152,6 +154,7 @@ function summarize(c: ContractRow, marketRate: number | null, now = new Date()) 
     dealDate: c.dealDate,
     agreedQtyKg: c.agreedQtyKg,
     baseRate,
+    priceType: c.priceType,
     advancePct,
     fixDeadline: c.fixDeadline,
     notes: c.notes,
@@ -309,6 +312,7 @@ export async function createUnfixedContract(req: Request, res: Response) {
         dealDate: data.dealDate,
         agreedQtyKg: data.agreedQtyKg,
         baseRate: data.baseRate,
+        priceType: data.priceType,
         advancePct: data.advancePct,
         fixDeadline: data.fixDeadline,
         notes: data.notes ?? null,
@@ -333,6 +337,7 @@ export async function updateUnfixedContract(req: Request, res: Response) {
       dealDate: data.dealDate,
       agreedQtyKg: data.agreedQtyKg,
       baseRate: data.baseRate,
+      priceType: data.priceType,
       advancePct: data.advancePct,
       fixDeadline: data.fixDeadline,
       notes: data.notes ?? null,
@@ -718,3 +723,76 @@ export async function loadUnfixedAdjustments(partyId?: string) {
   }));
 }
 export type UnfixedAdjustmentRow = Awaited<ReturnType<typeof loadUnfixedAdjustments>>[number];
+
+// ── Contract PDF ─────────────────────────────────────────────────────────────
+
+/** GET /unfixed-contracts/:id/pdf - the formal purchase contract, on letterhead. */
+export async function contractPdf(req: Request, res: Response) {
+  const c = await loadContract(req.params.id);
+  const [profile, party] = await Promise.all([
+    getCompanyProfileRow(),
+    prisma.party.findUnique({
+      where: { id: c.partyId },
+      select: {
+        name: true, address: true, city: true, state: true, pincode: true, gstin: true,
+        phone: true, phone2: true, bankName: true, bankAccountNumber: true, bankIfsc: true,
+      },
+    }),
+  ]);
+  if (!party) throw new HttpError(404, 'Party not found');
+  const s = summarize(c, null);
+  const addr = `${profile.address ?? ''} ${profile.stateName ?? ''}`;
+  const jurisdiction = /chittoor/i.test(addr)
+    ? 'Chittoor, Andhra Pradesh'
+    : profile.stateName ?? null;
+
+  const buffer = await renderContractPdf(
+    {
+      name: profile.name || 'RVP Industries',
+      address: profile.address,
+      gstin: profile.gstin,
+      contact: profile.contact,
+      stateName: profile.stateName,
+      stateCode: profile.stateCode,
+      pincode: profile.pincode,
+      signatureHeight: profile.signatureHeight,
+      stampSize: profile.stampSize,
+      jurisdiction,
+    },
+    party,
+    {
+      contractNo: c.contractNo,
+      dealDate: c.dealDate,
+      agreedQtyKg: c.agreedQtyKg,
+      baseRate: Number(c.baseRate),
+      priceType: c.priceType,
+      advancePct: Number(c.advancePct),
+      fixDeadline: c.fixDeadline,
+      notes: c.notes,
+      status: c.status,
+      arrivedKg: s.arrivedKg,
+      lorryCount: s.lorryCount,
+      paid: s.paid,
+      fixing:
+        c.status === 'FIXED' && s.finalRate != null
+          ? {
+              fixDate: c.fixDate,
+              quotedRate: s.quotedRate,
+              finalRate: s.finalRate,
+              fixedAtDeadline: c.fixedAtDeadline,
+              netKg: c.fixedNetKg ?? s.arrivedKg,
+              billedValue: s.billedValue,
+              upliftAmount: s.upliftAmount ?? 0,
+              upliftGst: s.upliftGst ?? 0,
+              totalValue: s.totalValue,
+              balance: s.balance,
+              suppInvoiceNo: c.suppInvoiceNo,
+            }
+          : null,
+    }
+  );
+  const file = `Purchase-Contract-${c.contractNo.replace(/\//g, '-')}.pdf`;
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${file}"`);
+  res.send(buffer);
+}

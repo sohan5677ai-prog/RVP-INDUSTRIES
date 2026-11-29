@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import {
   cancelFixing,
+  contractPdf,
   createUnfixedContract,
   deleteUnfixedContract,
   fixContract,
@@ -39,5 +40,6 @@ router.get('/unfixed-contracts/:id/fix-preview', asyncHandler(previewFixing));
 router.post('/unfixed-contracts/:id/fix', asyncHandler(fixContract));
 router.post('/unfixed-contracts/:id/cancel-fix', asyncHandler(cancelFixing));
 router.post('/unfixed-contracts/:id/send-statement', asyncHandler(sendStatement));
+router.get('/unfixed-contracts/:id/pdf', asyncHandler(contractPdf));
 
 export default router;

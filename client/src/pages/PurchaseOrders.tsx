@@ -158,7 +158,7 @@ export default function PurchaseOrders() {
   const watchedParty = form.watch('partyId');
   const { data: unfixedList } = useQuery({
     queryKey: ['unfixed-contracts'],
-    queryFn: () => api<{ contracts: { id: string; contractNo: string; status: string; baseRate: number; party: { id: string } }[] }>('/unfixed-contracts'),
+    queryFn: () => api<{ contracts: { id: string; contractNo: string; status: string; baseRate: number; priceType: 'BASE' | 'DELIVERY'; party: { id: string } }[] }>('/unfixed-contracts'),
     enabled: open && !editing,
     staleTime: 60_000,
   });
@@ -601,7 +601,10 @@ export default function PurchaseOrders() {
                           field.onChange(id);
                           const c = partyOpenContracts.find((x) => x.id === id);
                           // Lorries of an unfixed deal are billed at its base rate (the floor).
-                          if (c) form.setValue('pricePerKg', String(Math.round(c.baseRate * 100) / 100));
+                          if (c) {
+                            form.setValue('pricePerKg', String(Math.round(c.baseRate * 100) / 100));
+                            form.setValue('priceType', c.priceType);
+                          }
                         }}
                       >
                         <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>

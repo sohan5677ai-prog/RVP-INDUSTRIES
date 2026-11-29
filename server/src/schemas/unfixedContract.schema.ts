@@ -7,6 +7,7 @@ export const createUnfixedContractSchema = z.object({
   dealDate: z.coerce.date(),
   agreedQtyKg: z.coerce.number().int().positive(),
   baseRate: rate,
+  priceType: z.enum(['BASE', 'DELIVERY']).optional().default('DELIVERY'),
   advancePct: z.coerce.number().min(0).max(100).optional().default(80),
   fixDeadline: z.coerce.date(),
   notes: z.string().trim().max(2000).optional().nullable(),

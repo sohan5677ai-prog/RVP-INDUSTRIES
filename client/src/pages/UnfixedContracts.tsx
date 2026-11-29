@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   AlarmClock, BadgeCheck, ChevronRight, FileSignature, Link2, Loader2, Lock, Pencil, Plus, RotateCcw,
-  Scale, Trash2, TrendingUp, Truck, Undo2, Wallet, X,
+  FileText, Scale, Trash2, TrendingUp, Truck, Undo2, Wallet, X,
 } from 'lucide-react';
-import { api, getErrorMessage } from '@/lib/api';
+import { api, apiBlob, getErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { rupees, shortDate } from '@/lib/format';
 import { invalidatePayments } from '@/lib/invalidatePayments';
@@ -29,6 +29,8 @@ import { cn } from '@/lib/utils';
 // ── Types (mirror unfixedContract.controller.ts → summarize) ────────────────
 
 type Status = 'OPEN' | 'DELIVERY_COMPLETE' | 'FIXED';
+type PriceBasis = 'BASE' | 'DELIVERY';
+const BASIS_LABEL: Record<PriceBasis, string> = { BASE: 'Base (at supplier)', DELIVERY: 'Delivery (at our location)' };
 
 interface ContractLorry {
   purchaseId: string;
@@ -63,6 +65,7 @@ interface Contract {
   dealDate: string;
   agreedQtyKg: number;
   baseRate: number;
+  priceType: PriceBasis;
   advancePct: number;
   fixDeadline: string;
   notes: string | null;
@@ -230,10 +233,11 @@ export default function UnfixedContractsPage() {
   // ── Create / edit ──
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Contract | null>(null);
-  const [form, setForm] = useState({ partyId: '', dealDate: today(), agreedTonnes: '', baseRate: '', advancePct: '80', fixDeadline: '', notes: '' });
+  const emptyForm = { partyId: '', dealDate: today(), agreedTonnes: '', baseRate: '', priceType: 'DELIVERY' as PriceBasis, advancePct: '80', fixDeadline: '', notes: '' };
+  const [form, setForm] = useState(emptyForm);
   function openCreate() {
     setEditing(null);
-    setForm({ partyId: '', dealDate: today(), agreedTonnes: '', baseRate: '', advancePct: '80', fixDeadline: '', notes: '' });
+    setForm(emptyForm);
     setFormOpen(true);
   }
   function openEdit(c: Contract) {
@@ -243,6 +247,7 @@ export default function UnfixedContractsPage() {
       dealDate: ymd(c.dealDate),
       agreedTonnes: String(c.agreedQtyKg / 1000),
       baseRate: String(c.baseRate),
+      priceType: c.priceType,
       advancePct: String(c.advancePct),
       fixDeadline: ymd(c.fixDeadline),
       notes: c.notes ?? '',
@@ -256,6 +261,7 @@ export default function UnfixedContractsPage() {
         dealDate: form.dealDate,
         agreedQtyKg: Math.round(Number(form.agreedTonnes) * 1000),
         baseRate: Number(form.baseRate),
+        priceType: form.priceType,
         advancePct: Number(form.advancePct),
         fixDeadline: form.fixDeadline,
         notes: form.notes || null,
@@ -519,6 +525,7 @@ export default function UnfixedContractsPage() {
                     <TableCell className="font-medium">{c.party.name}</TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
                       {rate4(c.baseRate)}
+                      <div className="text-[10px] font-sans text-muted-foreground">{c.priceType === 'BASE' ? 'Base' : 'Delivery'}</div>
                       {c.status === 'FIXED' && (
                         <div className="text-xs text-forest">→ {rate4(c.finalRate)}</div>
                       )}
@@ -614,6 +621,16 @@ export default function UnfixedContractsPage() {
               <Label htmlFor="ufx-base">Base rate (₹/kg)</Label>
               <Input id="ufx-base" type="number" step="0.0001" min="0" className="font-mono" value={form.baseRate}
                 onChange={(e) => setForm((f) => ({ ...f, baseRate: e.target.value }))} />
+            </div>
+            <div className="col-span-2 space-y-1.5">
+              <Label>Price basis</Label>
+              <Select value={form.priceType} onValueChange={(v) => setForm((f) => ({ ...f, priceType: v as PriceBasis }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="DELIVERY">{BASIS_LABEL.DELIVERY}</SelectItem>
+                  <SelectItem value="BASE">{BASIS_LABEL.BASE}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ufx-adv">Advance before fixing (%)</Label>
@@ -841,6 +858,22 @@ export default function UnfixedContractsPage() {
   );
 }
 
+/** Fetch the contract PDF with the auth header and open it in a new tab. */
+async function openContractPdf(c: Contract) {
+  // Open the tab synchronously so the browser treats it as user-initiated.
+  const win = window.open('', '_blank');
+  try {
+    const blob = await apiBlob(`/unfixed-contracts/${c.id}/pdf`);
+    const url = URL.createObjectURL(blob);
+    if (win) win.location.href = url;
+    else window.location.assign(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    win?.close();
+    toast.error(getErrorMessage(e));
+  }
+}
+
 // ── Expanded row ─────────────────────────────────────────────────────────────
 
 function ContractDetail({
@@ -882,6 +915,7 @@ function ContractDetail({
           </>
         )}
         <Button size="sm" variant="outline" onClick={onPay}><Wallet className="h-4 w-4" /> Record payment</Button>
+        <Button size="sm" variant="outline" onClick={() => void openContractPdf(c)}><FileText className="h-4 w-4" /> Contract PDF</Button>
         {c.status === 'FIXED' && (
           <>
             <Button size="sm" variant="outline" disabled={busy} onClick={onStatement}><WhatsAppIcon className="h-4 w-4" /> Send statement</Button>

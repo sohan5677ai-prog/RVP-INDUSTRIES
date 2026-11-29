@@ -3509,6 +3509,9 @@ model UnfixedContract {
   dealDate    DateTime
   agreedQtyKg Int
   baseRate    Decimal               @db.Decimal(12, 4)
+  // Whether the rates are quoted at the supplier's premises (BASE - freight is
+  // ours) or delivered at our location (DELIVERY). Same meaning as PurchaseOrder.priceType.
+  priceType   PriceType             @default(DELIVERY)
   // Share of the base value paid before fixing. Paying beyond it warns.
   advancePct  Decimal               @default(80) @db.Decimal(5, 2)
   fixDeadline DateTime

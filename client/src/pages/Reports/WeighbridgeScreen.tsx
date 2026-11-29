@@ -1040,6 +1040,9 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
   }, [tripType, firstWeight, currentLiveWeight]);
 
   const targetNetKg = tripType === 'SINGLE' ? null : parseTargetNet(targetNetInput);
+  // Pappu first weight cannot be saved without the buyer's target net
+  // (storage transfers have no buyer, so they are exempt). Server enforces too.
+  const targetNetRequired = tripType === 'FIRST' && material === 'PAPPU' && !isStorageTransfer;
   const targetProjection = useMemo(() => {
     if (tripType !== 'SECOND' || firstWeight == null || targetNetKg == null) return null;
     return projectTargetNet(firstWeight, currentLiveWeight, targetNetKg);
@@ -1179,6 +1182,9 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
       }
       if (isStorageTransfer && !storageLocation) {
         throw new Error('Select the storage location for this transfer');
+      }
+      if (targetNetRequired && targetNetKg == null) {
+        throw new Error('Enter the target net weight before saving the first weight');
       }
       if (currentLiveWeight <= 0) {
         throw new Error('Weight must be greater than 0 kg');
@@ -2145,6 +2151,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                       <div className="min-w-0 flex-1">
                         <Label htmlFor="kata-target-net" className="text-xs font-semibold uppercase tracking-wider text-foreground">
                           Target net weight
+                          {targetNetRequired && <span className="ml-1 text-destructive">*</span>}
                         </Label>
                         <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
                           {tripType === 'SECOND'

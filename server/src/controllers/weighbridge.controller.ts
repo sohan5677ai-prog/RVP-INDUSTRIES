@@ -684,6 +684,12 @@ export async function createTicketHandler(req: Request, res: Response) {
     if (err instanceof TargetNetError) throw new HttpError(400, err.message);
     throw err;
   }
+  // A Pappu first weight must carry the buyer's target net - the second weight
+  // is recorded against it. Mill → storage transfers have no buyer, so exempt.
+  const isTransferReq = isStorageTransfer === true || isStorageTransfer === 'true';
+  if (isPending && String(material ?? '').trim().toUpperCase() === 'PAPPU' && !isTransferReq && targetNet == null) {
+    throw new HttpError(400, 'Target net weight is required for a Pappu first weight');
+  }
   const status = isPending ? 'PENDING_SECOND' : 'COMPLETED';
   const company = await prisma.companyProfile.findFirst({ select: { companyVehicles: true } });
   const isExempt = isVehicleExempt(cleanVehNo, company?.companyVehicles) || /knm/i.test(cleanVehNo) || (partyName && /knm/i.test(partyName));

@@ -1,7 +1,7 @@
 # Security checklist
 
 Every item of the security plan, what implements it, and what is still open.
-Last verified: **27 Nov 2026** · Tests at that point: **84 files, 960 tests**
+Last verified: **29 Nov 2026** · Tests at that point: **84 files, 960 tests**
 
 Legend: **Done** · **Partial** — working, with a stated limit · **Open** · **Blocked**
 
@@ -145,10 +145,36 @@ Six server findings became three.
 | `xlsx` | HIGH, prototype pollution, **no fix exists** | **Removed.** Replaced with `exceljs` behind `lib/spreadsheet.ts` |
 | `qs` / `express` | MODERATE | Fixed |
 | `node-cron` / `uuid` | MODERATE | Fixed — upgraded to 4.6.0 |
-| `zod` | HIGH, memory exhaustion on oversized input | **Open.** 31 files import it; a breaking upgrade deserving its own change |
+| `zod` | HIGH, memory exhaustion on oversized input | **Fixed** 29 Nov — 3.24 to 4.6.7. See below |
 | `exceljs` / `uuid` | — | MODERATE, **not reachable**: the advisory is about `uuid` v3/v5/v6 called *with* a `buf`; `exceljs` calls `uuidv4()` with no arguments and we never call `uuid` directly. npm's suggested "fix" is `exceljs@3.4.0`, a downgrade |
 
 Client: 4 moderate, all transitive dev-chain, none reachable at runtime.
+
+**After the zod upgrade (29 Nov): zero HIGH, and the only findings left are the single
+`exceljs`→`uuid` advisory above, which is not reachable.**
+
+### The zod 3 → 4 upgrade
+
+Smaller than feared, because the **client was already on zod 4.4.3** — only the server was behind.
+
+The compiler found nothing: `tsc -b` passed on the first attempt, and all 960 tests passed
+unchanged. That is a weaker signal than it looks, so the places v4 actually changed were checked
+by hand rather than inferred from a green run:
+
+| Risk | Finding |
+|---|---|
+| `ZodError.errors` renamed to `.issues` | The three `.errors` hits were a WhatsApp webhook payload and winston, not zod |
+| `z.record(V)` needs two arguments | The one call site already passed two |
+| `flatten()` deprecated | Still present, and **still returns `{formErrors, fieldErrors}`** — checked by parsing a failing schema and printing the result |
+| `z.coerce` semantics | 196 call sites. Spot-checked `number`, `date`, `boolean` and chained `int().min()`; all behave as they did under v3, including the `coerce.number('') === 0` quirk |
+
+**The API contract is unchanged**, which matters because `client/src/lib/api.ts` reads
+`details.fieldErrors` and `details.formErrors` directly.
+
+**One user-visible change:** v4 words its messages differently. A negative amount used to report
+"Number must be greater than 0" and now reports "Too small: expected number to be >0". Structurally
+identical, and plainer English in the old wording — worth customising at some point, but not worth
+holding a security fix for.
 
 ### Secret scan
 
@@ -174,8 +200,7 @@ In the order I would do them.
 
 1. **Register the backup task.** Everything else in Phase 9 works; this one command is the difference between a backup system and two manual backups.
 2. **Two-factor on the four privileged accounts.** The code has been there since Phase 1.
-3. **`zod` 3 → 4.** The one remaining HIGH advisory.
-4. **Set `securityAlertEmails`.** Alerts exist but reach nobody until someone opens the page.
+3. **Set `securityAlertEmails`.** Alerts exist but reach nobody until someone opens the page.
 5. **Flip the CSP from Report-Only to enforcing** after a console check.
 6. **Convert the remaining hard deletes** — purchases, sales, notes, loans.
 7. **Decide the `AuditLog` `REVOKE`**, which unblocks the retention job.

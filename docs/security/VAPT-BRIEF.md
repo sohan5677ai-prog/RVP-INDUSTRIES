@@ -115,14 +115,12 @@ Stated plainly, because an auditor finding them is not news and the time is bett
 The full list with reasoning is in [CHECKLIST.md](CHECKLIST.md).
 
 1. **No two-factor is enrolled** on any of the four privileged accounts.
-2. **`zod` 3.24** carries a HIGH advisory (memory exhaustion on oversized input). The upgrade
-   touches 31 files and is pending.
-3. **The nightly backup is not scheduled.**
-4. **CSP is Report-Only** on the client.
-5. **The audit log is not yet append-only** at the database level.
-6. **Uploads have no antivirus step**, and the storage bucket has no size or MIME limit of its own
+2. **The nightly backup is not scheduled.**
+3. **CSP is Report-Only** on the client.
+4. **The audit log is not yet append-only** at the database level.
+5. **Uploads have no antivirus step**, and the storage bucket has no size or MIME limit of its own
    (the application enforces both).
-7. **Bank integration is not built** — there is no code path that moves money. Phase 7 is blocked
+6. **Bank integration is not built** — there is no code path that moves money. Phase 7 is blocked
    on the bank's API document.
 
 ## 10. Testing this system

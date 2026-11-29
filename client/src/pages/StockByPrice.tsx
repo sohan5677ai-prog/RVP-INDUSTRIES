@@ -93,6 +93,10 @@ interface PriceBand {
   shortfallPappuKg: number; // consumable deficit from arrival shortfalls (negative)
   value: number; // net remaining (arrived) value
   pendingValue: number; // value of pending PO seed
+  // Open unfixed-price contracts: extra ₹ if the party fixed at today's market
+  // rate, over the seed left in this band (arrived / still-coming).
+  unfixedExtraArrived: number;
+  unfixedExtraPending: number;
   rows: BlackSeedRow[]; // arrived lots that make up the band
   lots: LotResponse[]; // all lots incl. pending + shortfall, for the expansion panel
 }
@@ -126,6 +130,8 @@ export default function StockByPrice() {
   const [processingChargeInput, setProcessingChargeInput] = useState('2.5');
   const [huskPriceInput, setHuskPriceInput] = useState('');
   const [showProcessingSection, setShowProcessingSection] = useState(true);
+  // Cost unfixed-contract seed at max(base, today's market) instead of its billed base rate.
+  const [unfixedWorstCase, setUnfixedWorstCase] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ['stock-by-price'],
@@ -136,10 +142,18 @@ export default function StockByPrice() {
     queryKey: ['unfixed-flags'],
     queryFn: () => api<{
       byPurchaseId: Record<string, { contractNo: string; baseRate: number; extraPerKg: number }>;
-      byPoId: Record<string, { contractNo: string }>;
+      byPoId: Record<string, { contractNo: string; baseRate: number; extraPerKg: number }>;
     }>('/unfixed-contracts/flags'),
     staleTime: 60_000,
   });
+
+  /** Unfixed flag of a lot - arrived lots by purchase, still-coming ones ("pending-<poId>") by PO. */
+  const unfixedOf = (purchaseId: string) => {
+    const arrived = unfixedFlags?.byPurchaseId[purchaseId];
+    if (arrived) return { ...arrived, arrived: true as const };
+    const po = unfixedFlags?.byPoId[purchaseId.replace(/^pending-/, '')];
+    return po ? { ...po, arrived: false as const } : null;
+  };
 
   const { data: freightRates } = useQuery({
     queryKey: ['freight-rates'],
@@ -263,6 +277,16 @@ export default function StockByPrice() {
         shortfallPappuKg: finalShortfallPappuKg,
         value: b.remainingValue,
         pendingValue: b.pendingValue,
+        unfixedExtraArrived: (b.lots || []).reduce((sum, l) => {
+          if (l.kind !== 'ARRIVED') return sum;
+          const uf = unfixedOf(l.purchaseId);
+          return uf ? sum + Math.max(0, l.receivedKg) * uf.extraPerKg : sum;
+        }, 0),
+        unfixedExtraPending: (b.lots || []).reduce((sum, l) => {
+          if (l.kind !== 'PENDING') return sum;
+          const uf = unfixedOf(l.purchaseId);
+          return uf ? sum + Math.max(0, l.receivedKg) * uf.extraPerKg : sum;
+        }, 0),
         lots: adjustedLots,
         rows: adjustedLots
           .filter((l) => l.kind === 'ARRIVED')
@@ -277,7 +301,11 @@ export default function StockByPrice() {
           .sort((a, z) => a.date.localeCompare(z.date)),
       };
     });
-  }, [data]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, unfixedFlags]);
+
+  const unfixedExtraTotal = bands.reduce((sum, b) => sum + b.unfixedExtraArrived + b.unfixedExtraPending, 0);
+  const worstCaseOn = unfixedWorstCase && unfixedExtraTotal > 0;
 
   const totalAllocatedPappuKg = data?.totalAllocatedPappuKg ?? 0;
   const totalDeficitPappuKg = data?.totalDeficitPappuKg ?? 0;
@@ -305,6 +333,14 @@ export default function StockByPrice() {
     // The unified allocation already drew sales expensive-first across both arrived
     // and pending, so remaining values correctly reflect what's left.
     const useCommitted = plannerBasis === 'COMMITTED';
+    // Worst case: each band's seed costs its billed price plus, spread over the
+    // band's seed on this basis, what its unfixed lots would add if fixed today.
+    const bandSeed = (b: PriceBand) => Math.max(0, useCommitted ? b.arrivedRemainingKg + b.pendingBlackKg : b.arrivedRemainingKg);
+    const bandExtra = (b: PriceBand) => (worstCaseOn ? b.unfixedExtraArrived + (useCommitted ? b.unfixedExtraPending : 0) : 0);
+    const priceOf = (b: PriceBand) => {
+      const seed = bandSeed(b);
+      return b.blackPricePerKg + (seed > 0 ? bandExtra(b) / seed : 0);
+    };
     const availableBlackKg = eligible.reduce((s, b) => s + (useCommitted
       ? b.arrivedRemainingKg + b.pendingBlackKg // Gross weight because b.pendingValue is gross value
       : b.arrivedRemainingKg), 0);
@@ -314,7 +350,7 @@ export default function StockByPrice() {
     const poolPendingPappu = eligible.reduce((s, b) => s + (b.pendingConsumableBlackKg * PAPPU_OUTTURN), 0);
     const eligibleValue = eligible.reduce((s, b) => s + (useCommitted
       ? b.value + b.pendingValue
-      : b.value), 0);
+      : b.value) + bandExtra(b), 0);
     const wacBlack = availableBlackKg > 0 ? eligibleValue / availableBlackKg : 0; // pool weighted-avg seed cost (valuation only)
     const wacPappuCost = (wacBlack + seedCostAdj) / PAPPU_OUTTURN; // pool weighted-avg cost per sellable kg (valuation only)
     const askedPappuKg = hasTonnage ? tonnage * 1000 : 0;
@@ -328,13 +364,17 @@ export default function StockByPrice() {
     let seedLeftToDraw = seedNeededKg;
     let drawnBlackKg = 0;
     let drawnBlackCost = 0;
+    let drawnUnfixedExtra = 0;
+    // The draw ORDER stays the sale engine's (billed price, dearest first); only
+    // the cost of what is drawn changes under the worst case.
     for (const b of [...eligible].sort((a, z) => z.blackPricePerKg - a.blackPricePerKg)) {
       if (seedLeftToDraw <= 1e-6) break;
-      const bandSeedKg = Math.max(0, useCommitted ? b.arrivedRemainingKg + b.pendingBlackKg : b.arrivedRemainingKg);
+      const bandSeedKg = bandSeed(b);
       if (bandSeedKg <= 0) continue;
       const take = Math.min(seedLeftToDraw, bandSeedKg);
       drawnBlackKg += take;
-      drawnBlackCost += take * b.blackPricePerKg;
+      drawnBlackCost += take * priceOf(b);
+      drawnUnfixedExtra += take * (priceOf(b) - b.blackPricePerKg);
       seedLeftToDraw -= take;
     }
     const realizedWacBlack = drawnBlackKg > 0 ? drawnBlackCost / drawnBlackKg : wacBlack;
@@ -360,16 +400,17 @@ export default function StockByPrice() {
     if (hasPrice && pappuPrice > 0) {
       const sortedEligible = [...eligible]
         .map((b) => ({
-          blackPricePerKg: b.blackPricePerKg,
-          seedKg: Math.max(0, useCommitted ? b.arrivedRemainingKg + b.pendingBlackKg : b.arrivedRemainingKg),
-          impliedPappuCost: (b.blackPricePerKg + seedCostAdj) / PAPPU_OUTTURN,
+          sortPrice: b.blackPricePerKg,
+          blackPricePerKg: priceOf(b),
+          seedKg: bandSeed(b),
+          impliedPappuCost: (priceOf(b) + seedCostAdj) / PAPPU_OUTTURN,
         }))
         .filter((b) => b.seedKg > 0)
-        .sort((a, z) => z.blackPricePerKg - a.blackPricePerKg);
+        .sort((a, z) => z.sortPrice - a.sortPrice);
 
       if (sortedEligible.length === 0) {
         minProfitStatus = 'NOT_ACHIEVABLE';
-      } else if (sortedEligible[0].impliedPappuCost <= pappuPrice) {
+      } else if (Math.max(...sortedEligible.map((b) => b.impliedPappuCost)) <= pappuPrice) {
         // Even the highest-cost band in stock is profitable at this net selling price!
         minProfitStatus = 'ANY_QUANTITY';
         minProfitablePappuKg = 0;
@@ -426,9 +467,9 @@ export default function StockByPrice() {
       ceilingBlackPrice, eligibleCount: eligible.length, availableBlackKg,
       poolPappu, poolPendingPappu, wacBlack, wacPappuCost, realizedWacBlack, realizedPappuCost,
       askedPappuKg, blackRequiredKg, seedShortfallKg, diff, fulfillmentPct, marginPerKg,
-      minProfitStatus, minProfitablePappuKg, minProfitableSeedKg, orderTotalProfit,
+      minProfitStatus, minProfitablePappuKg, minProfitableSeedKg, orderTotalProfit, drawnUnfixedExtra,
     };
-  }, [bands, pappuPrice, tonnage, hasPrice, hasTonnage, plannerBasis, seedCostAdj]);
+  }, [bands, pappuPrice, tonnage, hasPrice, hasTonnage, plannerBasis, seedCostAdj, worstCaseOn]);
 
   function toggle(key: string) {
     setExpanded((prev) => {
@@ -596,6 +637,16 @@ export default function StockByPrice() {
                 </SelectContent>
               </Select>
             </div>
+            {unfixedExtraTotal > 0 && (
+              <label
+                className="flex cursor-pointer items-center gap-2 self-end pb-2 text-xs text-muted-foreground"
+                title={`Seed on open unfixed contracts is costed at its base rate. Tick to cost it at max(base, today's market rate) instead: up to ${rupees(unfixedExtraTotal)} more across the stock.`}
+              >
+                <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--primary)]" checked={unfixedWorstCase}
+                  onChange={(e) => setUnfixedWorstCase(e.target.checked)} />
+                Worst-case unfixed cost
+              </label>
+            )}
           </div>
 
           {/* Toggle for Processing & Husk adjustment */}
@@ -675,6 +726,7 @@ export default function StockByPrice() {
                 <span>
                   · {plan.eligibleCount} band{plan.eligibleCount === 1 ? '' : 's'}
                   {plan.availableBlackKg > 0 && <> · cost {rupees(plan.realizedPappuCost)}/kg pappu (dearest seed first)</>}
+                  {worstCaseOn && plan.drawnUnfixedExtra > 0 && <> · incl. {rupees(plan.drawnUnfixedExtra)} worst-case unfixed price difference</>}
                 </span>
               </div>
 
@@ -1255,8 +1307,9 @@ export default function StockByPrice() {
                                     {(() => {
                                       // Unfixed-price deal: costed here at the base rate, but the
                                       // party can still fix higher. Show what it costs if fixed today.
-                                      const uf = unfixedFlags?.byPurchaseId[l.purchaseId];
-                                      const ufPo = unfixedFlags?.byPoId[l.purchaseId];
+                                      const flag = unfixedOf(l.purchaseId);
+                                      const uf = flag?.arrived ? flag : null;
+                                      const ufPo = flag && !flag.arrived ? flag : null;
                                       if (!uf && !ufPo) return null;
                                       return (
                                         <Badge
@@ -1264,9 +1317,9 @@ export default function StockByPrice() {
                                           className="border-sky-300 text-sky-700 dark:border-sky-800 dark:text-sky-300"
                                           title={uf
                                             ? `Unfixed contract ${uf.contractNo}: priced at base ₹${uf.baseRate}/kg; +₹${uf.extraPerKg}/kg if the party fixed at today's market rate.`
-                                            : `Unfixed contract ${ufPo!.contractNo}: priced at its base rate until the party fixes.`}
+                                            : `Unfixed contract ${ufPo!.contractNo}: still to come; priced at its base rate until the party fixes${ufPo!.extraPerKg > 0 ? ` (+₹${ufPo!.extraPerKg}/kg at today's market rate)` : ''}.`}
                                         >
-                                          Unfixed{uf && uf.extraPerKg > 0 ? ` · +₹${uf.extraPerKg}/kg today` : ''}
+                                          Unfixed{flag && flag.extraPerKg > 0 ? ` · +₹${flag.extraPerKg}/kg today` : ''}
                                         </Badge>
                                       );
                                     })()}

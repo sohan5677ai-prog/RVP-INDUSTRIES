@@ -38,6 +38,7 @@ export interface ContractPdfData {
   baseRate: number;
   priceType: 'BASE' | 'DELIVERY';
   advancePct: number;
+  advanceAmount?: number | null;
   fixDeadline: Date;
   notes?: string | null;
   /** Final clause wording, placeholders already filled. */
@@ -137,8 +138,10 @@ export function renderContractPdf(
     // The agreed rate is named after its basis: "base rate" or "delivery rate".
     const RL = c.priceType === 'BASE' ? 'Base rate' : 'Delivery rate';
     const rl = RL.toLowerCase();
-    const advanceValue = r2((dealValue * c.advancePct) / 100);
-    const heldPct = r2(100 - c.advancePct);
+    const fixedAdvance = c.advanceAmount != null && c.advanceAmount > 0;
+    const advanceValue = fixedAdvance ? r2(Math.min(c.advanceAmount!, dealValue)) : r2((dealValue * c.advancePct) / 100);
+    const advancePctShown = dealValue > 0 ? r2((advanceValue / dealValue) * 100) : c.advancePct;
+    const heldPct = r2(100 - advancePctShown);
     const basisLabel =
       c.priceType === 'BASE'
         ? 'Ex-Seller’s premises (Base) - freight to the Buyer’s factory borne by the Buyer'
@@ -248,7 +251,7 @@ export function renderContractPdf(
       [`${RL} per kg (floor price)`, `₹ ${rate4(c.baseRate)}`],
       ['Price basis', basisLabel],
       [`Contract value at ${rl}`, `₹ ${inr(dealValue)}`],
-      [`Advance before price fixation (${c.advancePct}%)`, `₹ ${inr(advanceValue)}`],
+      [`Advance before price fixation (${fixedAdvance ? 'fixed amount' : `${c.advancePct}%`})`, `₹ ${inr(fixedAdvance ? c.advanceAmount! : advanceValue)}`],
       [`Held back until price fixation (${heldPct}%)`, `₹ ${inr(r2(dealValue - advanceValue))}`],
       ['Price-fix deadline', longDate(c.fixDeadline)],
       ['Weighment', c.schedule.weighment],

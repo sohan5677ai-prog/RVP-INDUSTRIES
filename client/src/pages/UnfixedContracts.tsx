@@ -74,6 +74,9 @@ interface Contract {
   baseRate: number;
   priceType: PriceBasis;
   advancePct: number;
+  /** Fixed rupee advance limit (replaces the %), or null. */
+  advanceAmount: number | null;
+  advanceLabel: string;
   fixDeadline: string;
   notes: string | null;
   status: Status;
@@ -242,7 +245,7 @@ export default function UnfixedContractsPage() {
   // ── Create / edit ──
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Contract | null>(null);
-  const emptyForm = { partyId: '', dealDate: today(), agreedTonnes: '', baseRate: '', priceType: 'DELIVERY' as PriceBasis, advancePct: '80', fixDeadline: '', notes: '' };
+  const emptyForm = { partyId: '', dealDate: today(), agreedTonnes: '', baseRate: '', priceType: 'DELIVERY' as PriceBasis, advancePct: '80', advanceMode: 'PCT' as 'PCT' | 'AMOUNT', advanceAmount: '', fixDeadline: '', notes: '' };
   const [form, setForm] = useState(emptyForm);
   // Contract wording (schedule lines + numbered clauses), edited in the dialog's tabs.
   const [formTab, setFormTab] = useState<'deal' | 'schedule' | 'terms'>('deal');
@@ -294,6 +297,8 @@ export default function UnfixedContractsPage() {
       baseRate: String(c.baseRate),
       priceType: c.priceType,
       advancePct: String(c.advancePct),
+      advanceMode: c.advanceAmount != null ? 'AMOUNT' : 'PCT',
+      advanceAmount: c.advanceAmount != null ? String(c.advanceAmount) : '',
       fixDeadline: ymd(c.fixDeadline),
       notes: c.notes ?? '',
     });
@@ -314,6 +319,8 @@ export default function UnfixedContractsPage() {
         baseRate: Number(form.baseRate),
         priceType: form.priceType,
         advancePct: Number(form.advancePct),
+        // A fixed amount replaces the % as the limit; switching back to % clears it.
+        advanceAmount: form.advanceMode === 'AMOUNT' ? Number(form.advanceAmount) : null,
         fixDeadline: form.fixDeadline,
         notes: form.notes || null,
       };
@@ -334,7 +341,10 @@ export default function UnfixedContractsPage() {
   });
   const formValid =
     !!form.partyId && !!form.dealDate && Number(form.agreedTonnes) > 0 && Number(form.baseRate) > 0 &&
-    !!form.fixDeadline && Number(form.advancePct) >= 0 && Number(form.advancePct) <= 100;
+    !!form.fixDeadline &&
+    (form.advanceMode === 'AMOUNT'
+      ? Number(form.advanceAmount) > 0
+      : Number(form.advancePct) >= 0 && Number(form.advancePct) <= 100);
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api(`/unfixed-contracts/${id}`, { method: 'DELETE' }),
@@ -596,7 +606,7 @@ export default function UnfixedContractsPage() {
                     <TableCell className="text-right font-mono tabular-nums">{rupees(c.status === 'FIXED' ? c.totalValue : c.billedValue)}</TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
                       {rupees(c.paid)}
-                      {c.overAdvance && <div className="text-[10px] font-semibold text-warning">over {c.advancePct}%</div>}
+                      {c.overAdvance && <div className="text-[10px] font-semibold text-warning">over {c.advanceAmount != null ? 'advance limit' : `${c.advancePct}%`}</div>}
                     </TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
                       {c.status === 'FIXED' ? (
@@ -706,9 +716,44 @@ export default function UnfixedContractsPage() {
               <p className="text-[11px] text-muted-foreground">The floor - the fixed price never goes below this.</p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ufx-adv">Advance before fixing (%)</Label>
-              <Input id="ufx-adv" type="number" step="0.01" min="0" max="100" className="font-mono" value={form.advancePct}
-                onChange={(e) => setForm((f) => ({ ...f, advancePct: e.target.value }))} />
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="ufx-adv">Advance before fixing</Label>
+                <Segmented<'PCT' | 'AMOUNT'>
+                  size="sm"
+                  value={form.advanceMode}
+                  onValueChange={(v) => setForm((f) => ({ ...f, advanceMode: v }))}
+                  options={[{ label: '%', value: 'PCT' }, { label: '₹ amount', value: 'AMOUNT' }]}
+                />
+              </div>
+              {(() => {
+                const dealValue = (Number(form.agreedTonnes) || 0) * 1000 * (Number(form.baseRate) || 0);
+                if (form.advanceMode === 'AMOUNT') {
+                  const amt = Number(form.advanceAmount) || 0;
+                  return (
+                    <>
+                      <Input id="ufx-adv" type="number" step="1" min="0" className="font-mono" placeholder="e.g. 10000000"
+                        value={form.advanceAmount} onChange={(e) => setForm((f) => ({ ...f, advanceAmount: e.target.value }))} />
+                      <p className="text-[11px] text-muted-foreground">
+                        {amt > 0 && dealValue > 0
+                          ? <>{rupees(amt)} = {((amt / dealValue) * 100).toFixed(2)}% of the deal value; {rupees(Math.max(0, dealValue - amt))} held until fixing.{amt > dealValue ? ' (More than the whole deal value.)' : ''}</>
+                          : 'A fixed rupee limit on what is paid before the price is fixed.'}
+                      </p>
+                    </>
+                  );
+                }
+                const pct = Number(form.advancePct) || 0;
+                return (
+                  <>
+                    <Input id="ufx-adv" type="number" step="0.01" min="0" max="100" className="font-mono" value={form.advancePct}
+                      onChange={(e) => setForm((f) => ({ ...f, advancePct: e.target.value }))} />
+                    {dealValue > 0 && (
+                      <p className="text-[11px] text-muted-foreground">
+                        = {rupees((dealValue * pct) / 100)}; {rupees((dealValue * (100 - pct)) / 100)} held until fixing.
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
             </div>
             <div className="space-y-1.5">
               <Label>Deal value (quantity × rate)</Label>
@@ -819,7 +864,7 @@ export default function UnfixedContractsPage() {
                 <Figure label="Paid so far" value={rupees(payFor.paid)} />
                 {payFor.status === 'FIXED'
                   ? <Figure label="Balance" value={rupees(payFor.balance)} strong />
-                  : <Figure label={`${payFor.advancePct}% advance limit`} value={rupees(payFor.advanceCap)} />}
+                  : <Figure label={payFor.advanceLabel} value={rupees(payFor.advanceCap)} />}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -1084,7 +1129,7 @@ function ContractDetail({
 
       {c.status !== 'FIXED' && (
         <div className="grid max-w-2xl grid-cols-2 gap-3 rounded-xl bg-card/60 p-3 text-sm sm:grid-cols-4">
-          <Figure label={`${c.advancePct}% advance limit`} value={rupees(c.advanceCap)} />
+          <Figure label={c.advanceLabel} value={rupees(c.advanceCap)} />
           <Figure label="Paid" value={rupees(c.paid)} />
           <Figure label="Held (at base)" value={rupees(c.heldAtBase)} />
           <Figure label="If fixed today" value={c.worstCaseRate != null ? `${rupees(c.exposure)} @ ${rate4(c.worstCaseRate)}` : '-'} />

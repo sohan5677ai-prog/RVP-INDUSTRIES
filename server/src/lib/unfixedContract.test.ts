@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { advanceCap, autoFixBlocker, computeFixing, istDay, daysUntil, exposureAt, finalRateFor, type UnfixedLorry } from './unfixedContract.js';
+import { advanceCap, autoFixBlocker, effectiveAdvancePct, computeFixing, istDay, daysUntil, exposureAt, finalRateFor, type UnfixedLorry } from './unfixedContract.js';
 
 // The example deal: 500 t at 27.0405, lorries billed at the PO's 2-decimal 27.04.
 const lorries: UnfixedLorry[] = Array.from({ length: 20 }, (_, i) => ({
@@ -43,6 +43,14 @@ describe('unfixed contract maths', () => {
   it('advance cap uses the larger of the deal value and what was billed', () => {
     expect(advanceCap({ advancePct: 80, agreedQtyKg: 500_000, baseRate: 27.0405, billedValue: 0 })).toBe(10_816_200);
     expect(advanceCap({ advancePct: 80, agreedQtyKg: 100_000, baseRate: 27, billedValue: 5_000_000 })).toBe(4_000_000);
+  });
+
+  it('a fixed advance amount replaces the percentage', () => {
+    // 500 t at 27.0405 = 1,35,20,250; pay only 1 Cr before fixing.
+    expect(advanceCap({ advancePct: 80, advanceAmount: 10_000_000, agreedQtyKg: 500_000, baseRate: 27.0405, billedValue: 14_000_000 })).toBe(10_000_000);
+    expect(advanceCap({ advancePct: 80, advanceAmount: null, agreedQtyKg: 500_000, baseRate: 27.0405, billedValue: 0 })).toBe(10_816_200);
+    expect(effectiveAdvancePct({ advancePct: 80, advanceAmount: 10_000_000, agreedQtyKg: 500_000, baseRate: 27.0405 })).toBe(73.96);
+    expect(effectiveAdvancePct({ advancePct: 80, advanceAmount: null, agreedQtyKg: 500_000, baseRate: 27.0405 })).toBe(80);
   });
 
   it('counts days by IST calendar date', () => {

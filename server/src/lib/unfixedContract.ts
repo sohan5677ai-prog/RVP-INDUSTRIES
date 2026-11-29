@@ -75,13 +75,33 @@ export function computeFixing(lorries: UnfixedLorry[], baseRate: number, quotedR
 }
 
 /**
- * Most that may be paid before fixing without a warning: the advance share of
+ * Most that may be paid before fixing without a warning. A fixed rupee limit,
+ * when the contract has one, is exactly that. Otherwise the advance share of
  * the larger of the deal's agreed base value and what has actually been billed
  * (a lorry can bring more than agreed).
  */
-export function advanceCap(args: { advancePct: number; agreedQtyKg: number; baseRate: number; billedValue: number }): number {
+export function advanceCap(args: {
+  advancePct: number;
+  advanceAmount?: number | null;
+  agreedQtyKg: number;
+  baseRate: number;
+  billedValue: number;
+}): number {
+  if (args.advanceAmount != null && args.advanceAmount > 0) return round2(args.advanceAmount);
   const dealValue = args.agreedQtyKg * args.baseRate;
   return round2((Math.max(dealValue, args.billedValue) * args.advancePct) / 100);
+}
+
+/**
+ * The advance as a share of the agreed deal value - the % itself, or what a
+ * fixed amount works out to. Used for wording ("{advancePct}%") and display.
+ */
+export function effectiveAdvancePct(args: { advancePct: number; advanceAmount?: number | null; agreedQtyKg: number; baseRate: number }): number {
+  if (args.advanceAmount != null && args.advanceAmount > 0) {
+    const dealValue = args.agreedQtyKg * args.baseRate;
+    return dealValue > 0 ? round2(Math.min(100, (args.advanceAmount / dealValue) * 100)) : 100;
+  }
+  return args.advancePct;
 }
 
 /**

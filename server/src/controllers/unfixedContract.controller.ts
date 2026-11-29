@@ -23,6 +23,7 @@ import { fyLabelShort, istCalendar, istEndOfDay, istFinancialYearStart } from '.
 import {
   advanceCap,
   autoFixBlocker,
+  effectiveAdvancePct,
   computeFixing,
   istDay,
   daysUntil,
@@ -151,7 +152,9 @@ function summarize(c: ContractRow, marketRate: number | null, now = new Date()) 
   const arrivedKg = verified.reduce((s, l) => s + l.netKg, 0);
   const billedValue = r2(verified.reduce((s, l) => s + l.billedAmount, 0));
   const paid = r2(c.payments.reduce((s, p) => s + Number(p.amount), 0));
-  const cap = advanceCap({ advancePct, agreedQtyKg: c.agreedQtyKg, baseRate, billedValue });
+  const advanceAmount = c.advanceAmount != null ? Number(c.advanceAmount) : null;
+  const cap = advanceCap({ advancePct, advanceAmount, agreedQtyKg: c.agreedQtyKg, baseRate, billedValue });
+  const fixedAdvance = advanceAmount != null && advanceAmount > 0;
   const daysLeft = daysUntil(c.fixDeadline, now);
 
   const fixed = c.status === 'FIXED';
@@ -169,6 +172,9 @@ function summarize(c: ContractRow, marketRate: number | null, now = new Date()) 
     baseRate,
     priceType: c.priceType,
     advancePct,
+    advanceAmount: fixedAdvance ? advanceAmount : null,
+    /** "80% advance limit" or "Fixed advance limit" - what the page and warnings call it. */
+    advanceLabel: fixedAdvance ? 'Fixed advance limit' : `${advancePct}% advance limit`,
     fixDeadline: c.fixDeadline,
     notes: c.notes,
     status: c.status,
@@ -340,6 +346,7 @@ export async function createUnfixedContract(req: Request, res: Response) {
         baseRate: data.baseRate,
         priceType: data.priceType,
         advancePct: data.advancePct,
+        advanceAmount: data.advanceAmount ?? null,
         fixDeadline: data.fixDeadline,
         notes: data.notes ?? null,
         createdBy,
@@ -371,6 +378,7 @@ export async function updateUnfixedContract(req: Request, res: Response) {
       baseRate: data.baseRate,
       priceType: data.priceType,
       advancePct: data.advancePct,
+      advanceAmount: data.advanceAmount ?? null,
       fixDeadline: data.fixDeadline,
       notes: data.notes ?? null,
       lastReminderKey: null,
@@ -1020,7 +1028,7 @@ export async function resolvePaymentContract(args: {
     const fmt = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
     throw new HttpError(
       428,
-      `This takes ${c.contractNo} to ${fmt(after)} paid - past its ${s.advancePct}% advance of ${fmt(s.advanceCap)} before the price is fixed. Pay anyway?`
+      `This takes ${c.contractNo} to ${fmt(after)} paid - past its ${s.advanceAmount != null ? 'fixed advance limit' : `${s.advancePct}% advance`} of ${fmt(s.advanceCap)} before the price is fixed. Pay anyway?`
     );
   }
   return c.id;
@@ -1074,7 +1082,8 @@ export async function contractPdf(req: Request, res: Response) {
     priceType: c.priceType,
     dealDate: c.dealDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'long', year: 'numeric' }),
     deadline: c.fixDeadline.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'long', year: 'numeric' }),
-    advancePct: Number(c.advancePct),
+    advancePct: effectiveAdvancePct({ advancePct: Number(c.advancePct), advanceAmount: c.advanceAmount != null ? Number(c.advanceAmount) : null, agreedQtyKg: c.agreedQtyKg, baseRate: Number(c.baseRate) }),
+    advanceAmount: c.advanceAmount != null ? Number(c.advanceAmount) : null,
     jurisdiction: wording.schedule.jurisdiction,
   };
   const fill = (t: string) => fillPlaceholders(t, vars);
@@ -1099,6 +1108,7 @@ export async function contractPdf(req: Request, res: Response) {
       baseRate: Number(c.baseRate),
       priceType: c.priceType,
       advancePct: Number(c.advancePct),
+      advanceAmount: c.advanceAmount != null ? Number(c.advanceAmount) : null,
       fixDeadline: c.fixDeadline,
       notes: c.notes,
       terms: wording.terms.map((t) => ({ title: fill(t.title), body: fill(t.body) })),

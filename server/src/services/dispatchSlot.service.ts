@@ -475,7 +475,27 @@ export async function markSlotLoaded(args: {
   const plate = String(args.vehicleNumber ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!plate) return null;
 
-  const open = await prisma.dispatchSlot.findMany({
+  // 1. Direct link: check if the dispatch's used TransportConfirmation points to a slot
+  const conf = await prisma.transportConfirmation.findFirst({
+    where: { saleDispatchId: args.saleDispatchId, dispatchSlotId: { not: null } },
+    select: { dispatchSlotId: true },
+  });
+  if (conf?.dispatchSlotId) {
+    const slot = await prisma.dispatchSlot.findUnique({
+      where: { id: conf.dispatchSlotId },
+      select: { id: true, saleDispatchId: true, status: true },
+    });
+    if (slot && slot.saleDispatchId === null && ACTIVE_SLOT_STATUSES.includes(slot.status)) {
+      await prisma.dispatchSlot.update({
+        where: { id: slot.id },
+        data: { status: 'LOADED', saleDispatchId: args.saleDispatchId },
+      });
+      return slot.id;
+    }
+  }
+
+  // 2. Oldest first on the order itself
+  const openOnOrder = await prisma.dispatchSlot.findMany({
     where: {
       saleOrderId: args.saleOrderId,
       status: { in: ACTIVE_SLOT_STATUSES },
@@ -486,18 +506,40 @@ export async function markSlotLoaded(args: {
     select: { id: true, lorryNumber: true },
   });
 
-  // Oldest first: when the same lorry runs an order twice, the trip that was
-  // booked first is the one that has now gone.
-  const match = open.find(
+  const matchOnOrder = openOnOrder.find(
     (slot) => String(slot.lorryNumber ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '') === plate,
   );
-  if (!match) return null;
+  if (matchOnOrder) {
+    await prisma.dispatchSlot.update({
+      where: { id: matchOnOrder.id },
+      data: { status: 'LOADED', saleDispatchId: args.saleDispatchId },
+    });
+    return matchOnOrder.id;
+  }
 
-  await prisma.dispatchSlot.update({
-    where: { id: match.id },
-    data: { status: 'LOADED', saleDispatchId: args.saleDispatchId },
+  // 3. Fallback: check any open slot matching this plate
+  const anyOpen = await prisma.dispatchSlot.findMany({
+    where: {
+      status: { in: ACTIVE_SLOT_STATUSES },
+      saleDispatchId: null,
+      lorryNumber: { not: null },
+    },
+    orderBy: { date: 'asc' },
+    select: { id: true, lorryNumber: true },
   });
-  return match.id;
+
+  const matchAny = anyOpen.find(
+    (slot) => String(slot.lorryNumber ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '') === plate,
+  );
+  if (matchAny) {
+    await prisma.dispatchSlot.update({
+      where: { id: matchAny.id },
+      data: { status: 'LOADED', saleDispatchId: args.saleDispatchId },
+    });
+    return matchAny.id;
+  }
+
+  return null;
 }
 
 /**

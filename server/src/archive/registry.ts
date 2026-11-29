@@ -111,6 +111,8 @@ const TABLES: ArchiveModel[] = [
   // spec §1.7 mechanism (d).
   { name: 'Processing', delegate: 'processing', cls: 'TXN', order: 50, dateField: 'processDate' },
 
+  // Runs across months and FY ends, like UnfixedContract; before SaleOrder (orders point at it).
+  { name: 'SaleContract', delegate: 'saleContract', cls: 'SPANNING', order: 59 },
   { name: 'SaleOrder', delegate: 'saleOrder', cls: 'TXN', order: 60, dateField: 'saleDate' },
   { name: 'SaleDispatch', delegate: 'saleDispatch', cls: 'TXN', order: 70, dateField: 'dispatchDate' },
   { name: 'DeliveryChallan', delegate: 'deliveryChallan', cls: 'TXN', order: 75, dateField: 'challanDate' },

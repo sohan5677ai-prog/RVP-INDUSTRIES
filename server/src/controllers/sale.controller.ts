@@ -62,12 +62,12 @@ import { snapshotDispatchDestination } from '../services/dispatchDestination.ser
 const GST_RATE = 0.05; // fallback IGST fraction (5%) when a commodity has no configured rate
 
 /** GST on weight × rate at the given fraction (default 5%), rounded to paise. */
-function calcGst(weightKg: number, ratePerKg: number, fraction: number = GST_RATE): number {
+export function calcGst(weightKg: number, ratePerKg: number, fraction: number = GST_RATE): number {
   return Math.round(weightKg * ratePerKg * fraction * 100) / 100;
 }
 
 /** GST fraction (e.g. 0.05) configured for a commodity in Settings; defaults to 5%. */
-async function gstFractionForProduct(product: string): Promise<number> {
+export async function gstFractionForProduct(product: string): Promise<number> {
   const info = await prisma.productTaxInfo.findUnique({ where: { product: product as any } });
   const pct = info?.gstRate != null ? Number(info.gstRate) : 5;
   return pct / 100;
@@ -95,7 +95,7 @@ function resolvePriceType(priceType: PriceType | undefined, product: string): Pr
  * takes delivered pappu would silently be charged freight on every ex-works
  * husk lorry, and the pool would be billed for a lorry we never hired.
  */
-async function deriveDestinationFreight(buyer: Party, weightKg: number, priceType: PriceType, overrideDestination?: string | null) {
+export async function deriveDestinationFreight(buyer: Party, weightKg: number, priceType: PriceType, overrideDestination?: string | null) {
   const destination = overrideDestination !== undefined ? overrideDestination : (buyer.destination ?? null);
   if (priceType === 'BASE') return { destination, freightCharge: 0 };
   const rate = await getFreightRateForDestination(destination);
@@ -137,6 +137,9 @@ export async function listSaleOrders(req: Request, res: Response) {
       ? { in: ['PENDING', 'PARTIAL'] as SaleStatus[] }
       : status
     : undefined;
+  // Sale contracts book one order per month; make sure this month's exist
+  // before listing (dynamic import - the contract controller imports this file).
+  await (await import('./saleContract.controller.js')).syncSaleContractsThrottled();
   const orders = await prisma.saleOrder.findMany({
     // The main listing is paginated (take 100). Aging reports bypass this by passing all=true.
     where: { ...(statusFilter ? { status: statusFilter } : {}), ...(product ? { product } : {}) },
@@ -146,6 +149,7 @@ export async function listSaleOrders(req: Request, res: Response) {
     include: {
       buyer: { include: { addresses: { orderBy: { createdAt: 'asc' } } } },
       broker: true,
+      saleContract: { select: { id: true, contractNo: true } },
       dispatches: {
         orderBy: { dispatchDate: 'asc' },
         // Buyer receipts and credit notes let the sales page show a shipment as Paid once
@@ -472,7 +476,7 @@ async function assertPappuMargin(product: string, ratePerKg: number, marginOverr
  * that order onwards - Surat 2800 -> 3000 leaves earlier orders at 2800, which
  * is the rate the delivered sale price was quoted against.
  */
-async function currentCostStamps(destination: string | null, priceType: PriceType) {
+export async function currentCostStamps(destination: string | null, priceType: PriceType) {
   // BASE = ex-works, so there is no freight rate to pin - stamping the Settings
   // rate here would have the Order Planner and the margins deduct freight the
   // order never incurs.

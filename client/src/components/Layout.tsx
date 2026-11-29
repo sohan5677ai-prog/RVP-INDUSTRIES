@@ -133,6 +133,7 @@ const sections: NavSection[] = [
     heading: 'Sales',
     items: [
       { to: '/sale-orders', label: 'Sale Orders', icon: ClipboardList },
+      { to: '/sale-contracts', label: 'Sale Contracts', icon: FileSignature },
       { to: '/sales/pappu', label: 'Pappu', icon: ShoppingCart },
       { to: '/sales/profit-loss', label: 'Pappu Profit & Loss', icon: TrendingUp },
       { to: '/sales/husk', label: 'Husk', icon: Layers },

@@ -153,7 +153,11 @@ export type WaTemplateKey =
   | 'UNFIXED_PRICE_FIXED'
   // rvp_unfixed_deadline (Utility, no header, 5 vars - PENDING Meta approval):
   // party, contract no, deadline date, days left, quantity MT.
-  | 'UNFIXED_DEADLINE_REMINDER';
+  | 'UNFIXED_DEADLINE_REMINDER'
+  // rvp_sale_contract_month (Utility, no header, 7 vars - PENDING Meta approval,
+  // see docs/whatsapp-sale-contract-templates.md): buyer, contract no, product,
+  // month, quantity to lift this month MT, lifted so far MT, contract balance MT.
+  | 'SALE_CONTRACT_MONTHLY';
 
 const DEFAULT_TEMPLATE_IDS: Partial<Record<WaTemplateKey, string>> = {
   DISPATCH_PARTY: '26405',
@@ -2046,6 +2050,39 @@ export const whatsappService = {
           (args.netKg / 1000).toFixed(3),
         ],
         relatedType: 'UNFIXED_CONTRACT',
+        relatedId: args.contractId,
+      },
+      args.phones
+    );
+  },
+
+  /** Month-start note to a contract buyer: this month's quantity (carry-forward included). */
+  async sendSaleContractMonthly(args: {
+    buyerName: string;
+    phones: Array<string | null | undefined>;
+    contractNo: string;
+    product: string;
+    monthLabel: string;
+    dueThisMonthKg: number;
+    liftedKg: number;
+    balanceKg: number;
+    contractId: string;
+    language?: WaLanguage | null;
+  }) {
+    return sendToPartyAndInternal(
+      {
+        templateKey: 'SALE_CONTRACT_MONTHLY',
+        language: args.language,
+        variables: [
+          args.buyerName,
+          args.contractNo,
+          args.product,
+          args.monthLabel,
+          (args.dueThisMonthKg / 1000).toFixed(3),
+          (args.liftedKg / 1000).toFixed(3),
+          (args.balanceKg / 1000).toFixed(3),
+        ],
+        relatedType: 'SALE_CONTRACT',
         relatedId: args.contractId,
       },
       args.phones

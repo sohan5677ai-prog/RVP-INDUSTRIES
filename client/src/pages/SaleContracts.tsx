@@ -262,10 +262,14 @@ export default function SaleContractsPage() {
     setTerms([]);
     setTermsDirty(false);
     setFormOpen(true);
+    api<{ terms: ContractClause[]; standard: ContractClause[] }>('/sale-contracts/standard-terms')
+      .then((w) => { setTerms(w.terms); setStandardTerms(w.standard); })
+      .catch((e) => toast.error(getErrorMessage(e)));
   }
   async function openEdit(c: Contract, tab: 'deal' | 'terms' = 'deal') {
     setEditing(c);
     setFormTab(tab);
+    setTerms([]);
     setTermsDirty(false);
     setForm({
       buyerId: c.buyer.id, product: c.product, dealDate: ymd(c.dealDate), startMonth: c.startMonth,
@@ -307,7 +311,8 @@ export default function SaleContractsPage() {
         notes: form.notes || null,
       };
       if (!editing) {
-        await api('/sale-contracts', { method: 'POST', body });
+        const created = await api<{ id: string }>('/sale-contracts', { method: 'POST', body });
+        if (termsDirty) await api(`/sale-contracts/${created.id}/terms`, { method: 'PUT', body: { terms } });
         return;
       }
       await api(`/sale-contracts/${editing.id}`, { method: 'PUT', body });
@@ -513,7 +518,7 @@ export default function SaleContractsPage() {
           <Tabs value={formTab} onValueChange={(v) => setFormTab(v as typeof formTab)}>
             <TabsList>
               <TabsTrigger value="deal">Deal</TabsTrigger>
-              <TabsTrigger value="terms" disabled={!editing}>Terms &amp; conditions{editing && terms.length ? ` · ${terms.length}` : ''}</TabsTrigger>
+              <TabsTrigger value="terms">Terms &amp; conditions{terms.length ? ` · ${terms.length}` : ''}</TabsTrigger>
             </TabsList>
             <div className="mt-4 max-h-[62vh] overflow-y-auto pr-1">
               <TabsContent value="deal">
@@ -637,7 +642,7 @@ export default function SaleContractsPage() {
                 )}
               </TabsContent>
               <TabsContent value="terms">
-                {editing && (
+                {terms.length > 0 && (
                   <TermsEditor
                     terms={terms}
                     onChange={(t) => { setTerms(t); setTermsDirty(true); }}

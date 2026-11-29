@@ -704,6 +704,11 @@ function termsOf(c: { terms: Prisma.JsonValue | null }) {
   return DEFAULT_SALE_CONTRACT_TERMS;
 }
 
+/** Standard wording, for the New-contract dialog (no contract row yet). */
+export async function getStandardSaleContractTerms(_req: Request, res: Response) {
+  res.json({ terms: DEFAULT_SALE_CONTRACT_TERMS, custom: false, standard: DEFAULT_SALE_CONTRACT_TERMS });
+}
+
 export async function getSaleContractTerms(req: Request, res: Response) {
   const c = await prisma.saleContract.findUnique({ where: { id: req.params.id }, select: { terms: true } });
   if (!c) throw new HttpError(404, 'Sale contract not found');

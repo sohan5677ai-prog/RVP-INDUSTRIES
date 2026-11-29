@@ -7,6 +7,7 @@ import {
   deleteSaleContract,
   getSaleContract,
   getSaleContractTerms,
+  getStandardSaleContractTerms,
   linkableSaleOrders,
   linkSaleOrders,
   listSaleContracts,
@@ -23,6 +24,7 @@ const router = Router();
 
 router.get('/sale-contracts', asyncHandler(listSaleContracts));
 router.get('/sale-contracts/flags', asyncHandler(saleContractFlags));
+router.get('/sale-contracts/standard-terms', asyncHandler(getStandardSaleContractTerms));
 router.post('/sale-contracts', asyncHandler(createSaleContract));
 router.get('/sale-contracts/:id', asyncHandler(getSaleContract));
 router.put('/sale-contracts/:id', asyncHandler(updateSaleContract));

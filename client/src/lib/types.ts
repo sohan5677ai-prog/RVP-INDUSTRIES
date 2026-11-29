@@ -1313,6 +1313,8 @@ export interface GstPurchaseLine {
   cgst: number;
   sgst: number;
   invoiceTotal: number;
+  /** Supplementary invoice for a fixed unfixed-price contract's price difference. */
+  supplementary?: boolean;
 }
 
 export interface GstReport {

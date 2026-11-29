@@ -129,6 +129,7 @@ export class LedgerService {
       '12025': { name: 'Private Loans Given', type: 'ASSET' as const, group: 'Loans & Advances (Asset)' },
       '40130': { name: 'Interest Income', type: 'REVENUE' as const, group: 'Indirect Incomes' },
       '50140': { name: 'Unfixed Contract Price Adjustment', type: 'EXPENSE' as const, group: 'Direct Expenses' },
+      '20285': { name: 'Provision - Unfixed Price Differences', type: 'LIABILITY' as const, group: 'Current Liabilities' },
     };
     for (const code of requiredCodes) {
       if (code in knownAccounts) {

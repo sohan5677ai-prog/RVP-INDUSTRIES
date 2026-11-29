@@ -26,7 +26,7 @@ export async function getBlackSeedStock(_req: Request, res: Response) {
     // placed. One query covers every product we compute a committed figure for.
     prisma.saleOrder.findMany({
       where: { product: { in: ['PAPPU', 'HUSK', 'WASTE'] } },
-      select: { product: true, tonnageKg: true, closedAt: true, dispatches: { select: { weightKg: true } } },
+      select: { product: true, tonnageKg: true, closedAt: true, qtyAdjustKg: true, dispatches: { select: { weightKg: true } } },
     }),
     // Total black seed consumed in milling (pappu sold + black seed consumed on it).
     // This is the authoritative raw-stock depletion figure: once seed enters the mill
@@ -61,7 +61,12 @@ export async function getBlackSeedStock(_req: Request, res: Response) {
         // case: no lorry ever lands on the booked figure, so without this every
         // finished order leaves a slice of the pool committed to a balance that
         // is never going to ship.
-        return sum + (so.closedAt != null ? dispatched : Math.max(so.tonnageKg, dispatched));
+        // Physical lorries + the booking balance still to ship. The balance nets
+        // off any quantity adjustment (kg that went on another order's lorry), so
+        // that tonnage is not committed twice. With no adjustment this is
+        // max(tonnage, dispatched), as before.
+        const balance = so.closedAt != null ? 0 : Math.max(0, so.tonnageKg - dispatched - (so.qtyAdjustKg ?? 0));
+        return sum + dispatched + balance;
       }, 0);
   const pappuCommittedKg = committedKg('PAPPU');
   const huskCommittedKg = committedKg('HUSK');

@@ -6,6 +6,7 @@ import { getCompanyProfileRow } from '../controllers/settings.controller.js';
 import {
   isLooseLoadedProduct,
   isSaleOrderFulfilled,
+  orderFilledKg,
   DEFAULT_SALE_CLOSE_TOLERANCE_PCT,
   DEFAULT_SALE_CLOSE_TOLERANCE_BYPRODUCT_PCT,
 } from '../lib/calc.js';
@@ -136,7 +137,7 @@ export async function confirmDelivery(args: ConfirmDeliveryArgs): Promise<SaleDi
     });
 
     const siblings = await tx.saleDispatch.findMany({ where: { saleOrderId: order.id } });
-    const dispatchedKg = siblings.reduce((s, d) => s + d.weightKg, 0);
+    const dispatchedKg = orderFilledKg({ dispatches: siblings, qtyAdjustKg: order.qtyAdjustKg });
     const tolerancePct = await closeTolerancePctFor(order.product);
     const isClosedOrFulfilled = order.closedAt != null || isSaleOrderFulfilled(order.tonnageKg, dispatchedKg, tolerancePct);
     const orderStatus = !isClosedOrFulfilled && dispatchedKg < order.tonnageKg

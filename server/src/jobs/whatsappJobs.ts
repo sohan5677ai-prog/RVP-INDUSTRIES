@@ -2,6 +2,7 @@ import cron, { type ScheduledTask } from 'node-cron';
 import { runUnfixedDeadlineReminders } from '../controllers/unfixedContract.controller.js';
 import { runSaleContractMonthly } from '../controllers/saleContract.controller.js';
 import { prisma } from '../lib/prisma.js';
+import { orderFilledKg } from '../lib/calc.js';
 import { logger } from '../lib/logger.js';
 import { whatsappService, type OwnerWeeklyStats, type ProductWeekStats } from '../services/whatsapp.service.js';
 import { computeBuyerDues, computePartyDues, topPendingText, dueTodayListText, isSameIstDay } from '../services/salesDues.service.js';
@@ -300,6 +301,7 @@ async function runDeferredDispatchReminders(opts: JobOpts = {}): Promise<string>
       saleDate: true,
       reminderDate: true,
       closedAt: true,
+      qtyAdjustKg: true,
       buyer: { select: { name: true } },
       dispatches: { select: { weightKg: true } },
     },
@@ -313,7 +315,7 @@ async function runDeferredDispatchReminders(opts: JobOpts = {}): Promise<string>
     // Only alert if dispatch target/sale date is due within 2 days or past due
     if (istDayKey(effectiveDate) > maxDayKey) continue;
 
-    const dispatchedKg = order.dispatches.reduce((acc: number, d: { weightKg: number }) => acc + (d.weightKg || 0), 0);
+    const dispatchedKg = orderFilledKg(order);
     const remainingKg = Math.max(0, order.tonnageKg - dispatchedKg);
     if (remainingKg <= 0) continue;
 
@@ -370,12 +372,12 @@ async function productWeekStats(product: 'PAPPU' | 'HUSK', start: Date): Promise
     }),
     prisma.saleOrder.findMany({
       where: { product, closedAt: null, status: { in: ['PENDING', 'PARTIAL'] } },
-      select: { tonnageKg: true, dispatches: { select: { weightKg: true } } },
+      select: { tonnageKg: true, qtyAdjustKg: true, dispatches: { select: { weightKg: true } } },
     }),
   ]);
 
   const pendingKg = openOrders.reduce((sum, o) => {
-    const shipped = o.dispatches.reduce((s, d) => s + d.weightKg, 0);
+    const shipped = orderFilledKg(o);
     return sum + Math.max(0, o.tonnageKg - shipped);
   }, 0);
 

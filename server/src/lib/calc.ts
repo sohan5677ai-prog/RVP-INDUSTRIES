@@ -67,6 +67,15 @@ export function seedBackedDemandKg(
   return Math.max(0, committedKg - excessOutKgOf(dispatches));
 }
 
+/**
+ * Kg that count against a sale order's booking: its lorries plus any manual
+ * quantity adjustment (qtyAdjustKg). Use for balance/status/contract lifts only -
+ * stock, revenue and GST must keep summing the real dispatch weights.
+ */
+export function orderFilledKg(o: { dispatches?: { weightKg: number }[] | null; qtyAdjustKg?: number | null }): number {
+  return (o.dispatches ?? []).reduce((s, d) => s + d.weightKg, 0) + (o.qtyAdjustKg ?? 0);
+}
+
 // --- Sale-order close tolerance ---------------------------------------------
 // A lorry never weighs exactly what was booked: a 25 t husk order goes out at
 // 24.87 t and is finished, but the arithmetic leaves 130 kg of balance that no

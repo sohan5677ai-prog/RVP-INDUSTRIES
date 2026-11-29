@@ -643,6 +643,10 @@ export interface SaleOrder {
   // 25 t husk booking) or the user short-closed it. tonnageKg is never rewritten.
   closedAt?: string | null;
   closeReason?: string | null;
+  // Kg counted against the booking that went on another order's lorry
+  // (already inside dispatchedKg). 0 on almost every order.
+  qtyAdjustKg?: number;
+  qtyAdjustNote?: string | null;
   // Dispatches (shipments) + server-computed fulfilment fields.
   dispatches?: SaleDispatch[];
   dispatchedKg?: number;

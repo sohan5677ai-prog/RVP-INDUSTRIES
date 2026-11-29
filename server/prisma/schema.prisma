@@ -1239,6 +1239,14 @@ model SaleOrder {
   closedAt    DateTime?
   closeReason String?
 
+  // --- Quantity adjustment (non-Pappu) ----------------------------------------
+  // Kg counted against this order's BOOKING that physically went on another
+  // order's lorry (e.g. +4,710 here / -4,710 on the order whose e-invoiced lorry
+  // carried it). Only fulfilment reads it (balance, status, contract lifts,
+  // planner); stock, income, GST and invoices stay on the real lorry weights.
+  qtyAdjustKg   Int     @default(0)
+  qtyAdjustNote String?
+
   // --- Sale contract (husk / byproduct supply deals) --------------------------
   // Set on the one order per month the contract books for its buyer; null on
   // every ordinary order. contractMonth is the IST calendar month "YYYY-MM" the

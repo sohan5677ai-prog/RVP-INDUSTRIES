@@ -185,10 +185,63 @@ export async function getGstReport(req: Request, res: Response) {
       gstAmount: gst,
       ...splitTax(gst, intra),
       invoiceTotal: r2(taxable + gst),
+      supplementary: false,
     };
   });
 
+  // ── Supplementary invoices on fixed unfixed-price contracts: the GST on the
+  //    price difference is ITC too (booked Dr 12040 at fixing). Tax point = the
+  //    party's supplementary invoice date, else the fix date. The taxable value
+  //    is backed out of the GST at 5% because the GST can be edited at fixing. ──
+  const suppTaxDate = (c: { suppInvoiceDate: Date | null; fixDate: Date | null }) => c.suppInvoiceDate ?? c.fixDate;
+  const fixedWithGst = await prisma.unfixedContract.findMany({
+    where: { status: 'FIXED', upliftGst: { gt: 0 } },
+    select: {
+      id: true, contractNo: true, fixDate: true, suppInvoiceDate: true, suppInvoiceNo: true,
+      fixedNetKg: true, finalRate: true, upliftGst: true,
+      party: { select: { name: true, gstin: true, state: true } },
+    },
+  });
+  const suppLines = fixedWithGst
+    .filter((c) => {
+      const d = suppTaxDate(c);
+      return !!d && d >= from && d <= to && d >= GST_PURCHASES_START;
+    })
+    .sort((a, b) => suppTaxDate(a)!.getTime() - suppTaxDate(b)!.getTime())
+    .map((c) => {
+      const gst = r2(Number(c.upliftGst));
+      const taxable = r2((gst * 100) / PURCHASE_GST_PCT);
+      const intra = isIntraState(c.party.gstin);
+      return {
+        id: `UFX-${c.id}`,
+        date: suppTaxDate(c)!.toISOString(),
+        invoiceNumber: c.suppInvoiceNo ?? `${c.contractNo} (supplementary)`,
+        poNumber: c.contractNo,
+        partyName: c.party.name,
+        gstin: c.party.gstin,
+        stateName: c.party.state,
+        weightKg: c.fixedNetKg ?? 0,
+        ratePerKg: Number(c.finalRate ?? 0),
+        taxableValue: taxable,
+        gstRate: PURCHASE_GST_PCT,
+        gstAmount: gst,
+        ...splitTax(gst, intra),
+        invoiceTotal: r2(taxable + gst),
+        supplementary: true,
+      };
+    });
+  purchaseLines.push(...suppLines);
+  purchaseLines.sort((a, b) => a.date.localeCompare(b.date));
+
   const sum = <T,>(rows: T[], pick: (r: T) => number) => r2(rows.reduce((a, r) => a + pick(r), 0));
+
+  const priorSuppGst = sum(
+    fixedWithGst.filter((c) => {
+      const d = suppTaxDate(c);
+      return !!d && d < from && d >= GST_PURCHASES_START;
+    }),
+    (c) => Number(c.upliftGst)
+  );
 
   // ── Prior-period ITC & Output Tax: calculate opening ITC brought forward ───
   const priorStockIns =
@@ -249,7 +302,7 @@ export async function getGstReport(req: Request, res: Response) {
   // Prior financial years (FY 2024-25 and earlier) carry zero opening balance.
   const fyStartYear = istFinancialYearStart(from);
   const baseOpeningItc = fyStartYear >= 2025 && company?.openingItc ? Number(company.openingItc) : 0;
-  const priorTotalItc = r2(baseOpeningItc + priorPurchasesGst);
+  const priorTotalItc = r2(baseOpeningItc + priorPurchasesGst + priorSuppGst);
   const priorNetOutput = r2(priorDispatchesGst + priorDnGst - priorCnGst);
   const openingItc = Math.max(0, r2(priorTotalItc - priorNetOutput));
 

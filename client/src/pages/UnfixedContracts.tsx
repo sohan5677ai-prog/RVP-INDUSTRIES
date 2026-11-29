@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -24,7 +24,12 @@ import { Segmented } from '@/components/ui/segmented';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ScheduleEditor, TermsEditor, type ContractClause, type ContractSchedule, type TermsTemplate } from '@/components/ContractTermsEditor';
 import { cn } from '@/lib/utils';
+
+// Rate history chart, what-if table and year-end provision - own chunk (recharts).
+const UnfixedInsights = lazy(() => import('./UnfixedInsights'));
 
 // ── Types (mirror unfixedContract.controller.ts → summarize) ────────────────
 
@@ -98,6 +103,8 @@ interface Contract {
   balance: number;
   daysLeft: number;
   deadlinePassed: boolean;
+  /** Deadline passed but the nightly auto-fix cannot book it - and why. */
+  autoFixBlocker?: string | null;
   exposure: number;
   worstCaseRate: number | null;
   lorries: ContractLorry[];
@@ -237,13 +244,49 @@ export default function UnfixedContractsPage() {
   const [editing, setEditing] = useState<Contract | null>(null);
   const emptyForm = { partyId: '', dealDate: today(), agreedTonnes: '', baseRate: '', priceType: 'DELIVERY' as PriceBasis, advancePct: '80', fixDeadline: '', notes: '' };
   const [form, setForm] = useState(emptyForm);
+  // Contract wording (schedule lines + numbered clauses), edited in the dialog's tabs.
+  const [formTab, setFormTab] = useState<'deal' | 'schedule' | 'terms'>('deal');
+  const [termsDraft, setTermsDraft] = useState<ContractClause[]>([]);
+  const [scheduleDraft, setScheduleDraft] = useState<ContractSchedule | null>(null);
+  const [termsDirty, setTermsDirty] = useState(false);
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
+  const [loadingTerms, setLoadingTerms] = useState(false);
+  const { data: template } = useQuery({
+    queryKey: ['unfixed-terms-template'],
+    queryFn: () => api<TermsTemplate>('/unfixed-contracts/terms-template'),
+    enabled: formOpen,
+    staleTime: 60_000,
+  });
+  async function loadWording(contractId: string | null) {
+    setLoadingTerms(true);
+    setTermsDirty(false);
+    setSaveAsDefault(false);
+    try {
+      const w = contractId
+        ? await api<{ terms: ContractClause[]; schedule: ContractSchedule }>(`/unfixed-contracts/${contractId}/terms`)
+        : await qc.fetchQuery({ queryKey: ['unfixed-terms-template'], queryFn: () => api<TermsTemplate>('/unfixed-contracts/terms-template') });
+      setTermsDraft(w.terms);
+      setScheduleDraft(w.schedule);
+    } catch (e) {
+      toast.error(getErrorMessage(e));
+    } finally {
+      setLoadingTerms(false);
+    }
+  }
+  const editTerms = (t: ContractClause[]) => { setTermsDraft(t); setTermsDirty(true); };
+  const editSchedule = (s: ContractSchedule) => { setScheduleDraft(s); setTermsDirty(true); };
+
   function openCreate() {
     setEditing(null);
     setForm(emptyForm);
+    setFormTab('deal');
+    void loadWording(null);
     setFormOpen(true);
   }
-  function openEdit(c: Contract) {
+  function openEdit(c: Contract, tab: 'deal' | 'schedule' | 'terms' = 'deal') {
     setEditing(c);
+    setFormTab(c.status === 'FIXED' ? 'terms' : tab);
+    void loadWording(c.id);
     setForm({
       partyId: c.party.id,
       dealDate: ymd(c.dealDate),
@@ -257,7 +300,13 @@ export default function UnfixedContractsPage() {
     setFormOpen(true);
   }
   const saveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      const wording = termsDirty ? { terms: termsDraft, schedule: scheduleDraft, saveAsDefault } : {};
+      // A fixed contract's money terms are locked; only its wording can change.
+      if (editing?.status === 'FIXED') {
+        if (termsDirty) await api(`/unfixed-contracts/${editing.id}/terms`, { method: 'PUT', body: wording });
+        return;
+      }
       const body = {
         partyId: form.partyId,
         dealDate: form.dealDate,
@@ -268,11 +317,15 @@ export default function UnfixedContractsPage() {
         fixDeadline: form.fixDeadline,
         notes: form.notes || null,
       };
-      return editing
-        ? api(`/unfixed-contracts/${editing.id}`, { method: 'PUT', body })
-        : api('/unfixed-contracts', { method: 'POST', body });
+      if (!editing) {
+        await api('/unfixed-contracts', { method: 'POST', body: { ...body, ...wording } });
+        return;
+      }
+      await api(`/unfixed-contracts/${editing.id}`, { method: 'PUT', body });
+      if (termsDirty) await api(`/unfixed-contracts/${editing.id}/terms`, { method: 'PUT', body: wording });
     },
     onSuccess: () => {
+      if (saveAsDefault && termsDirty) void qc.invalidateQueries({ queryKey: ['unfixed-terms-template'] });
       toast.success(editing ? 'Contract updated' : 'Contract created');
       setFormOpen(false);
       refresh();
@@ -467,9 +520,13 @@ export default function UnfixedContractsPage() {
             : market?.source === 'LATEST_PO'
               ? 'Not entered - using the latest PO price for now. '
               : ''}
-          Drives “if fixed today” here, on the Order Planner and in the fix dialog.
+          Drives “if fixed today” here, on the Order Planner and in the fix dialog. Each day's rate is kept in the history below.
         </p>
       </div>
+
+      <Suspense fallback={<div className="glass flex h-24 items-center justify-center rounded-2xl"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>}>
+        <UnfixedInsights contracts={contracts} marketRate={market?.rate ?? null} isAdmin={isAdmin} onChanged={refresh} />
+      </Suspense>
 
       <div className="glass overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
@@ -555,7 +612,7 @@ export default function UnfixedContractsPage() {
                     </TableCell>
                     <TableCell><DeadlineBadge c={c} /></TableCell>
                     <TableCell>
-                      <Badge variant={c.deadlinePassed ? 'destructive' : badge.variant}>
+                      <Badge variant={c.deadlinePassed ? 'destructive' : badge.variant} title={c.deadlinePassed ? c.autoFixBlocker ?? undefined : undefined}>
                         {c.deadlinePassed ? 'Enter deadline rate' : badge.label}
                       </Badge>
                     </TableCell>
@@ -593,9 +650,22 @@ export default function UnfixedContractsPage() {
 
       {/* ── Create / edit ── */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="sm:max-w-3xl">
           <DialogHeader><DialogTitle>{editing ? `Edit ${editing.contractNo}` : 'New unfixed contract'}</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-2 gap-4">
+          <Tabs value={formTab} onValueChange={(v) => setFormTab(v as typeof formTab)}>
+            <TabsList>
+              <TabsTrigger value="deal">Deal</TabsTrigger>
+              <TabsTrigger value="schedule">Schedule wording</TabsTrigger>
+              <TabsTrigger value="terms">Terms &amp; conditions{termsDraft.length ? ` · ${termsDraft.length}` : ''}</TabsTrigger>
+            </TabsList>
+            <div className="mt-4 max-h-[62vh] overflow-y-auto pr-1">
+          <TabsContent value="deal">
+          {editing?.status === 'FIXED' && (
+            <p className="mb-3 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">
+              The price is fixed, so the deal figures are locked. The schedule wording and the terms can still be edited.
+            </p>
+          )}
+          <fieldset disabled={editing?.status === 'FIXED'} className="grid grid-cols-2 gap-4">
             <div className="col-span-2 space-y-1.5">
               <Label>Party (supplier)</Label>
               <Combobox
@@ -655,10 +725,46 @@ export default function UnfixedContractsPage() {
               Raise the lorries as normal purchase orders at the base rate and pick this contract in the PO form, or link existing POs afterwards.
               No brokerage is charged on unfixed deals.
             </p>
-          </div>
+          </fieldset>
+          </TabsContent>
+          <TabsContent value="schedule">
+            {loadingTerms || !scheduleDraft
+              ? <div className="py-8 text-center text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading…</div>
+              : <ScheduleEditor schedule={scheduleDraft} onChange={editSchedule} />}
+          </TabsContent>
+          <TabsContent value="terms">
+            {loadingTerms
+              ? <div className="py-8 text-center text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading…</div>
+              : (
+                <TermsEditor
+                  terms={termsDraft}
+                  onChange={editTerms}
+                  placeholders={template?.placeholders ?? []}
+                  hasHouse={template?.isHouseTemplate}
+                  onUseHouse={() => { if (template) { editTerms(template.terms); editSchedule(template.schedule); } }}
+                  onResetStandard={() => {
+                    if (template && window.confirm('Replace these terms and the schedule wording with the standard ones?')) {
+                      editTerms(template.standard.terms);
+                      editSchedule(template.standard.schedule);
+                    }
+                  }}
+                />
+              )}
+          </TabsContent>
+            </div>
+          </Tabs>
+          {termsDirty && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={saveAsDefault} onChange={(e) => setSaveAsDefault(e.target.checked)} />
+              Also save this wording as my default for new contracts
+            </label>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>
-            <Button disabled={!formValid || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+            <Button
+              disabled={(editing?.status === 'FIXED' ? !termsDirty : !formValid) || termsDraft.length === 0 || saveMutation.isPending}
+              onClick={() => saveMutation.mutate()}
+            >
               {saveMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />} {editing ? 'Save' : 'Create'}
             </Button>
           </DialogFooter>
@@ -759,6 +865,9 @@ export default function UnfixedContractsPage() {
               {fixFor.deadlinePassed && (
                 <div className="rounded-xl border border-destructive/30 bg-destructive/8 p-3 text-sm">
                   The deadline ({shortDate(fixFor.fixDeadline)}) has passed without the party fixing. Enter the <b>market rate on the deadline day</b>.
+                  {fixFor.autoFixBlocker && (
+                    <div className="mt-1 text-xs text-muted-foreground">Not auto-fixed: {fixFor.autoFixBlocker}</div>
+                  )}
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
@@ -898,6 +1007,16 @@ function ContractDetail({
 }) {
   return (
     <div className="space-y-6">
+      {c.deadlinePassed && c.autoFixBlocker && (
+        <div className="rounded-xl border border-destructive/30 bg-destructive/8 p-3 text-sm">
+          <b>Deadline passed - not auto-fixed.</b> {c.autoFixBlocker}
+        </div>
+      )}
+      {c.status !== 'FIXED' && !c.deadlinePassed && (
+        <p className="text-xs text-muted-foreground">
+          If the party has not fixed by {shortDate(c.fixDeadline)}, the ERP fixes it that night at the deadline day's rate in the rate history.
+        </p>
+      )}
       {/* Actions */}
       <div className="flex flex-wrap gap-2">
         {c.status === 'OPEN' && (
@@ -926,11 +1045,11 @@ function ContractDetail({
             {isAdmin && <Button size="sm" variant="outline" onClick={onCancelFix}><Undo2 className="h-4 w-4" /> Cancel fixing</Button>}
           </>
         )}
+        <Button size="sm" variant="ghost" onClick={onEdit}>
+          <Pencil className="h-4 w-4" /> {c.status === 'FIXED' ? 'Edit terms' : 'Edit contract & terms'}
+        </Button>
         {c.status !== 'FIXED' && (
-          <>
-            <Button size="sm" variant="ghost" onClick={onEdit}><Pencil className="h-4 w-4" /> Edit terms</Button>
-            <Button size="sm" variant="ghost" className="text-destructive" onClick={onDelete}><Trash2 className="h-4 w-4" /> Delete</Button>
-          </>
+          <Button size="sm" variant="ghost" className="text-destructive" onClick={onDelete}><Trash2 className="h-4 w-4" /> Delete</Button>
         )}
       </div>
 

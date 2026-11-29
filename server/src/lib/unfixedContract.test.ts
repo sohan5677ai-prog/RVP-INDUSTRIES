@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { advanceCap, computeFixing, daysUntil, exposureAt, finalRateFor, type UnfixedLorry } from './unfixedContract.js';
+import { advanceCap, autoFixBlocker, computeFixing, istDay, daysUntil, exposureAt, finalRateFor, type UnfixedLorry } from './unfixedContract.js';
 
 // The example deal: 500 t at 27.0405, lorries billed at the PO's 2-decimal 27.04.
 const lorries: UnfixedLorry[] = Array.from({ length: 20 }, (_, i) => ({
@@ -49,5 +49,27 @@ describe('unfixed contract maths', () => {
     const deadline = new Date('2028-01-30T00:00:00+05:30');
     expect(daysUntil(deadline, new Date('2028-01-29T23:00:00+05:30'))).toBe(1);
     expect(daysUntil(deadline, new Date('2028-01-30T18:00:00+05:30'))).toBe(0);
+  });
+
+  describe('deadline auto-fix', () => {
+    const deadline = new Date('2028-01-30T00:00:00+05:30');
+    const ready = { status: 'DELIVERY_COMPLETE', fixDeadline: deadline };
+    const nextMorning = new Date('2028-01-31T00:20:00+05:30');
+
+    it('waits until the deadline day is over', () => {
+      expect(autoFixBlocker(ready, null, new Date('2028-01-30T23:50:00+05:30'))).toBeNull();
+    });
+    it('fixes once the deadline day has a rate', () => {
+      expect(autoFixBlocker(ready, 29.5, nextMorning)).toBeNull();
+    });
+    it('waits for the deadline-day rate', () => {
+      expect(autoFixBlocker(ready, null, nextMorning)).toMatch(/2028-01-30/);
+    });
+    it('needs delivery marked complete first', () => {
+      expect(autoFixBlocker({ ...ready, status: 'OPEN' }, 29.5, nextMorning)).toMatch(/delivery complete/);
+    });
+    it('names the IST day', () => {
+      expect(istDay(new Date('2028-03-31T20:00:00Z'))).toBe('2028-04-01');
+    });
   });
 });

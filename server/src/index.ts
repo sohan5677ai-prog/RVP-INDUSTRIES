@@ -426,6 +426,12 @@ app.listen(port, "0.0.0.0", () => {
     .then(({ registerSubscriptionCron }) => registerSubscriptionCron())
     .catch((err) => logger.error("[subscription-cron] failed to register:", err));
 
+  // Unfixed-price contracts the party never fixed: fixed at the deadline-day
+  // market rate once the deadline is over. Nightly + once on boot.
+  import("./jobs/unfixedContractJobs.js")
+    .then(({ registerUnfixedContractCron }) => registerUnfixedContractCron())
+    .catch((err) => logger.error("[unfixed-cron] failed to register:", err));
+
   // Nightly sweep that keeps the storage bucket from becoming an archive of
   // sent documents again. Deletes files unattended, so it says at boot whether
   // it is on, and records every run in the audit trail.

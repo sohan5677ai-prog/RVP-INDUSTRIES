@@ -93,6 +93,8 @@ const TABLES: ArchiveModel[] = [
   // fixed the next January), so it is snapshotted whole. Before PurchaseOrder:
   // the lorries point at it.
   { name: 'UnfixedContract', delegate: 'unfixedContract', cls: 'SPANNING', order: 5 },
+  // One row per day, read across years (a deadline or a 31-March lookup).
+  { name: 'UnfixedMarketRate', delegate: 'unfixedMarketRate', cls: 'SPANNING', order: 6 },
   { name: 'PurchaseOrder', delegate: 'purchaseOrder', cls: 'TXN', order: 10, dateField: 'poDate' },
   { name: 'StockIn', delegate: 'stockIn', cls: 'TXN', order: 20, dateField: 'arrivalDate' },
 
@@ -116,6 +118,8 @@ const TABLES: ArchiveModel[] = [
     scopeVia: (r) => ({ saleOrder: { saleDate: between(r) } }) },
 
   { name: 'JournalEntry', delegate: 'journalEntry', cls: 'TXN', order: 90, dateField: 'date' },
+  // Belongs to the year it closes; its journal ids are plain strings, no FK.
+  { name: 'UnfixedProvision', delegate: 'unfixedProvision', cls: 'TXN', order: 95, dateField: 'fyEnd' },
   { name: 'JournalLine', delegate: 'journalLine', cls: 'DERIVED', order: 100,
     scopeVia: (r) => ({ journalEntry: { date: between(r) } }) },
 

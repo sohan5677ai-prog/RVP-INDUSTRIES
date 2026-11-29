@@ -99,3 +99,26 @@ export function daysUntil(to: Date, from: Date = new Date()): number {
   const day = (d: Date) => Math.floor((d.getTime() + IST) / 86_400_000);
   return day(to) - day(from);
 }
+
+/** IST calendar date (yyyy-mm-dd) of an instant. */
+export const istDay = (d: Date) => new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+/**
+ * Why a contract past its deadline cannot be fixed automatically, or null when
+ * it can. The deal says: no fix by the deadline → the market rate ON the
+ * deadline day, which is that day's row in the market-rate history (it can be
+ * entered late - the sweep picks it up the next night).
+ */
+export function autoFixBlocker(
+  c: { status: string; fixDeadline: Date },
+  deadlineDayRate: number | null,
+  now = new Date()
+): string | null {
+  if (c.status === 'FIXED') return null;
+  if (daysUntil(c.fixDeadline, now) >= 0) return null; // deadline day not over yet
+  if (c.status !== 'DELIVERY_COMPLETE') return 'Mark delivery complete, then fix it at the deadline market rate.';
+  if (deadlineDayRate == null || !(deadlineDayRate > 0)) {
+    return `No market rate is recorded for the deadline day (${istDay(c.fixDeadline)}). Add it to the rate history and it fixes tonight, or fix it by hand.`;
+  }
+  return null;
+}

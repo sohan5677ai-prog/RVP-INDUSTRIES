@@ -284,7 +284,17 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
                     ) : inp.purchases.map((r) => (
                       <TableRow key={r.id}>
                         <TableCell className="whitespace-nowrap">{shortDate(r.date)}</TableCell>
-                        <TableCell className="font-medium">{r.invoiceNumber}</TableCell>
+                        <TableCell className="font-medium">
+                          {r.invoiceNumber}
+                          {r.supplementary && (
+                            <span
+                              className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                              title="Supplementary invoice for the price difference on a fixed unfixed-price contract"
+                            >
+                              Supp.
+                            </span>
+                          )}
+                        </TableCell>
                         <TableCell className="font-sans text-xs font-medium text-foreground/80">{r.poNumber ?? '-'}</TableCell>
                         <TableCell>{r.partyName}</TableCell>
                         <TableCell className="font-sans text-xs font-medium text-foreground/80">{r.gstin ?? '-'}</TableCell>

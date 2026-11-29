@@ -7,11 +7,24 @@ import { postReversal } from '../services/reversal.service.js';
 import { whatsappService } from '../services/whatsapp.service.js';
 import { logger } from '../lib/logger.js';
 import { renderContractPdf } from '../lib/contractPdf.js';
+import {
+  CONTRACT_PLACEHOLDERS,
+  DEFAULT_SCHEDULE,
+  DEFAULT_TERMS,
+  fillPlaceholders,
+  parseSchedule,
+  parseTerms,
+  type ContractClause,
+  type ContractSchedule,
+  type TermsVars,
+} from '../lib/contractTerms.js';
 import { getCompanyProfileRow } from './settings.controller.js';
-import { fyLabelShort, istFinancialYearStart } from '../lib/istDate.js';
+import { fyLabelShort, istCalendar, istEndOfDay, istFinancialYearStart } from '../lib/istDate.js';
 import {
   advanceCap,
+  autoFixBlocker,
   computeFixing,
+  istDay,
   daysUntil,
   exposureAt,
   type UnfixedLorry,
@@ -214,7 +227,11 @@ export async function listUnfixedContracts(_req: Request, res: Response) {
     prisma.unfixedContract.findMany({ include: contractInclude, orderBy: { dealDate: 'desc' } }),
     currentMarketRate(),
   ]);
-  const rows = contracts.map((c) => summarize(c, market.rate));
+  const deadlineRates = await ratesForDays(contracts.filter((c) => c.status !== 'FIXED').map((c) => istDay(c.fixDeadline)));
+  const rows = contracts.map((c) => ({
+    ...summarize(c, market.rate),
+    autoFixBlocker: autoFixBlocker(c, deadlineRates.get(istDay(c.fixDeadline)) ?? null),
+  }));
   const open = rows.filter((r) => r.status !== 'FIXED');
   res.json({
     contracts: rows,
@@ -233,7 +250,8 @@ export async function listUnfixedContracts(_req: Request, res: Response) {
 
 export async function getUnfixedContract(req: Request, res: Response) {
   const [c, market] = await Promise.all([loadContract(req.params.id), currentMarketRate()]);
-  res.json(summarize(c, market.rate));
+  const deadlineRate = (await ratesForDays([istDay(c.fixDeadline)])).get(istDay(c.fixDeadline)) ?? null;
+  res.json({ ...summarize(c, market.rate), autoFixBlocker: autoFixBlocker(c, deadlineRate) });
 }
 
 /**
@@ -246,12 +264,18 @@ export async function unfixedFlags(_req: Request, res: Response) {
     currentMarketRate(),
   ]);
   const byPurchaseId: Record<string, { contractId: string; contractNo: string; baseRate: number; fixDeadline: Date; extraPerKg: number }> = {};
-  const byPoId: Record<string, { contractId: string; contractNo: string }> = {};
+  const byPoId: Record<string, { contractId: string; contractNo: string; baseRate: number; extraPerKg: number }> = {};
   for (const c of contracts) {
     const baseRate = Number(c.baseRate);
     const worst = market.rate != null ? Math.max(baseRate, market.rate) : baseRate;
     for (const po of c.purchaseOrders) {
-      byPoId[po.id] = { contractId: c.id, contractNo: c.contractNo };
+      byPoId[po.id] = {
+        contractId: c.id,
+        contractNo: c.contractNo,
+        baseRate,
+        // A lorry still to come will be billed at the PO price, then re-priced at the fix.
+        extraPerKg: r2(Math.max(0, worst - Number(po.pricePerKg))),
+      };
       for (const si of po.stockIns) {
         if (!si.purchase) continue;
         const billed = Number(si.purchase.verification?.pricePerKg ?? po.pricePerKg);
@@ -297,6 +321,8 @@ export async function createUnfixedContract(req: Request, res: Response) {
     throw new HttpError(400, 'Unfixed contracts are for suppliers only.');
   }
   const createdBy = await actorName(req);
+  const customTerms = parseTerms((req.body as { terms?: unknown }).terms);
+  const customSchedule = parseSchedule((req.body as { schedule?: unknown }).schedule);
 
   const created = await prisma.$transaction(async (tx) => {
     const fy = fyLabelShort(istFinancialYearStart(data.dealDate));
@@ -317,9 +343,15 @@ export async function createUnfixedContract(req: Request, res: Response) {
         fixDeadline: data.fixDeadline,
         notes: data.notes ?? null,
         createdBy,
+        // Wording edited in the dialog before the first save; null = house/standard terms.
+        ...(customTerms ? { terms: customTerms as unknown as Prisma.InputJsonValue } : {}),
+        ...(customSchedule ? { schedule: customSchedule as unknown as Prisma.InputJsonValue } : {}),
       },
     });
   });
+  if (customTerms && (req.body as { saveAsDefault?: unknown }).saveAsDefault === true) {
+    await saveHouseTemplate(customTerms, customSchedule);
+  }
   res.status(201).json(created);
 }
 
@@ -495,13 +527,50 @@ export async function fixContract(req: Request, res: Response) {
     );
   }
 
-  const fig = computeFixing(verified, Number(c.baseRate), data.rate);
-  const gst = r2(data.gstAmount ?? fig.suggestedGst);
-  const fixedBy = await actorName(req);
+  const updated = await applyFixing(c, verified, {
+    rate: data.rate,
+    fixDate,
+    atDeadline: data.atDeadline,
+    gstAmount: data.gstAmount ?? null,
+    suppInvoiceNo: data.suppInvoiceNo ?? null,
+    suppInvoiceDate: data.suppInvoiceDate ?? null,
+    fixedBy: await actorName(req),
+  });
 
-  const updated = await prisma.$transaction(async (tx) => {
+  if (!data.skipWhatsapp) {
+    void sendFixedStatement(c.id).catch((e) => logger.error('[unfixed] WhatsApp statement failed', e));
+  }
+  res.json(updated);
+}
+
+/**
+ * Book a fixing: the price-difference journal and the contract's FIXED state,
+ * in one transaction. The status guard inside the transaction makes a manual
+ * fix and the deadline sweep racing each other book it only once.
+ */
+async function applyFixing(
+  c: ContractRow,
+  verified: UnfixedLorry[],
+  args: {
+    rate: number;
+    fixDate: Date;
+    atDeadline: boolean;
+    gstAmount: number | null;
+    suppInvoiceNo: string | null;
+    suppInvoiceDate: Date | null;
+    fixedBy: string | null;
+  }
+) {
+  const fig = computeFixing(verified, Number(c.baseRate), args.rate);
+  const gst = r2(args.gstAmount ?? fig.suggestedGst);
+  return prisma.$transaction(async (tx) => {
+    const claimed = await tx.unfixedContract.updateMany({
+      where: { id: c.id, status: 'DELIVERY_COMPLETE' },
+      data: { status: 'FIXED' },
+    });
+    if (claimed.count === 0) throw new HttpError(409, 'This contract was fixed (or re-opened) a moment ago. Refresh and check.');
     const entry = await LedgerService.postUnfixedFixing(tx, c.id, {
-      date: fixDate,
+      date: args.fixDate,
       uplift: fig.upliftAmount,
       gst,
       contractNo: c.contractNo,
@@ -511,28 +580,72 @@ export async function fixContract(req: Request, res: Response) {
     return tx.unfixedContract.update({
       where: { id: c.id },
       data: {
-        status: 'FIXED',
-        fixDate,
-        quotedRate: data.rate,
+        fixDate: args.fixDate,
+        quotedRate: args.rate,
         finalRate: fig.finalRate,
-        fixedAtDeadline: data.atDeadline,
+        fixedAtDeadline: args.atDeadline,
         fixedNetKg: fig.netKg,
         billedValue: fig.billedValue,
         upliftAmount: fig.upliftAmount,
         upliftGst: gst,
-        suppInvoiceNo: data.suppInvoiceNo ?? null,
-        suppInvoiceDate: data.suppInvoiceDate ?? null,
+        suppInvoiceNo: args.suppInvoiceNo,
+        suppInvoiceDate: args.suppInvoiceDate,
         fixJournalEntryId: entry?.id ?? null,
-        fixedBy,
+        fixedBy: args.fixedBy,
         fixedAt: new Date(),
       },
     });
   });
+}
 
-  if (!data.skipWhatsapp) {
-    void sendFixedStatement(c.id).catch((e) => logger.error('[unfixed] WhatsApp statement failed', e));
+export const AUTO_FIX_ACTOR = 'System (deadline auto-fix)';
+
+/**
+ * Deadline sweep: every contract whose deadline day is over, delivery is
+ * complete and the party never fixed, is fixed at the deadline day's rate in
+ * the market-rate history, dated the deadline. Idempotent (only DELIVERY_COMPLETE rows
+ * move), so it runs nightly and again on boot to cover a server that slept
+ * through the night.
+ */
+export async function runUnfixedDeadlineAutoFix(now = new Date()): Promise<{ checked: number; fixed: string[]; blocked: { contractNo: string; reason: string }[] }> {
+  const due = await prisma.unfixedContract.findMany({
+    where: { status: { not: 'FIXED' }, fixDeadline: { lt: now } },
+    include: contractInclude,
+  });
+  const deadlineRates = await ratesForDays(due.map((c) => istDay(c.fixDeadline)));
+  const fixed: string[] = [];
+  const blocked: { contractNo: string; reason: string }[] = [];
+  for (const c of due) {
+    if (daysUntil(c.fixDeadline, now) >= 0) continue;
+    const rate = deadlineRates.get(istDay(c.fixDeadline)) ?? null;
+    const reason = autoFixBlocker(c, rate, now);
+    if (reason) {
+      blocked.push({ contractNo: c.contractNo, reason });
+      continue;
+    }
+    const { verified } = lorriesOf(c);
+    if (!verified.length) {
+      blocked.push({ contractNo: c.contractNo, reason: 'No verified lorries on this contract.' });
+      continue;
+    }
+    try {
+      await applyFixing(c, verified, {
+        rate: rate!,
+        fixDate: c.fixDeadline,
+        atDeadline: true,
+        gstAmount: null,
+        suppInvoiceNo: null,
+        suppInvoiceDate: null,
+        fixedBy: AUTO_FIX_ACTOR,
+      });
+      fixed.push(c.contractNo);
+      void sendFixedStatement(c.id).catch((e) => logger.error(`[unfixed] WhatsApp statement failed for ${c.contractNo}`, e));
+    } catch (e) {
+      logger.error(`[unfixed] deadline auto-fix failed for ${c.contractNo}`, e);
+      blocked.push({ contractNo: c.contractNo, reason: e instanceof Error ? e.message : 'Auto-fix failed' });
+    }
   }
-  res.json(updated);
+  return { checked: due.length, fixed, blocked };
 }
 
 export async function cancelFixing(req: Request, res: Response) {
@@ -588,15 +701,226 @@ export async function cancelFixing(req: Request, res: Response) {
 
 // ── Market rate ──────────────────────────────────────────────────────────────
 
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** day (yyyy-mm-dd IST) → rate, for the days asked. */
+async function ratesForDays(days: string[]): Promise<Map<string, number>> {
+  const unique = [...new Set(days)];
+  if (!unique.length) return new Map();
+  const rows = await prisma.unfixedMarketRate.findMany({ where: { day: { in: unique } } });
+  return new Map(rows.map((r) => [r.day, Number(r.rate)]));
+}
+
+/** Write (or with null, clear) one day's rate; today's also drives the page's "current" rate. */
+async function writeDayRate(day: string, rate: number | null, by: string | null) {
+  const isToday = day === istDay(new Date());
+  await prisma.$transaction(async (tx) => {
+    if (rate == null) {
+      await tx.unfixedMarketRate.deleteMany({ where: { day } });
+    } else {
+      await tx.unfixedMarketRate.upsert({
+        where: { day },
+        create: { day, rate, enteredBy: by },
+        update: { rate, enteredBy: by },
+      });
+    }
+    if (isToday) {
+      const profile = await tx.companyProfile.findFirst({ select: { id: true } });
+      if (!profile) throw new HttpError(400, 'Company profile is not set up yet.');
+      await tx.companyProfile.update({
+        where: { id: profile.id },
+        data: { unfixedMarketRate: rate, unfixedMarketRateAt: rate == null ? null : new Date() },
+      });
+    }
+  });
+}
+
+/** PUT /unfixed-contracts/market-rate - today's rate (the page's quick box). */
 export async function setMarketRate(req: Request, res: Response) {
   const { rate } = marketRateSchema.parse(req.body);
-  const profile = await prisma.companyProfile.findFirst({ select: { id: true } });
-  if (!profile) throw new HttpError(400, 'Company profile is not set up yet.');
-  await prisma.companyProfile.update({
-    where: { id: profile.id },
-    data: { unfixedMarketRate: rate, unfixedMarketRateAt: rate == null ? null : new Date() },
-  });
+  await writeDayRate(istDay(new Date()), rate, await actorName(req));
   res.json(await currentMarketRate());
+}
+
+/** GET /unfixed-contracts/market-rates?days=180 - the history, oldest first. */
+export async function listMarketRates(req: Request, res: Response) {
+  const days = Math.min(1500, Math.max(7, Number(req.query.days) || 180));
+  const from = istDay(new Date(Date.now() - days * 86_400_000));
+  const rows = await prisma.unfixedMarketRate.findMany({ where: { day: { gte: from } }, orderBy: { day: 'asc' } });
+  res.json(rows.map((r) => ({ day: r.day, rate: Number(r.rate), enteredBy: r.enteredBy, updatedAt: r.updatedAt })));
+}
+
+/**
+ * PUT /unfixed-contracts/market-rates/:day { rate } - record a past day's rate
+ * (a missed deadline day, 31 March). Null clears it. Never a future day.
+ */
+export async function saveMarketRateForDay(req: Request, res: Response) {
+  const day = req.params.day;
+  if (!DAY_RE.test(day) || Number.isNaN(new Date(`${day}T00:00:00+05:30`).getTime())) {
+    throw new HttpError(400, 'Give the day as yyyy-mm-dd.');
+  }
+  if (day > istDay(new Date())) throw new HttpError(400, 'A market rate cannot be entered for a future day.');
+  const { rate } = marketRateSchema.parse(req.body);
+  await writeDayRate(day, rate, await actorName(req));
+  res.json({ ok: true, day, rate });
+}
+
+// ── Year-end provision ───────────────────────────────────────────────────────
+
+/** 31 March of the FY starting `fyStart`: the provision's date and its cut-off. */
+function fyEndOf(fyStart: number) {
+  return {
+    day: `${fyStart + 1}-03-31`,
+    cutoff: istEndOfDay(fyStart + 1, 3, 31),
+    // Mid-day IST so the entries can never drift across midnight into the wrong year.
+    entryDate: new Date(Date.UTC(fyStart + 1, 2, 31, 6, 30)),
+    reversalDate: new Date(Date.UTC(fyStart + 1, 3, 1, 6, 30)),
+    fy: fyLabelShort(fyStart),
+  };
+}
+
+/**
+ * What the provision for the year ending 31 March of `fyStart + 1` would be:
+ * every contract open on that day (not yet fixed, or fixed only after it),
+ * re-priced at `rate` over the lorries that had arrived by then. GST is left
+ * out - it would be input credit, not cost.
+ */
+async function computeProvision(fyStart: number, rate: number) {
+  const end = fyEndOf(fyStart);
+  const contracts = await prisma.unfixedContract.findMany({
+    where: {
+      dealDate: { lte: end.cutoff },
+      OR: [{ status: { not: 'FIXED' } }, { fixDate: { gt: end.cutoff } }],
+    },
+    include: contractInclude,
+    orderBy: { dealDate: 'asc' },
+  });
+  const lines = contracts
+    .map((c) => {
+      const lorries = lorriesOf(c).verified.filter((l) => l.arrivalDate <= end.cutoff);
+      const baseRate = Number(c.baseRate);
+      return {
+        contractId: c.id,
+        contractNo: c.contractNo,
+        partyName: c.party.name,
+        netKg: lorries.reduce((s, l) => s + l.netKg, 0),
+        baseRate,
+        amount: exposureAt(lorries, baseRate, rate),
+      };
+    })
+    .filter((l) => l.netKg > 0);
+  return { ...end, rate, lines, amount: r2(lines.reduce((s, l) => s + l.amount, 0)) };
+}
+
+function parseFyStart(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 2020 || n > 2100) throw new HttpError(400, 'Pick a financial year.');
+  return n;
+}
+
+/** GET /unfixed-contracts/provisions - every year's provision, newest first. */
+export async function listProvisions(_req: Request, res: Response) {
+  const rows = await prisma.unfixedProvision.findMany({ orderBy: { fyEnd: 'desc' } });
+  res.json(rows.map((r) => ({ ...r, marketRate: Number(r.marketRate), amount: Number(r.amount) })));
+}
+
+/**
+ * GET /unfixed-contracts/provisions/preview?fyStart=2026[&rate=] - the figures
+ * before booking. The rate defaults to 31 March's row in the history.
+ */
+export async function previewProvision(req: Request, res: Response) {
+  const fyStart = parseFyStart(req.query.fyStart);
+  const end = fyEndOf(fyStart);
+  const recorded = (await ratesForDays([end.day])).get(end.day) ?? null;
+  const asked = req.query.rate != null && req.query.rate !== '' ? Number(req.query.rate) : null;
+  const rate = asked != null && asked > 0 ? asked : recorded;
+  const existing = await prisma.unfixedProvision.findUnique({ where: { fy: end.fy } });
+  const yearOver = Date.now() > end.cutoff.getTime();
+  if (rate == null) {
+    return res.json({ fy: end.fy, fyEnd: end.day, yearOver, recordedRate: null, rate: null, lines: [], amount: 0, existing });
+  }
+  const p = await computeProvision(fyStart, rate);
+  res.json({ fy: p.fy, fyEnd: p.day, yearOver, recordedRate: recorded, rate, lines: p.lines, amount: p.amount, existing });
+}
+
+/** POST /unfixed-contracts/provisions { fyStart, rate } - book it (admin). */
+export async function bookProvision(req: Request, res: Response) {
+  assertAdmin(req);
+  const fyStart = parseFyStart(req.body?.fyStart);
+  const end = fyEndOf(fyStart);
+  if (Date.now() <= end.cutoff.getTime()) throw new HttpError(400, `The year ending ${end.day} is not over yet.`);
+  const recorded = (await ratesForDays([end.day])).get(end.day) ?? null;
+  const asked = Number(req.body?.rate);
+  const rate = asked > 0 ? asked : recorded;
+  if (rate == null) throw new HttpError(400, `Enter the market rate on ${end.day}.`);
+
+  const existing = await prisma.unfixedProvision.findUnique({ where: { fy: end.fy } });
+  if (existing && !existing.cancelledAt) {
+    throw new HttpError(409, `The ${end.fy} provision is already booked. Cancel it first to re-book.`);
+  }
+
+  const p = await computeProvision(fyStart, rate);
+  if (p.amount < 0.01) {
+    throw new HttpError(400, `Nothing to provide: at ₹${rate}/kg no open contract costs more than it was billed.`);
+  }
+  const by = await actorName(req);
+
+  const row = await prisma.$transaction(async (tx) => {
+    if (existing) await tx.unfixedProvision.delete({ where: { id: existing.id } });
+    const entry = await LedgerService.postJournalEntry(tx, {
+      date: end.entryDate,
+      reference: `UNFIXED-PROV-${end.fy}`,
+      description: `Year-end provision for open unfixed contracts at ₹${rate}/kg (${end.fy})`,
+      lines: [
+        { accountCode: '50140', debit: p.amount, credit: 0 }, // Unfixed Contract Price Adjustment
+        { accountCode: '20285', debit: 0, credit: p.amount }, // Provision - Unfixed Price Differences
+      ],
+    });
+    // Reversed on the first day of the new year, so the real difference booked
+    // at fixing is not counted twice.
+    const reversal = await LedgerService.postJournalEntry(tx, {
+      date: end.reversalDate,
+      reference: `UNFIXED-PROV-REV-${end.fy}`,
+      description: `Reversal (1 April) of the ${end.fy} year-end unfixed-contract provision`,
+      lines: [
+        { accountCode: '20285', debit: p.amount, credit: 0 },
+        { accountCode: '50140', debit: 0, credit: p.amount },
+      ],
+    });
+    return tx.unfixedProvision.create({
+      data: {
+        fy: end.fy,
+        fyEnd: end.entryDate,
+        marketRate: rate,
+        amount: p.amount,
+        lines: p.lines as unknown as Prisma.InputJsonValue,
+        journalEntryId: entry?.id ?? null,
+        reversalEntryId: reversal?.id ?? null,
+        bookedBy: by,
+      },
+    });
+  });
+  res.status(201).json(row);
+}
+
+/** POST /unfixed-contracts/provisions/:id/cancel { reason } - reverse both entries (admin). */
+export async function cancelProvision(req: Request, res: Response) {
+  assertAdmin(req);
+  const { reason } = cancelFixSchema.parse(req.body);
+  const row = await prisma.unfixedProvision.findUnique({ where: { id: req.params.id } });
+  if (!row) throw new HttpError(404, 'Provision not found');
+  if (row.cancelledAt) throw new HttpError(400, 'This provision is already cancelled.');
+  const by = await actorName(req);
+  await prisma.$transaction(async (tx) => {
+    const why = `Unfixed-contract provision ${row.fy} cancelled: ${reason}`;
+    if (row.journalEntryId) await postReversal(tx, row.journalEntryId, why);
+    if (row.reversalEntryId) await postReversal(tx, row.reversalEntryId, why);
+    await tx.unfixedProvision.update({
+      where: { id: row.id },
+      data: { cancelledAt: new Date(), cancelledBy: by, cancelReason: reason },
+    });
+  });
+  res.json({ ok: true });
 }
 
 // ── WhatsApp ─────────────────────────────────────────────────────────────────
@@ -741,10 +1065,19 @@ export async function contractPdf(req: Request, res: Response) {
   ]);
   if (!party) throw new HttpError(404, 'Party not found');
   const s = summarize(c, null);
-  const addr = `${profile.address ?? ''} ${profile.stateName ?? ''}`;
-  const jurisdiction = /chittoor/i.test(addr)
-    ? 'Chittoor, Andhra Pradesh'
-    : profile.stateName ?? null;
+  const wording = resolveWording(c, profile);
+  const vars: TermsVars = {
+    party: party.name,
+    company: profile.name || 'RVP Industries',
+    qty: `${(c.agreedQtyKg / 1000).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT`,
+    rate: `₹ ${Number(c.baseRate).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`,
+    priceType: c.priceType,
+    dealDate: c.dealDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'long', year: 'numeric' }),
+    deadline: c.fixDeadline.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'long', year: 'numeric' }),
+    advancePct: Number(c.advancePct),
+    jurisdiction: wording.schedule.jurisdiction,
+  };
+  const fill = (t: string) => fillPlaceholders(t, vars);
 
   const buffer = await renderContractPdf(
     {
@@ -757,7 +1090,6 @@ export async function contractPdf(req: Request, res: Response) {
       pincode: profile.pincode,
       signatureHeight: profile.signatureHeight,
       stampSize: profile.stampSize,
-      jurisdiction,
     },
     party,
     {
@@ -769,6 +1101,14 @@ export async function contractPdf(req: Request, res: Response) {
       advancePct: Number(c.advancePct),
       fixDeadline: c.fixDeadline,
       notes: c.notes,
+      terms: wording.terms.map((t) => ({ title: fill(t.title), body: fill(t.body) })),
+      schedule: {
+        commodity: fill(wording.schedule.commodity),
+        weighment: fill(wording.schedule.weighment),
+        gst: fill(wording.schedule.gst),
+        brokerage: fill(wording.schedule.brokerage),
+        jurisdiction: fill(wording.schedule.jurisdiction),
+      },
       status: c.status,
       arrivedKg: s.arrivedKg,
       lorryCount: s.lorryCount,
@@ -795,4 +1135,100 @@ export async function contractPdf(req: Request, res: Response) {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${file}"`);
   res.send(buffer);
+}
+
+// ── Contract wording (terms & schedule) ─────────────────────────────────────
+
+type ProfileWording = { unfixedTermsTemplate: Prisma.JsonValue | null; unfixedScheduleTemplate: Prisma.JsonValue | null };
+
+/** The contract's wording → the house template → the built-in standard terms. */
+function resolveWording(
+  c: { terms: Prisma.JsonValue | null; schedule: Prisma.JsonValue | null },
+  profile: ProfileWording
+): { terms: ContractClause[]; schedule: ContractSchedule; custom: boolean } {
+  const terms = parseTerms(c.terms) ?? parseTerms(profile.unfixedTermsTemplate) ?? DEFAULT_TERMS;
+  const schedule = parseSchedule(c.schedule) ?? parseSchedule(profile.unfixedScheduleTemplate) ?? DEFAULT_SCHEDULE;
+  return { terms, schedule, custom: c.terms != null || c.schedule != null };
+}
+
+/** GET /unfixed-contracts/terms-template - the wording a new contract starts from. */
+export async function getTermsTemplate(_req: Request, res: Response) {
+  const profile = await getCompanyProfileRow();
+  const houseTerms = parseTerms(profile.unfixedTermsTemplate);
+  const houseSchedule = parseSchedule(profile.unfixedScheduleTemplate);
+  res.json({
+    terms: houseTerms ?? DEFAULT_TERMS,
+    schedule: houseSchedule ?? DEFAULT_SCHEDULE,
+    isHouseTemplate: !!(houseTerms || houseSchedule),
+    standard: { terms: DEFAULT_TERMS, schedule: DEFAULT_SCHEDULE },
+    placeholders: CONTRACT_PLACEHOLDERS,
+  });
+}
+
+/** GET /unfixed-contracts/:id/terms - this contract's effective wording. */
+export async function getContractTerms(req: Request, res: Response) {
+  const [c, profile] = await Promise.all([
+    prisma.unfixedContract.findUnique({ where: { id: req.params.id }, select: { terms: true, schedule: true } }),
+    getCompanyProfileRow(),
+  ]);
+  if (!c) throw new HttpError(404, 'Unfixed contract not found');
+  res.json(resolveWording(c, profile));
+}
+
+async function saveHouseTemplate(terms: ContractClause[] | null, schedule: ContractSchedule | null) {
+  const profile = await prisma.companyProfile.findFirst({ select: { id: true } });
+  if (!profile) return;
+  await prisma.companyProfile.update({
+    where: { id: profile.id },
+    data: {
+      ...(terms ? { unfixedTermsTemplate: terms as unknown as Prisma.InputJsonValue } : {}),
+      ...(schedule ? { unfixedScheduleTemplate: schedule as unknown as Prisma.InputJsonValue } : {}),
+    },
+  });
+}
+
+/**
+ * PUT /unfixed-contracts/:id/terms - save this contract's wording. Allowed in
+ * any status: the terms are the document, not the money, so they can still be
+ * corrected after fixing. `reset: true` drops back to the house/standard terms.
+ */
+export async function saveContractTerms(req: Request, res: Response) {
+  const body = (req.body ?? {}) as { terms?: unknown; schedule?: unknown; saveAsDefault?: unknown; reset?: unknown };
+  const c = await prisma.unfixedContract.findUnique({ where: { id: req.params.id }, select: { id: true } });
+  if (!c) throw new HttpError(404, 'Unfixed contract not found');
+  if (body.reset === true) {
+    await prisma.unfixedContract.update({ where: { id: c.id }, data: { terms: Prisma.DbNull, schedule: Prisma.DbNull } });
+    return res.json({ ok: true });
+  }
+  const terms = parseTerms(body.terms);
+  const schedule = parseSchedule(body.schedule);
+  if (!terms) throw new HttpError(400, 'Keep at least one clause in the terms.');
+  await prisma.unfixedContract.update({
+    where: { id: c.id },
+    data: {
+      terms: terms as unknown as Prisma.InputJsonValue,
+      ...(schedule ? { schedule: schedule as unknown as Prisma.InputJsonValue } : {}),
+    },
+  });
+  if (body.saveAsDefault === true) await saveHouseTemplate(terms, schedule);
+  res.json({ ok: true });
+}
+
+/** PUT /unfixed-contracts/terms-template - set (or with reset, clear) the house template. */
+export async function saveTermsTemplate(req: Request, res: Response) {
+  const body = (req.body ?? {}) as { terms?: unknown; schedule?: unknown; reset?: unknown };
+  if (body.reset === true) {
+    const profile = await prisma.companyProfile.findFirst({ select: { id: true } });
+    if (profile) {
+      await prisma.companyProfile.update({
+        where: { id: profile.id },
+        data: { unfixedTermsTemplate: Prisma.DbNull, unfixedScheduleTemplate: Prisma.DbNull },
+      });
+    }
+    return res.json({ ok: true });
+  }
+  const terms = parseTerms(body.terms);
+  if (!terms) throw new HttpError(400, 'Keep at least one clause in the terms.');
+  await saveHouseTemplate(terms, parseSchedule(body.schedule));
+  res.json({ ok: true });
 }

@@ -655,16 +655,16 @@ model PartyAddress {
 }
 
 model Broker {
-  id              String        @id @default(cuid())
+  id              String         @id @default(cuid())
   name            String
   phone           String?
   email           String?
-  waLanguage      WaLanguage    @default(EN)
+  waLanguage      WaLanguage     @default(EN)
   // Settings -> Wishes targeting only (see WishCategory). Null = not tagged.
   religion        WishCategory?
   // Flat brokerage credited per dispatched sale order under this broker -
   // configurable per broker (was a single hardcoded ₹2,000 for everyone).
-  brokerageAmount Decimal       @default(2000) @db.Decimal(12, 2)
+  brokerageAmount Decimal        @default(2000) @db.Decimal(12, 2)
   saleOrders      SaleOrder[]
   payments        Payment[]
 }
@@ -1237,6 +1237,11 @@ model SaleOrder {
   closedAt    DateTime?
   closeReason String?
 
+  // --- Sale contract (husk / byproduct supply deals) --------------------------
+  // Set on the one order per month the contract books for its buyer; null on
+  // every ordinary order. contractMonth is the IST calendar month "YYYY-MM" the
+  // order serves - one order per contract per month.
+
   // Each physical dispatch (lorry) is a SaleDispatch billed against this order.
   dispatches    SaleDispatch[]
   allocations   SaleAllocation[]
@@ -1265,6 +1270,8 @@ model SaleOrder {
   // both FKs so those GROUP BY / WHERE scans stay index-driven as the table grows.
   @@index([buyerId])
   @@index([brokerId])
+  // One order per contract per month is enforced in code (advisory lock per
+  // contract in saleContract.controller), not by a unique index.
   @@index([product])
   @@index([saleDate])
   @@index([status])
@@ -1830,8 +1837,12 @@ model CompanyProfile {
   // Today's black-seed market rate (₹/kg) typed on the Unfixed Contracts page.
   // Drives "if the party fixed today" exposure there, on the Dashboard and in
   // the Order Planner. Null → falls back to the latest PO price.
-  unfixedMarketRate   Decimal?  @db.Decimal(12, 4)
-  unfixedMarketRateAt DateTime?
+  unfixedMarketRate       Decimal?  @db.Decimal(12, 4)
+  unfixedMarketRateAt     DateTime?
+  // The house template for new unfixed contracts' terms and schedule wording,
+  // saved from the contract dialog. Null → built-in standard terms.
+  unfixedTermsTemplate    Json?
+  unfixedScheduleTemplate Json?
 
   updatedAt DateTime @updatedAt
 }
@@ -3486,6 +3497,38 @@ model SecurityAlert {
   @@index([rule, subject])
 }
 
+/// The black-seed market rate, one row per IST calendar day, typed on the
+/// Unfixed Contracts page. The deadline auto-fix reads the deadline day's row;
+/// the year-end provision reads 31 March's; the page charts the trend.
+model UnfixedMarketRate {
+  day       String   @id // yyyy-mm-dd, IST
+  rate      Decimal  @db.Decimal(12, 4)
+  enteredBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Year-end provision for open unfixed contracts: what the price difference
+/// would be at the 31-March market rate, booked into the closing year (Dr 50140
+/// / Cr 20285) and reversed on 1 April, so the year that crushed and sold the
+/// seed carries its likely extra cost. One per financial year.
+model UnfixedProvision {
+  id              String    @id @default(cuid())
+  fy              String    @unique // 25-26
+  fyEnd           DateTime // 31 March, IST
+  marketRate      Decimal   @db.Decimal(12, 4)
+  amount          Decimal   @db.Decimal(14, 2)
+  // [{ contractId, contractNo, partyName, netKg, baseRate, amount }]
+  lines           Json
+  journalEntryId  String?
+  reversalEntryId String?
+  bookedBy        String?
+  bookedAt        DateTime  @default(now())
+  cancelledAt     DateTime?
+  cancelledBy     String?
+  cancelReason    String?
+}
+
 enum UnfixedContractStatus {
   OPEN // lorries still arriving
   DELIVERY_COMPLETE // every lorry in - the party may now fix
@@ -3538,6 +3581,14 @@ model UnfixedContract {
   // Earlier fixings that were cancelled: [{ fixDate, quotedRate, finalRate, upliftAmount, upliftGst, cancelledAt, cancelledBy, reason }]
   fixHistory        Json?
 
+  // The contract document's wording, as edited for this deal. Null → the
+  // company template (CompanyProfile.unfixedTermsTemplate), else the built-in
+  // standard terms. terms = [{ title, body }]; schedule = { commodity,
+  // weighment, gst, brokerage, jurisdiction }. Bodies may carry {placeholders}
+  // filled at render time - see lib/contractTerms.ts.
+  terms    Json?
+  schedule Json?
+
   // Deadline reminder de-dupe: "<daysLeft>:<deadline yyyy-mm-dd>" of the last send.
   lastReminderKey String?
 
@@ -3551,3 +3602,4 @@ model UnfixedContract {
   @@index([partyId])
   @@index([status])
 }
+

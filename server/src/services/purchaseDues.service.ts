@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { loadUnfixedAdjustments } from '../controllers/unfixedContract.controller.js';
 
 /**
  * Server-side supplier-payables computation - the payable-side mirror of
@@ -32,7 +33,7 @@ interface Bill {
 }
 
 export async function computeSupplierDues(): Promise<SupplierDuesPortfolio> {
-  const [purchases, dustPurchases, payments] = await Promise.all([
+  const [purchases, dustPurchases, payments, unfixedAdjustments] = await Promise.all([
     prisma.purchase.findMany({
       where: { verification: { isNot: null } },
       select: {
@@ -43,6 +44,7 @@ export async function computeSupplierDues(): Promise<SupplierDuesPortfolio> {
     }),
     prisma.dustPurchase.findMany({ select: { partyId: true, purchaseDate: true, amount: true } }),
     prisma.payment.findMany({ where: { type: 'SUPPLIER', cancelledAt: null }, select: { amount: true, partyId: true } }),
+    loadUnfixedAdjustments(),
   ]);
 
   const bills: Bill[] = [];
@@ -57,6 +59,10 @@ export async function computeSupplierDues(): Promise<SupplierDuesPortfolio> {
   }
   for (const d of dustPurchases) {
     bills.push({ partyId: d.partyId, date: d.purchaseDate.getTime(), amount: Math.round(Number(d.amount)) });
+  }
+  // Price difference booked when an unfixed-price contract was fixed.
+  for (const u of unfixedAdjustments) {
+    bills.push({ partyId: u.partyId, date: u.date.getTime(), amount: Math.round(u.amount) });
   }
 
   const paidByParty = new Map<string, number>();

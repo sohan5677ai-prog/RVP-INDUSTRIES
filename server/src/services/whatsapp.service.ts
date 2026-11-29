@@ -146,7 +146,14 @@ export type WaTemplateKey =
   // vehicles line). The day's vehicle requirement from the Loading Calendar.
   // The third slot carries the WHOLE fleet on one line - Meta drops a variable
   // containing a newline - so it is pipe-separated, not a block.
-  | 'VEHICLE_INDENT';
+  | 'VEHICLE_INDENT'
+  // rvp_unfixed_fixed (Utility, no header, 7 vars - PENDING Meta approval, see
+  // docs/whatsapp-unfixed-contract-templates.md): party, contract no, fixed
+  // rate, quantity MT, total value, paid so far, balance payable.
+  | 'UNFIXED_PRICE_FIXED'
+  // rvp_unfixed_deadline (Utility, no header, 5 vars - PENDING Meta approval):
+  // party, contract no, deadline date, days left, quantity MT.
+  | 'UNFIXED_DEADLINE_REMINDER';
 
 const DEFAULT_TEMPLATE_IDS: Partial<Record<WaTemplateKey, string>> = {
   DISPATCH_PARTY: '26405',
@@ -1978,6 +1985,68 @@ export const whatsappService = {
         ],
         relatedType: 'PRIVATE_LOAN',
         relatedId: args.loanId,
+      },
+      args.phones
+    );
+  },
+
+  /** Statement to the party when an unfixed-price contract's rate is fixed. */
+  async sendUnfixedPriceFixed(args: {
+    partyName: string;
+    phones: Array<string | null | undefined>;
+    contractNo: string;
+    finalRate: number;
+    netKg: number;
+    totalValue: number;
+    paid: number;
+    balance: number;
+    contractId: string;
+    language?: WaLanguage | null;
+  }) {
+    return sendToPartyAndInternal(
+      {
+        templateKey: 'UNFIXED_PRICE_FIXED',
+        language: args.language,
+        variables: [
+          args.partyName,
+          args.contractNo,
+          String(args.finalRate),
+          (args.netKg / 1000).toFixed(3),
+          fmtInr(args.totalValue),
+          fmtInr(args.paid),
+          fmtInr(args.balance),
+        ],
+        relatedType: 'UNFIXED_CONTRACT',
+        relatedId: args.contractId,
+      },
+      args.phones
+    );
+  },
+
+  /** Reminder to the party that an unfixed contract's price-fix deadline is near. */
+  async sendUnfixedDeadlineReminder(args: {
+    partyName: string;
+    phones: Array<string | null | undefined>;
+    contractNo: string;
+    deadline: Date;
+    daysLeft: number;
+    netKg: number;
+    contractId: string;
+    language?: WaLanguage | null;
+  }) {
+    return sendToPartyAndInternal(
+      {
+        templateKey: 'UNFIXED_DEADLINE_REMINDER',
+        language: args.language,
+        variables: [
+          args.partyName,
+          args.contractNo,
+          fmtDate(args.deadline),
+          String(args.daysLeft),
+          (args.netKg / 1000).toFixed(3),
+        ],
+        relatedType: 'UNFIXED_CONTRACT',
+        relatedId: args.contractId,
       },
       args.phones
     );

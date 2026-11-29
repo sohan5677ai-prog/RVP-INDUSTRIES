@@ -968,6 +968,11 @@ export interface ProfitLoss {
     net: number;
     isDeficit: boolean;
   };
+  /** Price differences booked when unfixed-price contracts were fixed (GST excluded). */
+  unfixedAdjustments?: {
+    total: number;
+    lines: { id: string; contractNo: string; partyName: string; fixDate: string | null; finalRate: number; amount: number }[];
+  };
   totals: {
     netProfit: number;
     estimatedNetProfit?: number;

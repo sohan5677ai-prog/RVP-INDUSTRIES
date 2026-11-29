@@ -16,6 +16,8 @@ export const createPurchaseOrderSchema = z.object({
   // Purely a WhatsApp-message option, never stored: when the party quoted an exact
   // weight, print it in brackets after the lorry count in the confirmation.
   sendTonnageInMessage: z.boolean().optional().default(false),
+  // Lorries of an unfixed-price deal: every PO in the batch joins the contract.
+  unfixedContractId: z.string().min(1).optional().nullable(),
 });
 
 const emptyToUndefined = (val: unknown) => (val === '' || val === 'null' || val === 'undefined' ? undefined : val);

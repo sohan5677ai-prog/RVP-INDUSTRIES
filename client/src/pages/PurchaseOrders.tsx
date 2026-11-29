@@ -83,6 +83,8 @@ const poSchema = z.object({
   tonnes: z.string().min(1, 'Tonnage is required').refine((v) => Number(v) > 0, 'Tonnage must be positive'),
   lorries: z.string().optional(),
   sendTonnage: z.boolean(),
+  // '' = an ordinary PO; otherwise the open unfixed-price contract these lorries belong to.
+  unfixedContractId: z.string(),
 });
 type POForm = z.infer<typeof poSchema>;
 
@@ -148,8 +150,22 @@ export default function PurchaseOrders() {
 
   const form = useForm<POForm>({
     resolver: zodResolver(poSchema),
-    defaultValues: { poDate: new Date().toISOString().slice(0, 10), partyId: '', pricePerKg: '', priceType: 'DELIVERY', plannedLocation: 'RVP', excludeGst: false, tonnes: '', lorries: '', sendTonnage: false },
+    defaultValues: { poDate: new Date().toISOString().slice(0, 10), partyId: '', pricePerKg: '', priceType: 'DELIVERY', plannedLocation: 'RVP', excludeGst: false, tonnes: '', lorries: '', sendTonnage: false, unfixedContractId: '' },
   });
+
+  // Open unfixed-price contracts of the chosen supplier, offered on create so the
+  // new lorries join the deal (priced at its base rate) as they are raised.
+  const watchedParty = form.watch('partyId');
+  const { data: unfixedList } = useQuery({
+    queryKey: ['unfixed-contracts'],
+    queryFn: () => api<{ contracts: { id: string; contractNo: string; status: string; baseRate: number; party: { id: string } }[] }>('/unfixed-contracts'),
+    enabled: open && !editing,
+    staleTime: 60_000,
+  });
+  const partyOpenContracts = useMemo(
+    () => (unfixedList?.contracts ?? []).filter((c) => c.status === 'OPEN' && c.party.id === watchedParty),
+    [unfixedList, watchedParty]
+  );
 
   // Preview of the "Lorries:" line the party will receive. Mirrors the server's
   // fallback (one lorry per 25 t) for when the count is left blank.
@@ -167,7 +183,7 @@ export default function PurchaseOrders() {
 
   function openCreate() {
     setEditing(null);
-    form.reset({ poDate: new Date().toISOString().slice(0, 10), partyId: '', pricePerKg: '', priceType: 'DELIVERY', plannedLocation: 'RVP', excludeGst: false, tonnes: '', lorries: '', sendTonnage: false });
+    form.reset({ poDate: new Date().toISOString().slice(0, 10), partyId: '', pricePerKg: '', priceType: 'DELIVERY', plannedLocation: 'RVP', excludeGst: false, tonnes: '', lorries: '', sendTonnage: false, unfixedContractId: '' });
     setOpen(true);
   }
 
@@ -183,6 +199,7 @@ export default function PurchaseOrders() {
       tonnes: String(po.tonnageKg / 1000),
       lorries: po.lorryCount ? String(po.lorryCount) : '',
       sendTonnage: false, // create-only: editing a PO does not re-send the confirmation
+      unfixedContractId: '', // create-only: link/unlink an existing PO from the Unfixed Contracts page
     });
     setOpen(true);
   }
@@ -215,6 +232,7 @@ export default function PurchaseOrders() {
               tonnageKg: Math.round(Number(v.tonnes) * 1000),
               lorryCount: v.lorries ? Math.max(1, Math.round(Number(v.lorries))) : null,
               sendTonnageInMessage: v.sendTonnage,
+              unfixedContractId: v.unfixedContractId || null,
             },
           }),
     onSuccess: () => {
@@ -569,6 +587,38 @@ export default function PurchaseOrders() {
                   </FormItem>
                 )}
               />
+              {!editing && partyOpenContracts.length > 0 && (
+                <FormField
+                  control={form.control}
+                  name="unfixedContractId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Unfixed contract</FormLabel>
+                      <Select
+                        value={field.value || '__none__'}
+                        onValueChange={(v) => {
+                          const id = v === '__none__' ? '' : v;
+                          field.onChange(id);
+                          const c = partyOpenContracts.find((x) => x.id === id);
+                          // Lorries of an unfixed deal are billed at its base rate (the floor).
+                          if (c) form.setValue('pricePerKg', String(Math.round(c.baseRate * 100) / 100));
+                        }}
+                      >
+                        <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                        <SelectContent>
+                          <SelectItem value="__none__">None - ordinary purchase order</SelectItem>
+                          {partyOpenContracts.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>{c.contractNo} - base ₹{c.baseRate}/kg</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-[0.8rem] text-muted-foreground">
+                        These lorries join the deal at its base rate; the price difference is settled once when the party fixes.
+                      </p>
+                    </FormItem>
+                  )}
+                />
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <FormField
                   control={form.control}

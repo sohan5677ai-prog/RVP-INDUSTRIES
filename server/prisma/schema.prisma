@@ -617,6 +617,7 @@ model Party {
   debitNotes            DebitNote[]
   emailLogs             EmailLog[]
   setOffs               PartySetOff[]
+  unfixedContracts      UnfixedContract[]
   reminderSchedule      PartyReminderSchedule?
   addresses             PartyAddress[]
   internalWeightRecords InternalWeightRecord[]
@@ -756,57 +757,63 @@ model TransportFreightRate {
 }
 
 model PurchaseOrder {
-  id               String                  @id @default(cuid())
-  poNumber         String?                 @unique
-  poDate           DateTime
-  party            Party                   @relation(fields: [partyId], references: [id])
-  partyId          String
-  pricePerKg       Decimal                 @db.Decimal(12, 2) // approx
+  id                String                  @id @default(cuid())
+  poNumber          String?                 @unique
+  poDate            DateTime
+  party             Party                   @relation(fields: [partyId], references: [id])
+  partyId           String
+  pricePerKg        Decimal                 @db.Decimal(12, 2) // approx
   // Whether pricePerKg is quoted at the supplier's location (BASE) or landed at
   // our location (DELIVERY). Some suppliers quote one, some the other.
-  priceType        PriceType               @default(DELIVERY)
+  priceType         PriceType               @default(DELIVERY)
   // Coarse intended destination for this PO's stock, set when the order is placed.
   // STOCK-bound POs are held OUT of the Order Planner's pending pool (not sellable)
   // until their lorry is actually stocked in - the real landing spot is chosen at
   // stock-in (loadingLocation). A STOCK-planned lorry stocked into RVP at arrival
   // still flows into the planner, because the arrived band keys off the real
   // stock-in location, not this flag. Defaults to RVP so existing POs are unaffected.
-  plannedLocation  PlannedLocation         @default(RVP)
-  hasGst           Boolean                 @default(false)
-  gstAmount        Decimal                 @default(0) @db.Decimal(14, 2)
-  tonnageKg        Int // approx, in kg
-  actualTonnageKg  Int? // actual arrived weight in kg (set at stock-in)
-  lorryCount       Int? // approx number of lorries ordered
+  plannedLocation   PlannedLocation         @default(RVP)
+  hasGst            Boolean                 @default(false)
+  gstAmount         Decimal                 @default(0) @db.Decimal(14, 2)
+  tonnageKg         Int // approx, in kg
+  actualTonnageKg   Int? // actual arrived weight in kg (set at stock-in)
+  lorryCount        Int? // approx number of lorries ordered
   // Links all per-lorry POs created together from one order, so they can be
   // grouped back into a single logical order in the UI.
-  poGroupId        String?
-  status           POStatus                @default(PENDING)
-  expectedYieldPct Decimal                 @default(60) @db.Decimal(5, 2)
-  createdBy        String
-  createdAt        DateTime                @default(now())
-  stockIns         StockIn[]
-  allocations      SaleAllocation[]
+  poGroupId         String?
+  status            POStatus                @default(PENDING)
+  expectedYieldPct  Decimal                 @default(60) @db.Decimal(5, 2)
+  createdBy         String
+  createdAt         DateTime                @default(now())
+  stockIns          StockIn[]
+  allocations       SaleAllocation[]
   /// Transporter bookings filed against this requirement - the lorries on
   /// their way here. Normally one; more than one means a lorry was swapped.
-  inboundBookings  TransportConfirmation[]
+  inboundBookings   TransportConfirmation[]
   // PO-number components: poNumber = "{poSeriesKey}/{poSerial}/{poFy}" per lorry.
   // A poGroupId batch's collapsed display range is derived from min/max poSerial
   // across its members. Null on legacy/KNM_BATCH rows that predate this scheme.
-  poSeriesKey      String?
-  poSerial         Int?
-  poFy             String?
+  poSeriesKey       String?
+  poSerial          Int?
+  poFy              String?
   // The short code handed to the transporter when this lorry is asked for:
   // DDMON-NN, the same shape the sale-side DispatchSlot already uses, and for
   // the same reason - it is what the transporter quotes back on the first line
   // of his WhatsApp reply, so a booking lands on THIS purchase order instead of
   // being guessed at from the lorry number. Null until a requirement is issued.
-  requirementCode  String?                 @unique
+  requirementCode   String?                 @unique
+  // Set when this lorry belongs to an UNFIXED-price deal. The PO itself is
+  // priced at the contract's base rate (the floor); the price difference is
+  // settled once, on the contract, when the party fixes the rate.
+  unfixedContractId String?
+  unfixedContract   UnfixedContract?        @relation(fields: [unfixedContractId], references: [id])
 
   // Party ledger + planner group/filter POs by supplier; index the FK so those
   // GROUP BY / WHERE partyId scans stay index-driven as the table grows.
   @@index([partyId])
   @@index([poDate])
   @@index([status])
+  @@index([unfixedContractId])
 }
 
 // Running per-series-per-financial-year counter backing PO numbering
@@ -1622,22 +1629,22 @@ enum ManualHamaliType {
 }
 
 model ManualHamaliCost {
-  id         String           @id @default(cuid())
-  date       DateTime
-  type       ManualHamaliType
-  bags       Int?
-  ratePerBag Decimal?         @db.Decimal(8, 2)
+  id           String           @id @default(cuid())
+  date         DateTime
+  type         ManualHamaliType
+  bags         Int?
+  ratePerBag   Decimal?         @db.Decimal(8, 2)
   // Per-tonne charges (Pappu Transfer mill → storage): amount = weightKg/1000 × ratePerTonne
   weightKg     Int?
-  ratePerTonne Decimal?       @db.Decimal(8, 2)
+  ratePerTonne Decimal?         @db.Decimal(8, 2)
   // Pappu Transfer only: where the Pappu went and on which lorry. A PAPPU_TRANSFER
   // row IS the transfer - the Stock → Pappu Stock page reads these as stock-in.
   toLocation   String?
   lorryNumber  String?
-  amount     Decimal          @db.Decimal(12, 2) // per-bag: bags × ratePerBag; per-tonne: t × rate; flat: entered directly
-  note       String?
-  createdBy  String?
-  createdAt  DateTime         @default(now())
+  amount       Decimal          @db.Decimal(12, 2) // per-bag: bags × ratePerBag; per-tonne: t × rate; flat: entered directly
+  note         String?
+  createdBy    String?
+  createdAt    DateTime         @default(now())
 }
 
 // A periodic reconciliation checkpoint on the Hamali Report: crew dues have been
@@ -1819,6 +1826,12 @@ model CompanyProfile {
   // Signature & Company Stamp dimensions (px)
   signatureHeight Int?    @default(55)
   stampSize       Int?    @default(95)
+
+  // Today's black-seed market rate (₹/kg) typed on the Unfixed Contracts page.
+  // Drives "if the party fixed today" exposure there, on the Dashboard and in
+  // the Order Planner. Null → falls back to the latest PO price.
+  unfixedMarketRate   Decimal?  @db.Decimal(12, 4)
+  unfixedMarketRateAt DateTime?
 
   updatedAt DateTime @updatedAt
 }
@@ -2056,6 +2069,11 @@ model Payment {
   // PartySetOff.
   setOffId             String?
   setOff               PartySetOff?        @relation(fields: [setOffId], references: [id], onDelete: Cascade)
+  // Money paid against an UNFIXED-price contract (an advance before any lorry,
+  // a per-lorry payment, or the final balance after fixing). Drives the
+  // contract's "paid so far" and the over-advance warning.
+  unfixedContractId    String?
+  unfixedContract      UnfixedContract?    @relation(fields: [unfixedContractId], references: [id])
   journalEntryId       String?             @unique
   journalEntry         JournalEntry?       @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
   createdAt            DateTime            @default(now())
@@ -2079,6 +2097,7 @@ model Payment {
   @@index([hamaliVerificationId])
   @@index([journalEntryId])
   @@index([setOffId])
+  @@index([unfixedContractId])
   @@index([date])
   @@index([type])
   @@index([type, date])
@@ -3465,4 +3484,67 @@ model SecurityAlert {
 
   @@index([acknowledgedAt, lastSeenAt])
   @@index([rule, subject])
+}
+
+enum UnfixedContractStatus {
+  OPEN // lorries still arriving
+  DELIVERY_COMPLETE // every lorry in - the party may now fix
+  FIXED // price fixed and the difference booked
+}
+
+/// An "unfixed" black-seed deal: an agreed quantity bought at a base rate,
+/// with the FINAL rate chosen later by the party (any day up to fixDeadline,
+/// or the market rate on the deadline itself). The final rate is never below
+/// the base rate. On fixing, the WHOLE arrived quantity (RVP kata net) is
+/// re-priced - the held-back advance share is only a payment split.
+///
+/// Lorries run through the normal PO -> stock-in -> verification chain at the
+/// base rate; the fixing then books one price-difference bill to the party
+/// (Dr 50140 Unfixed Contract Price Adjustment + Dr 12040 ITC / Cr 20100).
+model UnfixedContract {
+  id          String                @id @default(cuid())
+  contractNo  String                @unique // UFX/01/26-27
+  party       Party                 @relation(fields: [partyId], references: [id])
+  partyId     String
+  dealDate    DateTime
+  agreedQtyKg Int
+  baseRate    Decimal               @db.Decimal(12, 4)
+  // Share of the base value paid before fixing. Paying beyond it warns.
+  advancePct  Decimal               @default(80) @db.Decimal(5, 2)
+  fixDeadline DateTime
+  notes       String?
+  status      UnfixedContractStatus @default(OPEN)
+
+  deliveryCompletedAt DateTime?
+  deliveryCompletedBy String?
+
+  // ── The fixing (null until FIXED) ──
+  fixDate           DateTime?
+  quotedRate        Decimal?  @db.Decimal(12, 4) // what was agreed / the deadline market rate
+  finalRate         Decimal?  @db.Decimal(12, 4) // max(baseRate, quotedRate)
+  fixedAtDeadline   Boolean   @default(false)
+  fixedNetKg        Int? // RVP kata net re-priced
+  billedValue       Decimal?  @db.Decimal(14, 2) // Σ lorry bills already booked at base
+  upliftAmount      Decimal?  @db.Decimal(14, 2) // taxable price difference
+  upliftGst         Decimal?  @db.Decimal(14, 2) // GST on the supplementary invoice
+  suppInvoiceNo     String?
+  suppInvoiceDate   DateTime?
+  fixJournalEntryId String?
+  fixedBy           String?
+  fixedAt           DateTime?
+  // Earlier fixings that were cancelled: [{ fixDate, quotedRate, finalRate, upliftAmount, upliftGst, cancelledAt, cancelledBy, reason }]
+  fixHistory        Json?
+
+  // Deadline reminder de-dupe: "<daysLeft>:<deadline yyyy-mm-dd>" of the last send.
+  lastReminderKey String?
+
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+  payments       Payment[]
+
+  @@index([partyId])
+  @@index([status])
 }

@@ -89,6 +89,10 @@ const MASTERS: ArchiveModel[] = [
 // ── Classes T / D / L / S: the year's own rows ──────────────────────────────
 // Insert order follows the FK graph: a row's referents always come first.
 const TABLES: ArchiveModel[] = [
+  // A deal runs across many months and can straddle a year end (deal in March,
+  // fixed the next January), so it is snapshotted whole. Before PurchaseOrder:
+  // the lorries point at it.
+  { name: 'UnfixedContract', delegate: 'unfixedContract', cls: 'SPANNING', order: 5 },
   { name: 'PurchaseOrder', delegate: 'purchaseOrder', cls: 'TXN', order: 10, dateField: 'poDate' },
   { name: 'StockIn', delegate: 'stockIn', cls: 'TXN', order: 20, dateField: 'arrivalDate' },
 

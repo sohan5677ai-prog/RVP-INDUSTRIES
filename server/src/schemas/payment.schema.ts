@@ -31,6 +31,11 @@ export const createPaymentSchema = z.object({
   reference: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
   hamaliVerificationId: z.string().optional().nullable(),
+  // Payment against an unfixed-price contract (advance / lorry / balance).
+  unfixedContractId: z.string().optional().nullable(),
+  // The user saw the over-advance warning and chose to pay anyway. Multipart
+  // posts send it as the string "true".
+  confirmOverAdvance: z.preprocess((v) => v === true || v === 'true', z.boolean()).optional(),
 });
 
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>;
@@ -42,6 +47,8 @@ export type CreatePaymentInput = z.infer<typeof createPaymentSchema>;
 // has no agency picker, so accepting the field here would let an ordinary edit
 // silently blank it and drop the payment out of the agency's ledger.
 export const updatePaymentSchema = createPaymentSchema.omit({
+  unfixedContractId: true,
+  confirmOverAdvance: true,
   purchaseId: true,
   hamaliVerificationId: true,
   transportId: true,

@@ -131,6 +131,15 @@ export default function StockByPrice() {
     queryKey: ['stock-by-price'],
     queryFn: () => api<StockByPriceResponse>('/inventory/by-price'),
   });
+  // Lots on open unfixed-price contracts - tagged in the band expansion.
+  const { data: unfixedFlags } = useQuery({
+    queryKey: ['unfixed-flags'],
+    queryFn: () => api<{
+      byPurchaseId: Record<string, { contractNo: string; baseRate: number; extraPerKg: number }>;
+      byPoId: Record<string, { contractNo: string }>;
+    }>('/unfixed-contracts/flags'),
+    staleTime: 60_000,
+  });
 
   const { data: freightRates } = useQuery({
     queryKey: ['freight-rates'],
@@ -1243,6 +1252,24 @@ export default function StockByPrice() {
                                     {l.kind === 'ARRIVED' && <Badge variant="success">Arrived</Badge>}
                                     {l.kind === 'PENDING' && <Badge variant="warning">Pending</Badge>}
                                     {l.kind === 'SHORTFALL' && <Badge variant="destructive">Short</Badge>}
+                                    {(() => {
+                                      // Unfixed-price deal: costed here at the base rate, but the
+                                      // party can still fix higher. Show what it costs if fixed today.
+                                      const uf = unfixedFlags?.byPurchaseId[l.purchaseId];
+                                      const ufPo = unfixedFlags?.byPoId[l.purchaseId];
+                                      if (!uf && !ufPo) return null;
+                                      return (
+                                        <Badge
+                                          variant="outline"
+                                          className="border-sky-300 text-sky-700 dark:border-sky-800 dark:text-sky-300"
+                                          title={uf
+                                            ? `Unfixed contract ${uf.contractNo}: priced at base ₹${uf.baseRate}/kg; +₹${uf.extraPerKg}/kg if the party fixed at today's market rate.`
+                                            : `Unfixed contract ${ufPo!.contractNo}: priced at its base rate until the party fixes.`}
+                                        >
+                                          Unfixed{uf && uf.extraPerKg > 0 ? ` · +₹${uf.extraPerKg}/kg today` : ''}
+                                        </Badge>
+                                      );
+                                    })()}
                                   </PanelTitle>
                                   <PanelMeta>
                                     <span>{shortDate(l.date)}</span><PanelDot />

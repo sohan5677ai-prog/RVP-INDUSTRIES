@@ -1,0 +1,101 @@
+/**
+ * Unfixed-price black-seed contracts - the pure maths.
+ *
+ * The deal: an agreed quantity at a BASE rate. Lorries arrive and are billed
+ * at that base rate through the normal verification chain. Later the party
+ * fixes the price (any day up to the deadline, or the market rate ON the
+ * deadline). The final rate is never below base, and it re-prices the WHOLE
+ * arrived quantity (RVP kata net) - the held-back advance share is only a
+ * payment split, not a quantity split.
+ *
+ * The price difference is computed per lorry against the rate that lorry was
+ * actually billed at, not against the contract's base rate. PurchaseOrder
+ * prices carry 2 decimals while the contract's base rate carries 4, so a
+ * 27.0405 deal bills its lorries at 27.04 - measuring the uplift from each
+ * lorry's billed rate collects that half-paisa too, and the party ends up paid
+ * exactly netKg x finalRate.
+ */
+
+export const UNFIXED_GST_PCT = 5;
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** One arrived, verified lorry of a contract. */
+export interface UnfixedLorry {
+  purchaseId: string;
+  /** RVP kata net - the quantity the fixing re-prices. */
+  netKg: number;
+  /** Rate the lorry's bill was booked at (WeightVerification.pricePerKg). */
+  billedRatePerKg: number;
+  /** The lorry's booked payable (WeightVerification.totalAmount). */
+  billedAmount: number;
+  hasGst: boolean;
+}
+
+/** The final rate: whatever was agreed, but never below the base rate. */
+export function finalRateFor(baseRate: number, quotedRate: number): number {
+  return Math.max(baseRate, quotedRate);
+}
+
+export interface FixingFigures {
+  finalRate: number;
+  /** True when the quoted rate was under base and the floor applied. */
+  floorApplied: boolean;
+  netKg: number;
+  /** Σ lorry bills already booked at base. */
+  billedValue: number;
+  /** Taxable price difference (netKg x finalRate − what each lorry was billed at). */
+  upliftAmount: number;
+  /** Suggested GST for the supplementary invoice - GST lorries only. */
+  suggestedGst: number;
+}
+
+/** What fixing at `quotedRate` would book. */
+export function computeFixing(lorries: UnfixedLorry[], baseRate: number, quotedRate: number): FixingFigures {
+  const finalRate = finalRateFor(baseRate, quotedRate);
+  let netKg = 0;
+  let billedValue = 0;
+  let uplift = 0;
+  let gstBase = 0;
+  for (const l of lorries) {
+    netKg += l.netKg;
+    billedValue += l.billedAmount;
+    const diff = round2(l.netKg * (finalRate - l.billedRatePerKg));
+    uplift += diff;
+    if (l.hasGst) gstBase += diff;
+  }
+  return {
+    finalRate,
+    floorApplied: quotedRate < baseRate,
+    netKg,
+    billedValue: round2(billedValue),
+    upliftAmount: round2(uplift),
+    suggestedGst: round2((gstBase * UNFIXED_GST_PCT) / 100),
+  };
+}
+
+/**
+ * Most that may be paid before fixing without a warning: the advance share of
+ * the larger of the deal's agreed base value and what has actually been billed
+ * (a lorry can bring more than agreed).
+ */
+export function advanceCap(args: { advancePct: number; agreedQtyKg: number; baseRate: number; billedValue: number }): number {
+  const dealValue = args.agreedQtyKg * args.baseRate;
+  return round2((Math.max(dealValue, args.billedValue) * args.advancePct) / 100);
+}
+
+/**
+ * "If the party fixed today" - the extra over what is already billed, at a
+ * given market rate. Never negative: the floor means a falling market costs
+ * nothing extra.
+ */
+export function exposureAt(lorries: UnfixedLorry[], baseRate: number, marketRate: number): number {
+  return Math.max(0, computeFixing(lorries, baseRate, marketRate).upliftAmount);
+}
+
+/** Days from `from` to `to`, by IST calendar date (deadline day itself = 0). */
+export function daysUntil(to: Date, from: Date = new Date()): number {
+  const IST = 5.5 * 60 * 60 * 1000;
+  const day = (d: Date) => Math.floor((d.getTime() + IST) / 86_400_000);
+  return day(to) - day(from);
+}

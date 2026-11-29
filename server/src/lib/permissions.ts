@@ -43,6 +43,8 @@ export const PERMISSIONS = [
   'purchase.delete',
   'purchase.verification.manage',
   'purchase.hamali.manage',
+  /** Fix (or cancel the fixing of) an unfixed-price contract. The controller also requires ADMIN. */
+  'purchase.unfixed.fix',
 
   // ---- sales -------------------------------------------------------------
   'sale.view',

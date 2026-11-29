@@ -70,6 +70,7 @@ const StockByParty = lazyWithPreload('/stock/party', () => import('@/pages/Stock
 const StockByPrice = lazyWithPreload('/stock/price', () => import('@/pages/StockByPrice'));
 const BankLoans = lazyWithPreload('/loans', () => import('@/pages/BankLoans'));
 const PrivateLoans = lazyWithPreload('/private-loans', () => import('@/pages/PrivateLoans'));
+const UnfixedContracts = lazyWithPreload('/unfixed-contracts', () => import('@/pages/UnfixedContracts'));
 const StockByState = lazyWithPreload('/stock/state', () => import('@/pages/StockByState'));
 const SaleOrders = lazyWithPreload('/sale-orders', () => import('@/pages/SaleOrders'));
 const LoadingCalendar = lazyWithPreload('/sales/loading-calendar', () => import('@/pages/LoadingCalendar'));
@@ -191,6 +192,7 @@ export default function App() {
                         <Route path="/stock/state" element={<StockByState />} />
                         <Route path="/loans" element={<BankLoans />} />
                         <Route path="/private-loans" element={<PrivateLoans />} />
+                        <Route path="/unfixed-contracts" element={<UnfixedContracts />} />
                         <Route path="/sale-orders" element={<SaleOrders />} />
                         <Route path="/sales/loading-calendar" element={<LoadingCalendar />} />
                         <Route path="/sales/pappu" element={<SalesProduct product="PAPPU" />} />

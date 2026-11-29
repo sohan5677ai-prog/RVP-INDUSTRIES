@@ -3,6 +3,7 @@ import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { postPaymentWithAdvanceCheck } from '@/lib/unfixedPayment';
 import type { Party, Purchase, Payment, DustPurchase } from '@/lib/types';
 import { rupees, shortDate, toTonnes } from '@/lib/format';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -52,7 +53,11 @@ interface OutstandingPurchase {
   // GRAIN = a verified stock-in purchase (FIFO-matched to payments).
   // DUST  = a pre-cleaner dust / tamarind byproduct purchase (matched to
   //         payments only by a direct DUST:<id>:<mode> reference - never FIFO).
-  kind: 'GRAIN' | 'DUST';
+  // UNFIXED = the price difference booked when an unfixed-price contract was
+  //         fixed (FIFO-matched like grain, dated on the fix date).
+  kind: 'GRAIN' | 'DUST' | 'UNFIXED';
+  /** Open unfixed contract this lorry belongs to - its bill is held, not due. */
+  unfixed?: { contractNo: string; fixDeadline: string } | null;
   partyId: string;
   purchaseDate: Date;
   partyName: string;
@@ -66,6 +71,20 @@ interface OutstandingPurchase {
   status: string;
   appliedPayments: { date: string; amount: number; mode: string }[];
   deletablePaymentIds: string[];
+}
+
+/** The slice of /unfixed-contracts this page reads. */
+interface UnfixedListRow {
+  id: string;
+  contractNo: string;
+  status: string;
+  fixDate: string | null;
+  finalRate: number | null;
+  fixedNetKg: number | null;
+  upliftAmount: number | null;
+  upliftGst: number | null;
+  suppInvoiceNo: string | null;
+  party: { id: string };
 }
 
 interface PayDialogState {
@@ -131,24 +150,28 @@ export default function PurchaseDuesPage() {
     queryFn: () => api<DustPurchase[]>('/dust-purchases'),
   });
 
+  // Unfixed-price contracts: the fixed price differences are bills too, and a
+  // lorry on an OPEN contract shows as "held" (not due until the party fixes).
+  const { data: unfixed, isLoading: loadingUnfixed } = useQuery({
+    queryKey: ['unfixed-contracts'],
+    queryFn: () => api<{ contracts: UnfixedListRow[] }>('/unfixed-contracts'),
+  });
+  const { data: unfixedFlags } = useQuery({
+    queryKey: ['unfixed-flags'],
+    queryFn: () => api<{ byPurchaseId: Record<string, { contractNo: string; fixDeadline: string }> }>('/unfixed-contracts/flags'),
+  });
+
   const payMutation = useMutation({
+    // With a proof screenshot the create goes multipart so the server can
+    // persist the file against the payment; otherwise plain JSON. A payment
+    // past an unfixed contract's advance share asks for confirmation first.
     mutationFn: ({ file, ...fields }: {
       date: string; amount: number; type: string; partyId: string;
-      purchaseId?: string; reference?: string; file: File | null;
-    }) => {
-      // With a proof screenshot the create goes multipart so the server can
-      // persist the file against the payment; otherwise plain JSON.
-      if (file) {
-        const fd = new FormData();
-        for (const [k, v] of Object.entries(fields)) {
-          if (v !== undefined && v !== null) fd.append(k, String(v));
-        }
-        fd.append('screenshot', file);
-        return api('/payments', { method: 'POST', body: fd, multipart: true });
-      }
-      return api('/payments', { method: 'POST', body: fields });
-    },
-    onSuccess: () => {
+      purchaseId?: string; reference?: string; unfixedContractId?: string; file: File | null;
+    }) => postPaymentWithAdvanceCheck(fields, file),
+    onSuccess: (res) => {
+      if (res === null) return; // declined the over-advance warning
+      void qc.invalidateQueries({ queryKey: ['unfixed-contracts'] });
       toast.success('Payment recorded');
       void invalidatePayments(qc);
       setPayProof(null);
@@ -170,7 +193,7 @@ export default function PurchaseDuesPage() {
     onError: () => toast.error('Failed to remove payment'),
   });
 
-  const isLoading = loadingParties || loadingPurchases || loadingPayments || loadingDust;
+  const isLoading = loadingParties || loadingPurchases || loadingPayments || loadingDust || loadingUnfixed;
 
   // FIFO allocation across every supplier/purchase/payment - O(n²)-ish and must
   // be memoized so it doesn't recompute on every render (e.g. each keystroke in
@@ -222,7 +245,26 @@ export default function PurchaseDuesPage() {
       const signedOpening = rawOpening ? (isCr ? rawOpening : -rawOpening) : 0;
       if (signedOpening) supplierOpeningById.set(s.id, signedOpening);
 
-      const rawActive = purchasesByParty.get(s.id) ?? [];
+      // Fixed unfixed-contract price differences join the grain FIFO queue as
+      // synthetic bills shaped like a purchase row.
+      const fixedDiffs = (unfixed?.contracts ?? [])
+        .filter((c) => c.status === 'FIXED' && c.party.id === s.id)
+        .map((c) => ({
+          id: `UFX-${c.id}`,
+          createdAt: c.fixDate ?? new Date().toISOString(),
+          netWeightKg: c.fixedNetKg ?? 0,
+          stockIn: { arrivalDate: c.fixDate ?? undefined, lorryNumber: '', invoiceNumber: c.suppInvoiceNo ?? c.contractNo, purchaseOrder: { partyId: s.id } },
+          verification: {
+            totalAmount: String(Math.round(Number(c.upliftAmount ?? 0) + Number(c.upliftGst ?? 0))),
+            pricePerKg: String(c.finalRate ?? 0),
+            finalWeightKg: c.fixedNetKg ?? 0,
+            billingWeightKg: c.fixedNetKg ?? 0,
+          },
+          __unfixedContractNo: c.contractNo,
+        }))
+        .filter((d) => Number(d.verification.totalAmount) > 0) as unknown as PurchaseRow[];
+
+      const rawActive = [...(purchasesByParty.get(s.id) ?? []), ...fixedDiffs];
       const activePurchases = rawActive
         .map((p) => {
           const arrTime = new Date(p.stockIn?.arrivalDate || p.createdAt).getTime();
@@ -352,16 +394,18 @@ export default function PurchaseDuesPage() {
         const diffTime = today.getTime() - purchaseDate.getTime();
         const dueAge = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
 
+        const ufxNo = (p as unknown as { __unfixedContractNo?: string }).__unfixedContractNo;
         rows.push({
           id: p.id,
-          kind: 'GRAIN',
+          kind: ufxNo ? 'UNFIXED' : 'GRAIN',
+          unfixed: ufxNo ? null : (unfixedFlags?.byPurchaseId[p.id] ?? null),
           partyId: s.id,
           purchaseDate,
           partyName: s.name,
           invoiceNumber: p.stockIn?.invoiceNumber ?? null,
           pricePerKg: p.verification?.pricePerKg ?? '0',
           tonnageKg: p.verification?.finalWeightKg ?? p.verification?.billingWeightKg ?? p.netWeightKg,
-          lorryNumber: p.stockIn?.lorryNumber ?? null,
+          lorryNumber: ufxNo ? `Price fixed · ${ufxNo}` : (p.stockIn?.lorryNumber ?? null),
           dueAge,
           amount: p.remainingAmount,
           totalAmount: p.totalAmount,
@@ -422,7 +466,7 @@ export default function PurchaseDuesPage() {
       unallocatedAdvancesBySupplier,
       supplierOpeningById,
     };
-  }, [suppliers, purchases, payments, dustPurchases]);
+  }, [suppliers, purchases, payments, dustPurchases, unfixed, unfixedFlags]);
 
   // Payment tab: All shows everything (incl. fully paid), Paid shows settled
   // bills, Unpaid shows anything still carrying a balance (partial or none).
@@ -511,7 +555,10 @@ export default function PurchaseDuesPage() {
       // settles the bill against payments carrying this exact tag (no FIFO).
       ...(bill.kind === 'DUST'
         ? { reference: `DUST:${bill.id}:${payDialog.mode}` }
-        : { purchaseId: bill.id, reference: payDialog.mode }),
+        : bill.kind === 'UNFIXED'
+          // The price-difference bill has no Purchase row: pay it against its contract.
+          ? { unfixedContractId: bill.id.replace(/^UFX-/, ''), reference: payDialog.mode }
+          : { purchaseId: bill.id, reference: payDialog.mode }),
       file: payProof,
     });
   }
@@ -722,6 +769,19 @@ export default function PurchaseDuesPage() {
                               {bill.kind === 'DUST' && (
                                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-950 dark:text-amber-300">
                                   Dust / Byproduct
+                                </span>
+                              )}
+                              {bill.kind === 'UNFIXED' && (
+                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                                  Price fixed
+                                </span>
+                              )}
+                              {bill.unfixed && bill.status !== 'Paid' && (
+                                <span
+                                  className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-700 dark:bg-sky-950 dark:text-sky-300"
+                                  title={`Unfixed contract ${bill.unfixed.contractNo}: the balance is held until the party fixes (deadline ${shortDate(bill.unfixed.fixDeadline)})`}
+                                >
+                                  Unfixed · held
                                 </span>
                               )}
                             </div>

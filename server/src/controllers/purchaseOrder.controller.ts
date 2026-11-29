@@ -56,6 +56,15 @@ export async function createPurchaseOrder(req: Request, res: Response) {
   const party = await prisma.party.findUnique({ where: { id: data.partyId } });
   if (!party) throw new HttpError(400, 'Party not found');
 
+  // Lorries of an unfixed-price deal must belong to that party's contract, and
+  // the contract must still be taking lorries.
+  if (data.unfixedContractId) {
+    const contract = await prisma.unfixedContract.findUnique({ where: { id: data.unfixedContractId } });
+    if (!contract) throw new HttpError(400, 'Unfixed contract not found');
+    if (contract.partyId !== data.partyId) throw new HttpError(400, 'That unfixed contract belongs to a different party.');
+    if (contract.status !== 'OPEN') throw new HttpError(400, `${contract.contractNo} is no longer taking lorries (delivery marked complete).`);
+  }
+
   const numLorries = data.lorryCount && data.lorryCount > 0 ? data.lorryCount : Math.max(1, Math.round(data.tonnageKg / 25000));
   const unitTonnageKg = Math.round(data.tonnageKg / numLorries);
   // One shared id ties all the per-lorry POs from this order together.
@@ -88,6 +97,7 @@ export async function createPurchaseOrder(req: Request, res: Response) {
           gstAmount: data.hasGst ? (poTonnage * data.pricePerKg * 0.05) : 0,
           lorryCount: 1, // each PO represents exactly 1 lorry
           poGroupId,
+          unfixedContractId: data.unfixedContractId ?? null,
           createdBy: req.user!.userId,
         },
         include: { party: true },

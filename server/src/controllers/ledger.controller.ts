@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
+import { loadUnfixedAdjustments, type UnfixedAdjustmentRow } from './unfixedContract.controller.js';
 import { InventoryService } from '../services/inventory.service.js';
 import { computePappuOrderMargins } from './inventory.controller.js';
 import { computeHuskPool, HUSK_EXPENSE_META, HUSK_INCOME_META } from './dashboard.controller.js';
@@ -218,7 +219,7 @@ export async function getBalanceSheet(_req: Request, res: Response) {
  * headlines without faking a response object.
  */
 export async function computeProfitLossSummary() {
-  const [huskPool, byproductOrders, pappuMargins] = await Promise.all([
+  const [huskPool, byproductOrders, pappuMargins, fixedContracts] = await Promise.all([
     computeHuskPool(),
     prisma.saleOrder.findMany({
       where: { product: { not: 'PAPPU' } },
@@ -231,7 +232,27 @@ export async function computeProfitLossSummary() {
       },
     }),
     computePappuOrderMargins(),
+    // Unfixed-price contracts already fixed: the price difference (GST excluded -
+    // it is input credit) is a purchase cost the Pappu margins never saw, since
+    // those were struck at the base rate.
+    prisma.unfixedContract.findMany({
+      where: { status: 'FIXED' },
+      select: { id: true, contractNo: true, fixDate: true, finalRate: true, upliftAmount: true, party: { select: { name: true } } },
+      orderBy: { fixDate: 'asc' },
+    }),
   ]);
+
+  const unfixedLines = fixedContracts
+    .map((c) => ({
+      id: c.id,
+      contractNo: c.contractNo,
+      partyName: c.party.name,
+      fixDate: c.fixDate,
+      finalRate: Number(c.finalRate ?? 0),
+      amount: r2(Number(c.upliftAmount ?? 0)),
+    }))
+    .filter((l) => Math.abs(l.amount) >= 0.005);
+  const unfixedAdjustmentTotal = r2(unfixedLines.reduce((s, l) => s + l.amount, 0));
 
   // Estimated Pappu P/L = Σ per-order margin (all orders).
   const pappuEstimatedProfit = r2(pappuMargins.reduce((s, m) => s + m.margin, 0));
@@ -270,8 +291,8 @@ export async function computeProfitLossSummary() {
   const otherIncomeTotal = r2(incomeLines.reduce((s, l) => s + l.amount, 0));
 
   const huskPoolNet = r2(byproductIncome + otherIncomeTotal - overheadExpenses); // surplus + / deficit −
-  const estimatedNetProfit = r2(pappuEstimatedProfit + huskPoolNet);
-  const lockedNetProfit = r2(pappuLockedProfit + huskPoolNet);
+  const estimatedNetProfit = r2(pappuEstimatedProfit + huskPoolNet - unfixedAdjustmentTotal);
+  const lockedNetProfit = r2(pappuLockedProfit + huskPoolNet - unfixedAdjustmentTotal);
 
   return {
     period: new Date().toISOString(),
@@ -291,6 +312,10 @@ export async function computeProfitLossSummary() {
       overheadLedgers,
       net: huskPoolNet,
       isDeficit: huskPoolNet < 0,
+    },
+    unfixedAdjustments: {
+      total: unfixedAdjustmentTotal,
+      lines: unfixedLines,
     },
     totals: {
       netProfit: lockedNetProfit,
@@ -509,7 +534,8 @@ function buildPartyLedger(
   payments: PaymentRow[],
   receipts: ReceiptRow[],
   dustPurchases: DustPurchaseRow[],
-  creditNotes: CreditNoteRow[] = []
+  creditNotes: CreditNoteRow[] = [],
+  unfixedAdjustments: UnfixedAdjustmentRow[] = []
 ) {
   const partyId = typeof party === 'string' ? party : party.id;
   const rawOpening = typeof party === 'object' ? Number(party.openingBalance || 0) : 0;
@@ -583,6 +609,29 @@ function buildPartyLedger(
       product: 'PRE CLEANER DUST',
       debit: 0,
       credit: round2(Number(dp.amount)),
+      status: 'POSTED',
+    });
+  }
+
+  // 1c. Unfixed-price contract fixed → the price difference on the whole
+  // arrived quantity is owed to the party (CREDIT); negative = they owe us.
+  for (const u of unfixedAdjustments.filter((x) => x.partyId === partyId)) {
+    const amt = round2(u.amount);
+    txns.push({
+      id: `UNFIXED-${u.id}`,
+      date: u.date.toISOString(),
+      kind: 'PURCHASE',
+      particulars: `Price fixed at ₹${u.finalRate}/kg - unfixed contract ${u.contractNo}`,
+      invoiceNumber: u.suppInvoiceNo,
+      vehicleNumber: null,
+      reference: u.contractNo,
+      utr: null,
+      transferredDate: null,
+      weightKg: u.netKg,
+      ratePerKg: u.finalRate,
+      product: 'BLACK SEED',
+      debit: amt < 0 ? -amt : 0,
+      credit: amt > 0 ? amt : 0,
       status: 'POSTED',
     });
   }
@@ -887,7 +936,8 @@ export async function listPartyLedgers(_req: Request, res: Response) {
     payments,
     receipts,
     dustPurchases,
-    creditNotesAgg
+    creditNotesAgg,
+    unfixedAdjustments
   ] = await Promise.all([
     // The Hamali crew has its own dedicated ledger view (Hamali Report -> Ledger
     // tab), so it's excluded here to avoid duplicating it in the general party list.
@@ -976,7 +1026,8 @@ export async function listPartyLedgers(_req: Request, res: Response) {
             AND COALESCE(r."shortageAmount", 0) > 0
         )
       GROUP BY "partyId"
-    `
+    `,
+    loadUnfixedAdjustments(),
   ]);
 
   const map = new Map<string, any>();
@@ -1062,6 +1113,16 @@ export async function listPartyLedgers(_req: Request, res: Response) {
     s.totalCredit += amt;
     s.transactionCount += Number(agg.cnt);
   }
+  for (const u of unfixedAdjustments) {
+    const s = map.get(u.partyId);
+    if (!s) continue;
+    applyDate(u.partyId, u.date);
+    const amt = round2(u.amount);
+    s.purchaseTotal += amt;
+    if (amt >= 0) s.totalCredit += amt;
+    else s.totalDebit += -amt;
+    s.transactionCount += 1;
+  }
   for (const agg of creditNotesAgg) {
     const s = map.get(agg.partyId);
     if (!s) continue;
@@ -1098,16 +1159,17 @@ export async function buildPartyStatementData(partyId: string) {
   const party = await prisma.party.findUnique({ where: { id: partyId } });
   if (!party) return null;
 
-  const [pos, sales, payments, receipts, dustPurchases, creditNotes] = await Promise.all([
+  const [pos, sales, payments, receipts, dustPurchases, creditNotes, unfixedAdjustments] = await Promise.all([
     loadPurchaseOrders(party.id),
     loadSales(party.id),
     loadPayments(party.id),
     loadReceipts(party.id),
     loadDustPurchases(party.id),
     loadCreditNotes(party.id),
+    loadUnfixedAdjustments(party.id),
   ]);
 
-  const { txns, summary } = buildPartyLedger(party, pos, sales, payments, receipts, dustPurchases, creditNotes);
+  const { txns, summary } = buildPartyLedger(party, pos, sales, payments, receipts, dustPurchases, creditNotes, unfixedAdjustments);
   return { party, transactions: txns, summary };
 }
 

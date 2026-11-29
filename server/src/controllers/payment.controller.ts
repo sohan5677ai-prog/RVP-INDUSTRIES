@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import type { Prisma, WaLanguage } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
+import { resolvePaymentContract } from './unfixedContract.controller.js';
 import { createPaymentSchema, listPaymentsSchema, updatePaymentSchema } from '../schemas/payment.schema.js';
 import { LedgerService } from '../services/ledger.service.js';
 import { extractTransactionData } from '../lib/gemini.js';
@@ -348,6 +349,19 @@ export async function createPayment(req: Request, res: Response) {
     throw new HttpError(409, 'An identical payment was just recorded a moment ago. Refresh to confirm before recording it again.');
   }
 
+  // Unfixed-price contract: tie the payment to its contract (directly, or via
+  // the lorry it pays) and warn before it goes past the advance share.
+  const unfixedContractId =
+    data.type === 'SUPPLIER'
+      ? await resolvePaymentContract({
+          unfixedContractId: data.unfixedContractId,
+          purchaseId: data.purchaseId,
+          partyId: data.partyId,
+          amount: data.amount,
+          confirmOverAdvance: data.confirmOverAdvance,
+        })
+      : null;
+
   const payment = await prisma.$transaction(async (tx) => {
     let partyName = undefined;
     if (data.partyId) {
@@ -388,6 +402,7 @@ export async function createPayment(req: Request, res: Response) {
         reference: data.reference ?? null,
         description: cleanDescription,
         hamaliVerificationId: data.hamaliVerificationId ?? null,
+        unfixedContractId,
         screenshotUrl,
       },
     });

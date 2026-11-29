@@ -128,6 +128,7 @@ export class LedgerService {
       '50100': { name: 'Sales Shortage & Allowances', type: 'EXPENSE' as const, group: 'Indirect Expenses' },
       '12025': { name: 'Private Loans Given', type: 'ASSET' as const, group: 'Loans & Advances (Asset)' },
       '40130': { name: 'Interest Income', type: 'REVENUE' as const, group: 'Indirect Incomes' },
+      '50140': { name: 'Unfixed Contract Price Adjustment', type: 'EXPENSE' as const, group: 'Direct Expenses' },
     };
     for (const code of requiredCodes) {
       if (code in knownAccounts) {
@@ -506,6 +507,43 @@ export class LedgerService {
         { accountCode: '50120', debit: data.amount, credit: 0 }, // Pre Cleaner Dust Purchases
         { accountCode: '20100', debit: 0, credit: data.amount }, // Accounts Payable - Suppliers
       ],
+    });
+  }
+
+  /**
+   * Book the price difference when an unfixed-price contract is fixed. The
+   * lorries were already booked at base; this is the one extra bill for the
+   * whole arrived quantity re-priced at the final rate. It is a period cost of
+   * its own (50140) rather than a change to the seed's landed cost - most of
+   * that seed is milled and sold, and Pappu margins freeze once an order ships.
+   * GST on the supplementary invoice is claimable input credit (12040).
+   *
+   * A negative difference (lorries billed above the final rate) posts the
+   * mirror image: the party owes us back.
+   */
+  static async postUnfixedFixing(
+    tx: Prisma.TransactionClient,
+    contractId: string,
+    data: { date: Date; uplift: number; gst: number; contractNo: string; partyName: string; finalRate: number }
+  ) {
+    const uplift = Math.round(data.uplift * 100) / 100;
+    const gst = Math.round(data.gst * 100) / 100;
+    const total = uplift + gst;
+    if (Math.abs(total) < 0.01) return null;
+    const lines: JournalLineInput[] = [];
+    const side = (amount: number, code: string, debitWhenPositive: boolean) => {
+      if (Math.abs(amount) < 0.01) return;
+      const dr = debitWhenPositive ? amount > 0 : amount < 0;
+      lines.push({ accountCode: code, debit: dr ? Math.abs(amount) : 0, credit: dr ? 0 : Math.abs(amount) });
+    };
+    side(uplift, '50140', true); // Unfixed Contract Price Adjustment
+    side(gst, '12040', true); // Input Tax Credit
+    side(total, '20100', false); // Accounts Payable - Suppliers
+    return this.postJournalEntry(tx, {
+      date: data.date,
+      reference: `UNFIXED-FIX-${contractId}`,
+      description: `Price fixed at ₹${data.finalRate}/kg on unfixed contract ${data.contractNo} (${data.partyName})`,
+      lines,
     });
   }
 

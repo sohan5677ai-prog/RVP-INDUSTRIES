@@ -76,6 +76,14 @@ export const ROUTE_RULES: readonly RouteRule[] = [
   { methods: READ, path: '/manual-hamali-costs*', permission: 'purchase.view' },
   { methods: 'ALL', path: '/manual-hamali-costs*', permission: 'purchase.hamali.manage' },
 
+  // Unfixed-price contracts. Fixing and cancelling a fixing are admin-only;
+  // the controller enforces the ADMIN role as well, since RBAC may run in audit mode.
+  { methods: WRITE, path: '/unfixed-contracts/:id/fix', permission: 'purchase.unfixed.fix' },
+  { methods: WRITE, path: '/unfixed-contracts/:id/cancel-fix', permission: 'purchase.unfixed.fix' },
+  { methods: READ, path: '/unfixed-contracts*', permission: 'purchase.view' },
+  { methods: REMOVE, path: '/unfixed-contracts/*', permission: 'purchase.delete' },
+  { methods: WRITE, path: '/unfixed-contracts*', permission: 'purchase.manage' },
+
   { methods: READ, path: '/purchase-orders*', permission: 'purchase.view' },
   { methods: READ, path: '/purchases*', permission: 'purchase.view' },
   { methods: READ, path: '/stock-in*', permission: 'purchase.view' },

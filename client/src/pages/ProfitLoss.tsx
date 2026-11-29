@@ -168,6 +168,22 @@ export default function ProfitLoss() {
                 label={data.huskPool.isDeficit ? 'Less: Husk pool deficit' : 'Add: Husk pool surplus'}
                 amount={data.huskPool.net}
               />
+              {/* Unfixed-price contracts: the margins above were struck at the base
+                  rate, so the price difference booked at fixing comes off here. */}
+              {data.unfixedAdjustments && Math.abs(data.unfixedAdjustments.total) >= 0.005 && (
+                <div>
+                  <Row label="Less: unfixed contract price differences" amount={-data.unfixedAdjustments.total} />
+                  {data.unfixedAdjustments.lines.map((l) => (
+                    <Row
+                      key={l.id}
+                      label={`${l.contractNo} · ${l.partyName} @ ₹${l.finalRate}/kg${l.fixDate ? ` (${shortDate(l.fixDate)})` : ''}`}
+                      amount={-l.amount}
+                      muted
+                      indent
+                    />
+                  ))}
+                </div>
+              )}
               <div className="flex items-baseline justify-between pt-3">
                 <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
                   {isProfit ? <TrendingUp className="h-4 w-4 text-emerald-500" /> : <TrendingDown className="h-4 w-4 text-rose-500" />}

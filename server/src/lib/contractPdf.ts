@@ -130,6 +130,9 @@ export function renderContractPdf(
     const jurisdiction = company.jurisdiction || company.stateName || 'the Buyer’s place of business';
 
     const dealValue = r2(c.agreedQtyKg * c.baseRate);
+    // The agreed rate is named after its basis: "base rate" or "delivery rate".
+    const RL = c.priceType === 'BASE' ? 'Base rate' : 'Delivery rate';
+    const rl = RL.toLowerCase();
     const advanceValue = r2((dealValue * c.advancePct) / 100);
     const heldPct = r2(100 - c.advancePct);
     const basisLabel =
@@ -238,9 +241,9 @@ export function renderContractPdf(
     const rows: [string, string][] = [
       ['Commodity', 'Black tamarind seed - sound, dry, clean and of fair merchantable quality'],
       ['Agreed quantity', `${mt(c.agreedQtyKg)} MT (${c.agreedQtyKg.toLocaleString('en-IN')} kg)`],
-      ['Base rate per kg (floor price)', `₹ ${rate4(c.baseRate)}`],
+      [`${RL} per kg (floor price)`, `₹ ${rate4(c.baseRate)}`],
       ['Price basis', basisLabel],
-      ['Contract value at base rate', `₹ ${inr(dealValue)}`],
+      [`Contract value at ${rl}`, `₹ ${inr(dealValue)}`],
       [`Advance before price fixation (${c.advancePct}%)`, `₹ ${inr(advanceValue)}`],
       [`Held back until price fixation (${heldPct}%)`, `₹ ${inr(r2(dealValue - advanceValue))}`],
       ['Price-fix deadline', longDate(c.fixDeadline)],
@@ -264,7 +267,7 @@ export function renderContractPdf(
     // Value in words - the figure a reader checks first.
     ensure(52);
     fill(LEFT, y, W, 22, BAND);
-    use('bold', 7.4, '#ffffff').text('CONTRACT VALUE AT BASE RATE', LEFT + 10, y + 7.5, { characterSpacing: 1.2, lineBreak: false });
+    use('bold', 7.4, '#ffffff').text(`CONTRACT VALUE AT ${RL.toUpperCase()}`, LEFT + 10, y + 7.5, { characterSpacing: 1.2, lineBreak: false });
     const dv = `₹ ${inr(dealValue)}`;
     use('bold', 12.5, '#ffffff', dv);
     doc.text(dv, RIGHT - 10 - doc.widthOfString(dv), y + 4.5, { lineBreak: false });
@@ -289,14 +292,14 @@ export function renderContractPdf(
         + 'weighbridge (RVP Kata) at the factory. Delivery of more or less than the agreed quantity is settled on the '
         + 'quantity actually received; there is no penalty for a short or excess delivery. The agreed quantity is '
         + 'indicative of the parties’ intent.'],
-      ['Price - base rate and fixation',
-        `Each delivery is invoiced provisionally at the base rate of ₹ ${rate4(c.baseRate)} per kg. The final price `
+      [`Price - ${rl} and fixation`,
+        `Each delivery is invoiced provisionally at the ${rl} of ₹ ${rate4(c.baseRate)} per kg. The final price `
         + 'shall be fixed by the Seller, by mutual agreement with the Buyer, on any working day up to and including '
         + `${longDate(c.fixDeadline)}, at the prevailing market rate on that day. The fixed price applies to the entire `
         + 'quantity delivered under this contract; fixation of a part of the quantity is not permitted.'],
       ['Floor price',
-        'Under no circumstances shall the final price be lower than the base rate. Should the market rate on the '
-        + 'date of fixation be below the base rate, the contract shall be settled at the base rate.'],
+        `Under no circumstances shall the final price be lower than the ${rl}. Should the market rate on the `
+        + `date of fixation be below the ${rl}, the contract shall be settled at the ${rl}.`],
       ['Price fixation procedure',
         'Fixation may be requested only after the Buyer has recorded the delivery under this contract as complete. '
         + 'The request shall be made in writing or on WhatsApp and becomes binding once confirmed by the Buyer. On '
@@ -306,7 +309,7 @@ export function renderContractPdf(
         + 'rate prevailing on that date, as mutually agreed or, failing agreement, as determined in good faith by the '
         + 'Buyer with reference to prevailing market quotations - subject always to the floor price in clause 4.'],
       ['Payment',
-        `Before fixation the Buyer may pay up to ${c.advancePct}% of the value at the base rate, as advances or against `
+        `Before fixation the Buyer may pay up to ${c.advancePct}% of the value at the ${rl}, as advances or against `
         + `individual deliveries, at its discretion. The remaining ${heldPct}% is held back until fixation. On fixation the `
         + 'balance - the delivered quantity at the fixed rate, plus applicable GST, less all payments made - becomes '
         + 'payable forthwith. Should payments made exceed the final value, the excess shall be refunded by the Seller.'],
@@ -314,7 +317,7 @@ export function renderContractPdf(
         'This is a price arrangement only. No interest, carrying charge or compensation of any kind is payable by '
         + 'either party on the amount held back or on any advance paid.'],
       ['Taxes and invoicing',
-        'The Seller shall issue a tax invoice for each delivery at the base rate and, on fixation, a supplementary '
+        `The Seller shall issue a tax invoice for each delivery at the ${rl} and, on fixation, a supplementary `
         + 'invoice for the price difference on the quantity delivered, with GST as applicable. TDS / TCS shall be dealt '
         + 'with as required by law. Input tax credit is subject to the Seller filing the corresponding returns.'],
       ['Delivery, freight and risk',

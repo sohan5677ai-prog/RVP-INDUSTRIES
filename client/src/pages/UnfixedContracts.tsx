@@ -31,6 +31,8 @@ import { cn } from '@/lib/utils';
 type Status = 'OPEN' | 'DELIVERY_COMPLETE' | 'FIXED';
 type PriceBasis = 'BASE' | 'DELIVERY';
 const BASIS_LABEL: Record<PriceBasis, string> = { BASE: 'Base (at supplier)', DELIVERY: 'Delivery (at our location)' };
+/** "Base rate" or "Delivery rate" - the contract's agreed rate, named after its basis. */
+const rateLabel = (b: PriceBasis) => (b === 'BASE' ? 'Base rate' : 'Delivery rate');
 
 interface ContractLorry {
   purchaseId: string;
@@ -489,7 +491,7 @@ export default function UnfixedContractsPage() {
               <TableHead className="w-8" />
               <TableHead>Contract</TableHead>
               <TableHead>Party</TableHead>
-              <TableHead className="text-right">Base rate</TableHead>
+              <TableHead className="text-right">Rate</TableHead>
               <TableHead className="text-right">Agreed / Arrived (t)</TableHead>
               <TableHead className="text-right">Billed</TableHead>
               <TableHead className="text-right">Paid</TableHead>
@@ -612,16 +614,6 @@ export default function UnfixedContractsPage() {
               <Label htmlFor="ufx-deadline">Fix deadline</Label>
               <Input id="ufx-deadline" type="date" value={form.fixDeadline} onChange={(e) => setForm((f) => ({ ...f, fixDeadline: e.target.value }))} />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ufx-qty">Agreed quantity (t)</Label>
-              <Input id="ufx-qty" type="number" step="0.001" min="0" className="font-mono" value={form.agreedTonnes}
-                onChange={(e) => setForm((f) => ({ ...f, agreedTonnes: e.target.value }))} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ufx-base">Base rate (₹/kg)</Label>
-              <Input id="ufx-base" type="number" step="0.0001" min="0" className="font-mono" value={form.baseRate}
-                onChange={(e) => setForm((f) => ({ ...f, baseRate: e.target.value }))} />
-            </div>
             <div className="col-span-2 space-y-1.5">
               <Label>Price basis</Label>
               <Select value={form.priceType} onValueChange={(v) => setForm((f) => ({ ...f, priceType: v as PriceBasis }))}>
@@ -633,15 +625,27 @@ export default function UnfixedContractsPage() {
               </Select>
             </div>
             <div className="space-y-1.5">
+              <Label htmlFor="ufx-qty">Agreed quantity (t)</Label>
+              <Input id="ufx-qty" type="number" step="0.001" min="0" className="font-mono" value={form.agreedTonnes}
+                onChange={(e) => setForm((f) => ({ ...f, agreedTonnes: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ufx-base">{rateLabel(form.priceType)} (₹/kg)</Label>
+              <Input id="ufx-base" type="number" step="0.0001" min="0" className="font-mono" value={form.baseRate}
+                onChange={(e) => setForm((f) => ({ ...f, baseRate: e.target.value }))} />
+              <p className="text-[11px] text-muted-foreground">The floor - the fixed price never goes below this.</p>
+            </div>
+            <div className="space-y-1.5">
               <Label htmlFor="ufx-adv">Advance before fixing (%)</Label>
               <Input id="ufx-adv" type="number" step="0.01" min="0" max="100" className="font-mono" value={form.advancePct}
                 onChange={(e) => setForm((f) => ({ ...f, advancePct: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
-              <Label>Deal value at base</Label>
+              <Label>Deal value (quantity × rate)</Label>
               <div className="flex h-9 items-center font-mono text-sm tabular-nums">
                 {rupees((Number(form.agreedTonnes) || 0) * 1000 * (Number(form.baseRate) || 0))}
               </div>
+              <p className="text-[11px] text-muted-foreground">Before fixing. The final value is the arrived quantity × the fixed rate.</p>
             </div>
             <div className="col-span-2 space-y-1.5">
               <Label htmlFor="ufx-notes">Notes</Label>

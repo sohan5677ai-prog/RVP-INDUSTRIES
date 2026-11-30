@@ -6,6 +6,7 @@ import {
   deletePriceEvent,
   estimateMarketPrices,
   getMarketPrices,
+  getMarketInsights,
   importMarketPrices,
   remindNow,
   saveMarketPriceDay,
@@ -14,6 +15,7 @@ import {
 const router = Router();
 
 router.get('/market-prices', asyncHandler(getMarketPrices));
+router.get('/market-prices/insights', asyncHandler(getMarketInsights));
 router.post('/market-prices/import', asyncHandler(importMarketPrices));
 router.post('/market-prices/estimate', asyncHandler(estimateMarketPrices));
 router.delete('/market-prices/estimates', asyncHandler(clearEstimatedPrices));

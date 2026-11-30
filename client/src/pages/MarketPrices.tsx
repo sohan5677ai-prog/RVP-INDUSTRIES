@@ -20,6 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { usePagedRows } from '@/lib/usePagedRows';
+import MarketInsights from './MarketInsights';
 
 /**
  * Market Prices: the daily black-seed and white-pappu market price, kept for
@@ -301,6 +302,8 @@ export default function MarketPrices() {
           </>
         )}
       </div>
+
+      <MarketInsights rows={data.rows} />
 
       <HistoryTable data={data} isAdmin={isAdmin} onEdit={(d) => { setDay(d); window.scrollTo({ top: 0, behavior: 'smooth' }); }} onChanged={refresh} />
 

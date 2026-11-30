@@ -1275,3 +1275,29 @@ export async function saveTermsTemplate(req: Request, res: Response) {
   await saveHouseTemplate(terms, parseSchedule(body.schedule));
   res.json({ ok: true });
 }
+
+// ── Market Prices page ───────────────────────────────────────────────────────
+
+/**
+ * Open (unfixed) contracts with their verified lorries, for the Market Prices
+ * page's exposure panel: it prices them at any black-seed rate with exposureAt.
+ */
+export async function openContractsForExposure() {
+  const contracts = await prisma.unfixedContract.findMany({
+    where: { status: { not: 'FIXED' } },
+    include: contractInclude,
+    orderBy: { fixDeadline: 'asc' },
+  });
+  return contracts.map((c) => {
+    const verified = lorriesOf(c).verified;
+    return {
+      contractNo: c.contractNo,
+      partyName: c.party.name,
+      baseRate: Number(c.baseRate),
+      fixDeadline: c.fixDeadline,
+      daysLeft: daysUntil(c.fixDeadline, new Date()),
+      netKg: verified.reduce((s, l) => s + l.netKg, 0),
+      lorries: verified,
+    };
+  });
+}

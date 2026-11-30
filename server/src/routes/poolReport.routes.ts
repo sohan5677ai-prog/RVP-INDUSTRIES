@@ -13,6 +13,7 @@ import {
   listGunnySales, createGunnySale, updateGunnySale, deleteGunnySale,
   listSubscriptionCharges, createSubscriptionCharge, updateSubscriptionCharge, deleteSubscriptionCharge,
   listSubscriptionPlans, updateSubscriptionPlan,
+  listSalaryRecurrences, createSalaryRecurrence, updateSalaryRecurrence, deleteSalaryRecurrence,
 } from '../controllers/poolReport.controller.js';
 
 const router = Router();
@@ -58,6 +59,10 @@ router.post('/term-loan-principals', asyncHandler(createTermLoanPrincipal));
 router.put('/term-loan-principals/:id', asyncHandler(updateTermLoanPrincipal));
 router.delete('/term-loan-principals/:id', asyncHandler(deleteTermLoanPrincipal));
 
+router.get('/storage-maintenance/salary-recurrences', asyncHandler(listSalaryRecurrences));
+router.post('/storage-maintenance/salary-recurrences', asyncHandler(createSalaryRecurrence));
+router.patch('/storage-maintenance/salary-recurrences/:id', asyncHandler(updateSalaryRecurrence));
+router.delete('/storage-maintenance/salary-recurrences/:id', asyncHandler(deleteSalaryRecurrence));
 router.get('/storage-maintenance', asyncHandler(listStorageMaintenance));
 router.post('/storage-maintenance', asyncHandler(createStorageMaintenance));
 router.put('/storage-maintenance/:id', asyncHandler(updateStorageMaintenance));

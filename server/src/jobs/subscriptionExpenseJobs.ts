@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { logger } from '../lib/logger.js';
 import { ensureSubscriptionCharges } from '../services/subscriptionExpense.service.js';
+import { ensureSalaryCharges } from '../services/salaryRecurrence.service.js';
 
 /**
  * Daily sweep that posts any subscription fee that has come due (Expenses →
@@ -21,6 +22,11 @@ export function registerSubscriptionCron() {
           if (n > 0) logger.info(`[subscription] generated ${n} charge(s)`);
         })
         .catch((err) => logger.error('[subscription] daily sweep failed:', err));
+      ensureSalaryCharges()
+        .then((n) => {
+          if (n > 0) logger.info(`[salary] generated ${n} monthly salary entr(ies)`);
+        })
+        .catch((err) => logger.error('[salary] daily sweep failed:', err));
     },
     { timezone: 'Asia/Kolkata' },
   );
@@ -32,4 +38,9 @@ export function registerSubscriptionCron() {
       if (n > 0) logger.info(`[subscription] generated ${n} charge(s) on boot`);
     })
     .catch((err) => logger.error('[subscription] boot catch-up failed:', err));
+  ensureSalaryCharges()
+    .then((n) => {
+      if (n > 0) logger.info(`[salary] generated ${n} monthly salary entr(ies) on boot`);
+    })
+    .catch((err) => logger.error('[salary] boot catch-up failed:', err));
 }

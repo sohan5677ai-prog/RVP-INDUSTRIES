@@ -84,6 +84,24 @@ export const updateSubscriptionPlanSchema = z.object({
   startDate: z.coerce.date().optional(),
 });
 
+/** A monthly auto-salary (Storage Maintenance → Salaries → "Every month"). */
+export const createSalaryRecurrenceSchema = z.object({
+  employee: z.string().trim().min(1),
+  amount: z.coerce.number().positive(),
+  payDay: z.coerce.number().int().min(1).max(31).default(1),
+  startDate: z.coerce.date(),
+  note: z.string().trim().optional().nullable(),
+});
+
+/** Edit of an auto-salary. Changes apply to months generated from now on. */
+export const updateSalaryRecurrenceSchema = z.object({
+  employee: z.string().trim().min(1).optional(),
+  amount: z.coerce.number().positive().optional(),
+  payDay: z.coerce.number().int().min(1).max(31).optional(),
+  enabled: z.boolean().optional(),
+  note: z.string().trim().optional().nullable(),
+});
+
 export const createGunnySaleSchema = z.object({
   date: z.coerce.date(),
   bags: z.coerce.number().int().positive(),

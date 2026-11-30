@@ -16,8 +16,11 @@ import {
   createGunnySaleSchema,
   createSubscriptionChargeSchema,
   updateSubscriptionPlanSchema,
+  createSalaryRecurrenceSchema,
+  updateSalaryRecurrenceSchema,
 } from '../schemas/poolReport.schema.js';
 import { ensureSubscriptionCharges, getSubscriptionPlans } from '../services/subscriptionExpense.service.js';
+import { ensureSalaryCharges, istToday } from '../services/salaryRecurrence.service.js';
 
 /**
  * Delete the ledger posting (and, via cascade, the linked Payment/Receipt) that a
@@ -654,6 +657,8 @@ export async function listStorageMaintenance(req: Request, res: Response) {
     kind === 'ELECTRICITY' || kind === 'SALARY'
       ? { kind: kind as 'ELECTRICITY' | 'SALARY' }
       : undefined;
+  // Lazy catch-up: Render may have slept through the 1st, so post any due auto-salary first.
+  if (kind !== 'ELECTRICITY') await ensureSalaryCharges();
   res.json(await prisma.storageMaintenanceExpense.findMany({ where, orderBy: { date: 'desc' } }));
 }
 
@@ -721,7 +726,53 @@ export async function deleteStorageMaintenance(req: Request, res: Response) {
     await reverseLinkedEntry(tx, `STORAGEEXP-${row.id}`);
     await tx.storageMaintenanceExpense.delete({ where: { id: row.id } });
   });
+  // Deliberately no cursor rewind for a generated salary - a deleted month stays deleted.
   res.json({ message: 'Storage maintenance entry deleted' });
+}
+
+// ── Monthly auto-salaries ──────────────────────────────────────────────────────
+export async function listSalaryRecurrences(_req: Request, res: Response) {
+  res.json(await prisma.salaryRecurrence.findMany({ orderBy: [{ enabled: 'desc' }, { employee: 'asc' }] }));
+}
+
+/** Create an auto-salary; a past start date back-fills every month up to today. */
+export async function createSalaryRecurrence(req: Request, res: Response) {
+  const data = createSalaryRecurrenceSchema.parse(req.body);
+  const row = await prisma.salaryRecurrence.create({
+    data: {
+      employee: data.employee,
+      amount: data.amount,
+      payDay: data.payDay,
+      startDate: data.startDate,
+      note: data.note ?? null,
+    },
+  });
+  const generated = await ensureSalaryCharges(new Date(), row.id);
+  res.status(201).json({ ...row, generated });
+}
+
+/** Edit / pause / resume. Already-posted months are untouched; edit those rows directly. */
+export async function updateSalaryRecurrence(req: Request, res: Response) {
+  const data = updateSalaryRecurrenceSchema.parse(req.body);
+  const existing = await prisma.salaryRecurrence.findUnique({ where: { id: req.params.id } });
+  if (!existing) throw new HttpError(404, 'Monthly salary not found');
+  let generatedThrough = existing.generatedThrough;
+  // Resuming a paused salary must not back-pay the paused months: skip ahead to today.
+  // (One tick before IST midnight so a pay day falling today still posts.)
+  if (data.enabled === true && !existing.enabled) generatedThrough = new Date(istToday().getTime() - 1);
+  const row = await prisma.salaryRecurrence.update({
+    where: { id: existing.id },
+    data: { ...data, note: data.note === undefined ? undefined : data.note ?? null, generatedThrough },
+  });
+  res.json(row);
+}
+
+/** Stop an auto-salary for good. Salaries already posted stay as ordinary entries. */
+export async function deleteSalaryRecurrence(req: Request, res: Response) {
+  const existing = await prisma.salaryRecurrence.findUnique({ where: { id: req.params.id } });
+  if (!existing) throw new HttpError(404, 'Monthly salary not found');
+  await prisma.salaryRecurrence.delete({ where: { id: existing.id } });
+  res.json({ message: 'Monthly salary stopped' });
 }
 
 // ── Other income (husk-pool Income tab catch-all) ──────────────────────────────

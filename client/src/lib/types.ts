@@ -957,9 +957,51 @@ export interface BalanceSheet {
   totals: { liabilities: number; assets: number; difference: number; balanced: boolean };
   profitAndLoss: { totalIncome: number; totalExpenses: number; netProfit: number };
 }
+/** Headline P&L KPIs for one period (server `kpisOf`). Null % = no revenue. */
+export interface ProfitLossKpis {
+  revenue: number;
+  pappuRevenue: number;
+  pappuProfit: number;
+  byproductIncome: number;
+  otherIncome: number;
+  overheads: number;
+  huskPoolNet: number;
+  unfixedAdjustment: number;
+  netProfit: number;
+  netMarginPct: number | null;
+  pappuMarginPct: number | null;
+  overheadPct: number | null;
+  pappuTonnes: number;
+  profitPerTonne: number | null;
+  lockedOrders: number;
+}
+
+export interface ProfitLossSeries {
+  granularity: 'week' | 'month';
+  points: (ProfitLossKpis & { label: string; from: string; to: string })[];
+}
+
+/** Response of GET /reports/profit-loss (ranged, with optional comparison). */
+export interface ProfitLossReport extends ProfitLoss {
+  from: string | null;
+  to: string | null;
+  kpis: ProfitLossKpis;
+  comparison: {
+    mode: 'prev' | 'yoy';
+    from: string;
+    to: string;
+    summary: ProfitLoss;
+    kpis: ProfitLossKpis;
+  } | null;
+}
+
 export interface ProfitLoss {
   period: string;
   pappu: {
+    revenue?: number;
+    seedCost?: number;
+    freight?: number;
+    kg?: number;
     profitLoss: number;
     estimatedProfit?: number;
     lockedProfit?: number;

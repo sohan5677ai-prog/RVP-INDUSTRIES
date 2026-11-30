@@ -4,7 +4,9 @@ import { HttpError } from '../lib/httpError.js';
 import { loadUnfixedAdjustments, type UnfixedAdjustmentRow } from './unfixedContract.controller.js';
 import { InventoryService } from '../services/inventory.service.js';
 import { computePappuOrderMargins } from './inventory.controller.js';
-import { computeHuskPool, HUSK_EXPENSE_META, HUSK_INCOME_META } from './dashboard.controller.js';
+import { computeHuskPool, computeHuskPoolBuckets, HUSK_EXPENSE_META, HUSK_INCOME_META, type DateRange } from './dashboard.controller.js';
+import { istCalendar, istMidnight, istFinancialYearStart } from '../lib/istDate.js';
+import { withCache } from '../lib/cache.js';
 
 // ---------------------------------------------------------------------------
 // Tally-style grouped reporting. Every ledger's closing balance is SIGNED:
@@ -218,9 +220,12 @@ export async function getBalanceSheet(_req: Request, res: Response) {
  * digest (whatsappJobs.ts) can pull the same `totals.netProfit` the P&L page
  * headlines without faking a response object.
  */
-export async function computeProfitLossSummary() {
-  const [huskPool, byproductOrders, pappuMargins, fixedContracts] = await Promise.all([
-    computeHuskPool(),
+/** The non-pool P&L inputs over `range`, row-level with dates (see assemble). */
+async function fetchPlRows(range?: DateRange) {
+  const dispatchWhere: any = range && (range.from || range.to)
+    ? { dispatchDate: { ...(range.from ? { gte: range.from } : {}), ...(range.to ? { lt: range.to } : {}) } }
+    : undefined;
+  const [byproductOrders, pappuMargins, fixedContracts] = await Promise.all([
     prisma.saleOrder.findMany({
       where: { product: { not: 'PAPPU' } },
       // Three fields feed the byproduct income map below; the rest of the order
@@ -228,7 +233,7 @@ export async function computeProfitLossSummary() {
       select: {
         product: true,
         ratePerKg: true,
-        dispatches: { select: { weightKg: true } },
+        dispatches: { where: dispatchWhere, select: { weightKg: true, dispatchDate: true } },
       },
     }),
     computePappuOrderMargins(),
@@ -241,7 +246,44 @@ export async function computeProfitLossSummary() {
       orderBy: { fixDate: 'asc' },
     }),
   ]);
+  return { byproductOrders, pappuMargins, fixedContracts };
+}
 
+export async function computeProfitLossSummary(range?: DateRange) {
+  const [huskPool, rows] = await Promise.all([computeHuskPool(range), fetchPlRows(range)]);
+  return assembleProfitLoss(rows, huskPool, range);
+}
+
+/** P&L for each bucket from one fetch over `range` (buckets inside it). */
+export async function computeProfitLossBuckets(range: DateRange, list: DateRange[]) {
+  const [pools, rows] = await Promise.all([computeHuskPoolBuckets(range, list), fetchPlRows(range)]);
+  return list.map((b, i) => assembleProfitLoss(rows, pools[i], b));
+}
+
+function assembleProfitLoss(
+  rows: Awaited<ReturnType<typeof fetchPlRows>>,
+  huskPool: Awaited<ReturnType<typeof computeHuskPool>>,
+  range?: DateRange,
+) {
+  const inRange = (d: Date | string | null | undefined) => {
+    if (!range) return true;
+    if (d == null) return false;
+    const t = new Date(d).getTime();
+    if (range.from && t < range.from.getTime()) return false;
+    if (range.to && t >= range.to.getTime()) return false;
+    return true;
+  };
+  const { pappuMargins: pappuMarginsAll, fixedContracts: fixedContractsAll } = rows;
+  const byproductOrders = rows.byproductOrders.map((so) => ({
+    ...so,
+    dispatches: so.dispatches.filter((d) => inRange(d.dispatchDate)),
+  }));
+
+  // Ranged attribution: a locked Pappu order lands in the period its costs
+  // froze (fully dispatched); an estimated one in its sale period; an unfixed
+  // contract's uplift in the period it was fixed.
+  const fixedContracts = fixedContractsAll.filter((c) => inRange(c.fixDate));
+  const pappuMargins = pappuMarginsAll.filter((m) => inRange(m.costFrozenAt ?? m.saleDate));
   const unfixedLines = fixedContracts
     .map((c) => ({
       id: c.id,
@@ -259,6 +301,10 @@ export async function computeProfitLossSummary() {
   // Locked Pappu P/L = Σ per-order margin (only orders whose costs are frozen/fully dispatched).
   const lockedMargins = pappuMargins.filter((m) => m.costFrozenAt != null);
   const pappuLockedProfit = r2(lockedMargins.reduce((s, m) => s + m.margin, 0));
+  const pappuRevenue = r2(lockedMargins.reduce((s, m) => s + m.revenue, 0));
+  const pappuSeedCost = r2(lockedMargins.reduce((s, m) => s + m.seedCost, 0));
+  const pappuFreight = r2(lockedMargins.reduce((s, m) => s + m.freight, 0));
+  const pappuKg = Math.round(lockedMargins.reduce((s, m) => s + m.orderedKg, 0));
 
   // Byproduct income = actually dispatched non-Pappu sales (GST is pass-through, excluded).
   const incomeByProduct = new Map<string, number>();
@@ -295,9 +341,15 @@ export async function computeProfitLossSummary() {
   const lockedNetProfit = r2(pappuLockedProfit + huskPoolNet - unfixedAdjustmentTotal);
 
   return {
-    period: new Date().toISOString(),
+    period: (range?.to ? new Date(range.to.getTime() - 1) : new Date()).toISOString(),
+    from: range?.from?.toISOString() ?? null,
+    to: range?.to?.toISOString() ?? null,
     pappu: {
       profitLoss: pappuLockedProfit,
+      revenue: pappuRevenue,
+      seedCost: pappuSeedCost,
+      freight: pappuFreight,
+      kg: pappuKg,
       lockedProfit: pappuLockedProfit,
       estimatedProfit: pappuEstimatedProfit,
       orders: lockedMargins.length,
@@ -326,8 +378,158 @@ export async function computeProfitLossSummary() {
   };
 }
 
-export async function getProfitLoss(_req: Request, res: Response) {
-  res.json(await computeProfitLossSummary());
+// ── Ranged P&L + comparison + trend series ──────────────────────────────────
+// GET /reports/profit-loss?from=YYYY-MM-DD&to=YYYY-MM-DD&compare=prev|yoy|none
+//   from/to are inclusive IST calendar days; both omitted = all time.
+// GET /reports/profit-loss/series?from=..&to=..&granularity=auto|week|month
+//   One compact KPI row per bucket, for the trend lines/sparklines.
+
+function parseDay(v: unknown): { y: number; m: number; d: number } | null {
+  if (typeof v !== 'string') return null;
+  const mt = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!mt) return null;
+  return { y: Number(mt[1]), m: Number(mt[2]), d: Number(mt[3]) };
+}
+
+function parseRange(q: Request['query']): DateRange | undefined {
+  const f = parseDay(q.from);
+  const t = parseDay(q.to);
+  if ((q.from && !f) || (q.to && !t)) throw new HttpError(400, 'from/to must be YYYY-MM-DD');
+  if (!f && !t) return undefined;
+  const range: DateRange = {
+    from: f ? istMidnight(f.y, f.m, f.d) : undefined,
+    to: t ? istMidnight(t.y, t.m, t.d + 1) : undefined, // inclusive day -> half-open
+  };
+  if (range.from && range.to && range.from >= range.to) throw new HttpError(400, 'from must be on or before to');
+  return range;
+}
+
+const DAY_MS = 86_400_000;
+
+/** Same-length window immediately before, or the same dates one year earlier. */
+function comparisonRange(range: DateRange, mode: string): DateRange | undefined {
+  if (!range.from || !range.to) return undefined;
+  if (mode === 'yoy') {
+    const shift = (d: Date) => {
+      const c = istCalendar(d);
+      return istMidnight(c.year - 1, c.month, c.day);
+    };
+    return { from: shift(range.from), to: shift(range.to) };
+  }
+  if (mode === 'prev') {
+    const len = range.to.getTime() - range.from.getTime();
+    return { from: new Date(range.from.getTime() - len), to: new Date(range.from) };
+  }
+  return undefined;
+}
+
+type PlSummary = Awaited<ReturnType<typeof computeProfitLossSummary>>;
+
+/** The headline KPIs the page charts, derived from one summary. */
+function kpisOf(s: PlSummary) {
+  const revenue = r2(s.pappu.revenue + s.huskPool.byproductIncome + s.huskPool.otherIncomeTotal);
+  const net = s.totals.lockedNetProfit;
+  const tonnes = s.pappu.kg / 1000;
+  return {
+    revenue,
+    pappuRevenue: s.pappu.revenue,
+    pappuProfit: s.pappu.lockedProfit,
+    byproductIncome: s.huskPool.byproductIncome,
+    otherIncome: s.huskPool.otherIncomeTotal,
+    overheads: s.huskPool.overheadExpenses,
+    huskPoolNet: s.huskPool.net,
+    unfixedAdjustment: s.unfixedAdjustments.total,
+    netProfit: net,
+    netMarginPct: revenue > 0 ? r2((net / revenue) * 100) : null,
+    pappuMarginPct: s.pappu.revenue > 0 ? r2((s.pappu.lockedProfit / s.pappu.revenue) * 100) : null,
+    overheadPct: revenue > 0 ? r2((s.huskPool.overheadExpenses / revenue) * 100) : null,
+    pappuTonnes: r2(tonnes),
+    profitPerTonne: tonnes > 0 ? r2(net / tonnes) : null,
+    lockedOrders: s.pappu.orders,
+  };
+}
+
+export async function getProfitLoss(req: Request, res: Response) {
+  const range = parseRange(req.query);
+  const compare = typeof req.query.compare === 'string' ? req.query.compare : 'none';
+  const cmpRange = range ? comparisonRange(range, compare) : undefined;
+  const [current, previous] = await Promise.all([
+    computeProfitLossSummary(range),
+    cmpRange ? computeProfitLossSummary(cmpRange) : Promise.resolve(null),
+  ]);
+  res.json({
+    ...current,
+    kpis: kpisOf(current),
+    comparison: previous && cmpRange
+      ? {
+          mode: compare,
+          from: cmpRange.from!.toISOString(),
+          to: cmpRange.to!.toISOString(),
+          summary: previous,
+          kpis: kpisOf(previous),
+        }
+      : null,
+  });
+}
+
+/** Bucket boundaries (IST) covering [from, to). Weeks start Monday. */
+function buckets(range: Required<DateRange>, granularity: 'week' | 'month') {
+  const out: { from: Date; to: Date; label: string }[] = [];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const c = istCalendar(range.from);
+  let start: Date;
+  if (granularity === 'month') {
+    start = istMidnight(c.year, c.month, 1);
+  } else {
+    const dow = new Date(Date.UTC(c.year, c.month - 1, c.day)).getUTCDay(); // 0 = Sun
+    start = istMidnight(c.year, c.month, c.day - ((dow + 6) % 7));
+  }
+  while (start < range.to) {
+    const sc = istCalendar(start);
+    const end = granularity === 'month'
+      ? istMidnight(sc.year, sc.month + 1, 1)
+      : istMidnight(sc.year, sc.month, sc.day + 7);
+    // Clip the outer buckets to the requested window.
+    const from = start < range.from ? range.from : start;
+    const lc = istCalendar(from);
+    const label = granularity === 'month'
+      ? `${MONTHS[lc.month - 1]} ${String(lc.year).slice(2)}`
+      : `${lc.day} ${MONTHS[lc.month - 1]}`;
+    out.push({ from, to: end > range.to ? range.to : end, label });
+    start = end;
+  }
+  return out;
+}
+
+export async function getProfitLossSeries(req: Request, res: Response) {
+  let range = parseRange(req.query);
+  const now = new Date();
+  const today = istCalendar(now);
+  const tomorrow = istMidnight(today.year, today.month, today.day + 1);
+  // All time / open-ended start: chart the current financial year to date.
+  if (!range?.from) {
+    const fy = istFinancialYearStart(now);
+    range = { from: istMidnight(fy, 4, 1), to: range?.to ?? tomorrow };
+  }
+  if (!range.to) range = { ...range, to: tomorrow };
+  const full = range as Required<DateRange>;
+  const spanDays = (full.to.getTime() - full.from.getTime()) / DAY_MS;
+  const g = req.query.granularity;
+  const granularity: 'week' | 'month' =
+    g === 'week' || g === 'month' ? g : spanDays > 92 ? 'month' : 'week';
+  let list = buckets(full, granularity);
+  // Cap the work: each bucket is a full ranged P&L.
+  const MAX = granularity === 'month' ? 24 : 26;
+  if (list.length > MAX) list = list.slice(list.length - MAX);
+
+  const key = `pl_series:${granularity}:${full.from.toISOString()}:${full.to.toISOString()}`;
+  // One fetch over the charted span, sliced per bucket in memory.
+  const span = { from: list[0].from, to: list[list.length - 1].to };
+  const points = await withCache(key, 120, async () => {
+    const sums = await computeProfitLossBuckets(span, list);
+    return list.map((b, i) => ({ label: b.label, from: b.from.toISOString(), to: b.to.toISOString(), ...kpisOf(sums[i]) }));
+  });
+  res.json({ granularity, points });
 }
 
 export async function listJournalEntries(req: Request, res: Response) {

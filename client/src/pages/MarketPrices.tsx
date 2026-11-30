@@ -39,11 +39,16 @@ interface PriceRow {
 interface PriceEvent { id: string; day: string; title: string; note: string | null; createdBy: string | null }
 interface OwnPoint { day: string; rate: number; kg: number; orders: number }
 interface ReminderSent { slot: number; ok: boolean; error: string | null; recipients: number; sentAt: string; missing: string }
+interface DestinationInfo { destination: string; freightPerKg: number; premium: number; samples: number; orders: number }
+interface Quote { day: string; destination: string; rate: number; source: Source; enteredBy: string | null }
 interface MarketData {
   today: string;
   rows: PriceRow[];
   events: PriceEvent[];
-  own: { buying: OwnPoint[]; selling: OwnPoint[] };
+  /** selling = pappu ex-factory net-back; sellingByDest = delivered rate per destination. */
+  own: { buying: OwnPoint[]; selling: OwnPoint[]; sellingByDest: Record<string, OwnPoint[]> };
+  destinations: DestinationInfo[];
+  quotes: Quote[];
   reminder: { slots: number[]; missing: Commodity[]; sent: ReminderSent[]; ownTemplate: boolean; cronEnabled: boolean };
   sanityLimitPct: number;
 }
@@ -80,6 +85,33 @@ interface Point {
   day: string;
   bs: number | null; bsEst: number | null; bsAvg: number | null; bsLy: number | null; bsOwn: number | null;
   wp: number | null; wpEst: number | null; wpAvg: number | null; wpLy: number | null; wpOwn: number | null;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The data with white pappu re-expressed as one destination's delivered rate:
+ * the quote where one was typed, else ex-factory + freight + premium. Our own
+ * selling dots become that destination's delivered sale prices.
+ */
+function forDestination(data: MarketData, dest: string | null): MarketData {
+  if (!dest) return data;
+  const info = data.destinations.find((d) => d.destination === dest);
+  if (!info) return data;
+  const quoted = new Map(data.quotes.filter((q) => q.destination === dest).map((q) => [q.day, q]));
+  const rows: PriceRow[] = [];
+  const seen = new Set<string>();
+  for (const r of data.rows) {
+    if (r.commodity !== 'WHITE_PAPPU') { rows.push(r); continue; }
+    seen.add(r.day);
+    const q = quoted.get(r.day);
+    rows.push(q ? { ...r, rate: q.rate, source: q.source, status: 'CONFIRMED' } : { ...r, rate: r2(r.rate + info.freightPerKg + info.premium) });
+  }
+  for (const q of quoted.values()) {
+    if (seen.has(q.day)) continue;
+    rows.push({ commodity: 'WHITE_PAPPU', day: q.day, rate: q.rate, source: q.source, status: 'CONFIRMED', enteredBy: q.enteredBy, note: null, updatedAt: q.day });
+  }
+  return { ...data, rows, own: { ...data.own, selling: data.own.sellingByDest[dest] ?? [] } };
 }
 
 /** Every calendar day from the first price to today, so the x axis is true time. */
@@ -168,11 +200,13 @@ export default function MarketPrices() {
   const [showLy, setShowLy] = useState(true);
   const [showOwn, setShowOwn] = useState(true);
   const [showEst, setShowEst] = useState(true);
-  const [editDay, setEditDay] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [eventOpen, setEventOpen] = useState(false);
+  const [day, setDay] = useState<string | null>(null);
+  const [pappuDest, setPappuDest] = useState<string | null>(null);
+  const activeDay = day ?? data?.today ?? istToday();
 
-  const series = useMemo(() => (data ? buildSeries(data, Number(avgDays)) : []), [data, avgDays]);
+  const series = useMemo(() => (data ? buildSeries(forDestination(data, pappuDest), Number(avgDays)) : []), [data, avgDays, pappuDest]);
   const [win, setWin] = useState<{ start: number; end: number } | null>(null);
   // A range chip (or new data) resets the zoom window to that range.
   useEffect(() => {
@@ -198,7 +232,7 @@ export default function MarketPrices() {
       <PageHeader
         title="Market Prices"
         icon={LineChartIcon}
-        description="Daily black-seed and white-pappu market price (₹/kg), kept for every year. Enter it here or reply on WhatsApp, e.g. BS 92.50 WP 128."
+        description="Daily black-seed and white-pappu (ex-factory) market price in ₹/kg, kept for every year. Enter it here or reply on WhatsApp, e.g. BS 38.50 WP 48 BARSHI 50."
         actions={
           <>
             {/* Icon-only on phones so the three fit the header row. */}
@@ -212,8 +246,10 @@ export default function MarketPrices() {
       <div className="grid gap-4 lg:grid-cols-[1fr_1fr_1.2fr]">
         <CommodityTile c="BLACK_SEED" s={bsStats} />
         <CommodityTile c="WHITE_PAPPU" s={wpStats} />
-        <TodayPanel data={data} editDay={editDay} onDone={() => { setEditDay(null); refresh(); }} />
+        <TodayPanel data={data} day={activeDay} setDay={setDay} onDone={refresh} />
       </div>
+
+      <DestinationPanel data={data} day={activeDay} onDone={refresh} />
 
       <ReminderStrip data={data} onSent={refresh} />
 
@@ -243,13 +279,30 @@ export default function MarketPrices() {
         ) : (
           <>
             <PriceChart title="Black seed (₹/kg)" ownLabel="Our PO price" data={view} k="bs" events={visibleEvents} showLy={showLy} showOwn={showOwn} showEst={showEst} />
-            <PriceChart title="White pappu (₹/kg)" ownLabel="Our sale price" data={view} k="wp" events={visibleEvents} showLy={showLy} showOwn={showOwn} showEst={showEst} />
+            <PriceChart
+              title={pappuDest ? `White pappu delivered ${pappuDest} (₹/kg)` : 'White pappu ex-factory (₹/kg)'}
+              ownLabel={pappuDest ? `Our ${pappuDest} sale price` : 'Our sale price (net of freight)'}
+              data={view} k="wp" events={visibleEvents} showLy={showLy} showOwn={showOwn} showEst={showEst}
+              right={
+                <select
+                  aria-label="Pappu price basis"
+                  className="h-7 rounded-md border border-input bg-background px-2 text-xs"
+                  value={pappuDest ?? ''}
+                  onChange={(e) => setPappuDest(e.target.value || null)}
+                >
+                  <option value="">Ex-factory</option>
+                  {data.destinations.filter((d) => d.orders > 0 || data.quotes.some((q) => q.destination === d.destination)).map((d) => (
+                    <option key={d.destination} value={d.destination}>Delivered {d.destination}</option>
+                  ))}
+                </select>
+              }
+            />
             <Navigator series={series} win={win} setWin={setWin} />
           </>
         )}
       </div>
 
-      <HistoryTable data={data} isAdmin={isAdmin} onEdit={(d) => { setEditDay(d); window.scrollTo({ top: 0, behavior: 'smooth' }); }} onChanged={refresh} />
+      <HistoryTable data={data} isAdmin={isAdmin} onEdit={(d) => { setDay(d); window.scrollTo({ top: 0, behavior: 'smooth' }); }} onChanged={refresh} />
 
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} onDone={refresh} />
       <EventDialog open={eventOpen} onOpenChange={setEventOpen} today={data.today} onDone={refresh} />
@@ -263,7 +316,7 @@ function CommodityTile({ c, s }: { c: Commodity; s: Stats }) {
   const up = (s.change ?? 0) >= 0;
   return (
     <StatCard
-      label={`${LABEL[c]} · latest`}
+      label={`${LABEL[c]}${c === 'WHITE_PAPPU' ? ' ex-factory' : ''} · latest`}
       tone={c === 'BLACK_SEED' ? 'taupe' : 'amber'}
       icon={up ? TrendingUp : TrendingDown}
       value={s.latest ? `${fmt(s.latest.rate)}/kg` : 'No price yet'}
@@ -281,11 +334,9 @@ function CommodityTile({ c, s }: { c: Commodity; s: Stats }) {
   );
 }
 
-function TodayPanel({ data, editDay, onDone }: { data: MarketData; editDay: string | null; onDone: () => void }) {
-  const [day, setDay] = useState(data.today);
+function TodayPanel({ data, day, setDay, onDone }: { data: MarketData; day: string; setDay: (d: string) => void; onDone: () => void }) {
   const [bs, setBs] = useState('');
   const [wp, setWp] = useState('');
-  useEffect(() => { if (editDay) setDay(editDay); }, [editDay]);
   // Prefill with what is already saved for the chosen day.
   useEffect(() => {
     const find = (c: Commodity) => data.rows.find((r) => r.day === day && r.commodity === c && r.source !== 'ESTIMATED');
@@ -325,7 +376,7 @@ function TodayPanel({ data, editDay, onDone }: { data: MarketData; editDay: stri
       <div className="grid grid-cols-2 gap-3">
         {([['BLACK_SEED', bs, setBs], ['WHITE_PAPPU', wp, setWp]] as const).map(([c, v, set]) => (
           <div key={c} className="space-y-1">
-            <Label htmlFor={`mp-${c}`} className="text-xs">{LABEL[c]} ₹/kg</Label>
+            <Label htmlFor={`mp-${c}`} className="text-xs">{LABEL[c]}{c === 'WHITE_PAPPU' ? ' ex-factory' : ''} ₹/kg</Label>
             <Input id={`mp-${c}`} type="number" step="0.01" min="0" inputMode="decimal" className="h-9 font-mono" value={v} onChange={(e) => set(e.target.value)} />
             {warn(c, v) && <p className="text-[11px] text-amber-700 dark:text-amber-400">{warn(c, v)}</p>}
           </div>
@@ -334,6 +385,117 @@ function TodayPanel({ data, editDay, onDone }: { data: MarketData; editDay: stri
       <Button className="w-full" disabled={!valid || save.isPending} onClick={() => save.mutate()}>
         {save.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}Save
       </Button>
+    </div>
+  );
+}
+
+/**
+ * Pappu by destination for the chosen day: each destination's rate is
+ * calculated (ex-factory + freight + learned premium) unless a quote is typed.
+ * Sorted best net-back first - where the next lorry earns the most.
+ */
+function DestinationPanel({ data, day, onDone }: { data: MarketData; day: string; onDone: () => void }) {
+  const [showAll, setShowAll] = useState(false);
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const exRow = data.rows.find((r) => r.day === day && r.commodity === 'WHITE_PAPPU' && r.status === 'CONFIRMED' && r.source !== 'ESTIMATED');
+  const exFactory = exRow?.rate ?? null;
+  const quoted = useMemo(() => new Map(data.quotes.filter((q) => q.day === day).map((q) => [q.destination, q])), [data.quotes, day]);
+  useEffect(() => { setEdits({}); }, [day, data.quotes]);
+
+  const rows = useMemo(() => {
+    const list = data.destinations.map((d) => {
+      const calculated = exFactory != null ? r2(exFactory + d.freightPerKg + d.premium) : null;
+      const q = quoted.get(d.destination) ?? null;
+      const rate = q?.rate ?? calculated;
+      return { ...d, calculated, quote: q, rate, netBack: rate != null ? r2(rate - d.freightPerKg) : null };
+    });
+    return list.sort((a, b) => (b.netBack ?? -1) - (a.netBack ?? -1) || b.orders - a.orders);
+  }, [data.destinations, exFactory, quoted]);
+  const active = rows.filter((r) => r.orders > 0 || r.quote);
+  const shown = showAll ? rows : active.length ? active : rows;
+  const best = shown.find((r) => r.netBack != null) ?? null;
+
+  const changes = useMemo(() => {
+    const out: Record<string, number | null> = {};
+    for (const [dest, v] of Object.entries(edits)) {
+      const had = quoted.get(dest)?.rate ?? null;
+      const n = v.trim() === '' ? null : Number(v);
+      if (n != null && !(n > 0)) continue;
+      if (n !== had) out[dest] = n;
+    }
+    return out;
+  }, [edits, quoted]);
+  const save = useMutation({
+    mutationFn: () => api(`/market-prices/${day}`, { method: 'PUT', body: { destinations: changes } }),
+    onSuccess: () => { toast.success(`Destination rates for ${dayLabel(day)} saved`); onDone(); },
+    onError: (e: Error) => toast.error(getErrorMessage(e)),
+  });
+  const nChanges = Object.keys(changes).length;
+
+  return (
+    <div className="glass space-y-3 rounded-2xl p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold">White pappu by destination · {dayLabel(day)}</h3>
+          <p className="text-xs text-muted-foreground">
+            {exFactory != null
+              ? <>Calculated from ex-factory {fmt(exFactory)} + freight + each market’s usual premium (learned from our sale orders). Type a rate only where the market differs today.</>
+              : <>Enter the white-pappu ex-factory price for this day to calculate every destination. Quotes can still be typed below.</>}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {rows.length > active.length && active.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => setShowAll(!showAll)}>{showAll ? 'Only markets we sell to' : `Show all ${rows.length}`}</Button>
+          )}
+          <Button size="sm" disabled={!nChanges || save.isPending} onClick={() => save.mutate()}>
+            {save.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}Save {nChanges ? `${nChanges} quote${nChanges > 1 ? 's' : ''}` : 'quotes'}
+          </Button>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No destinations yet - add them under Settings → Freight.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-border/60">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Destination</TableHead>
+                <TableHead className="text-right">Freight</TableHead>
+                <TableHead className="text-right">Usual premium</TableHead>
+                <TableHead className="text-right">Calculated</TableHead>
+                <TableHead className="w-36">Quoted today</TableHead>
+                <TableHead className="text-right" title="Rate minus freight: what it is worth at our gate">After freight</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((r) => (
+                <TableRow key={r.destination}>
+                  <TableCell className="whitespace-nowrap font-medium">
+                    {r.destination}
+                    {best && r.destination === best.destination && <Badge variant="outline" className="ml-2 border-emerald-600/50 text-[10px] text-emerald-700 dark:text-emerald-400">Best today</Badge>}
+                  </TableCell>
+                  <TableCell className="text-right font-mono tabular-nums text-muted-foreground">{fmt(r.freightPerKg)}</TableCell>
+                  <TableCell className="text-right font-mono tabular-nums text-muted-foreground" title={r.samples ? `Learned from ${r.samples} sale order(s)` : 'Not enough recent sales - assumed 0'}>
+                    {r.samples ? `${r.premium >= 0 ? '+' : '−'}${fmt(Math.abs(r.premium))}` : '—'}
+                  </TableCell>
+                  <TableCell className={`text-right font-mono tabular-nums ${r.quote ? 'text-muted-foreground line-through' : ''}`}>{fmt(r.calculated)}</TableCell>
+                  <TableCell>
+                    <Input
+                      type="number" step="0.01" min="0" inputMode="decimal"
+                      aria-label={`${r.destination} quoted rate`}
+                      className="h-8 w-28 font-mono"
+                      placeholder="only if different"
+                      value={edits[r.destination] ?? (r.quote ? String(r.quote.rate) : '')}
+                      onChange={(e) => setEdits({ ...edits, [r.destination]: e.target.value })}
+                    />
+                  </TableCell>
+                  <TableCell className="text-right font-mono tabular-nums">{fmt(r.netBack)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }
@@ -420,14 +582,17 @@ function Legend({ showLy, showOwn, showEst, avgDays }: { showLy: boolean; showOw
   );
 }
 
-function PriceChart({ title, ownLabel, data, k, events, showLy, showOwn, showEst }: {
-  title: string; ownLabel: string; data: Point[]; k: 'bs' | 'wp'; events: PriceEvent[]; showLy: boolean; showOwn: boolean; showEst: boolean;
+function PriceChart({ title, ownLabel, data, k, events, showLy, showOwn, showEst, right }: {
+  title: string; ownLabel: string; data: Point[]; k: 'bs' | 'wp'; events: PriceEvent[]; showLy: boolean; showOwn: boolean; showEst: boolean; right?: React.ReactNode;
 }) {
   const key = (s: '' | 'Est' | 'Avg' | 'Ly' | 'Own') => `${k}${s}` as keyof Point;
   const hasAny = data.some((p) => p[key('')] != null || p[key('Est')] != null);
   return (
     <div>
-      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {right}
+      </div>
       {!hasAny ? (
         <div className="flex h-24 items-center justify-center rounded-xl border border-dashed border-border text-xs text-muted-foreground">No prices in this range.</div>
       ) : (

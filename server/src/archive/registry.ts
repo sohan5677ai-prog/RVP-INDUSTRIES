@@ -99,6 +99,7 @@ const TABLES: ArchiveModel[] = [
   // snapshotted whole, never sliced by FY or cleared at year end.
   { name: 'MarketPrice', delegate: 'marketPrice', cls: 'SPANNING', order: 7 },
   { name: 'MarketPriceEvent', delegate: 'marketPriceEvent', cls: 'SPANNING', order: 7 },
+  { name: 'MarketPriceQuote', delegate: 'marketPriceQuote', cls: 'SPANNING', order: 7 },
   { name: 'MarketPriceReminder', delegate: 'marketPriceReminder', cls: 'LOG', order: 7, dateField: 'sentAt' },
   { name: 'PurchaseOrder', delegate: 'purchaseOrder', cls: 'TXN', order: 10, dateField: 'poDate' },
   { name: 'StockIn', delegate: 'stockIn', cls: 'TXN', order: 20, dateField: 'arrivalDate' },

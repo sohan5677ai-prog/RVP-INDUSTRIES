@@ -23,8 +23,9 @@ Market price reminder ({{3}})
 
 Today's ({{1}}) market price is not entered yet for: *{{2}}*
 
-Please reply to this message in this format (rupees per kg):
-BS 92.50 WP 128
+Please reply to this message in this format (rupees per kg, pappu ex-factory):
+BS 38.50 WP 48
+To quote a destination, add it: WP 48 BARSHI 50
 
 You can also enter it in the RVP ERP under Purchases → Market Prices.
 ```
@@ -41,7 +42,17 @@ stops showing "Using alert template".
 ## Replies
 
 An internal member (alert list, owner number) can reply in any of these forms:
-`BS 92.5 WP 128`, `Black seed 92.50, pappu 128`, `bs ₹92`, `wp 12800`
+`BS 38.5 WP 48`, `Black seed 38.50, pappu 48`, `bs ₹38`, `wp 4800`
 (read as ₹/quintal ÷ 100). A price that moves more than 5% from the last one is
 held until someone replies `YES`. Replies are free-form within the 24-hour
 window that the member's own message opens.
+
+## Pappu by destination
+
+The white-pappu price typed or replied is the **ex-factory** rate (at our
+gate). Every delivery destination in Settings → Freight gets a calculated rate:
+ex-factory + freight to it + its usual premium, learned from our pappu sale
+orders. Only exceptions need typing, in the same reply:
+`WP 48 BARSHI 49.5 SURAT 51`. A destination is only read when the message also
+says WP / pappu. The confirmation lists every destination we sell to, best
+after freight first.

@@ -703,8 +703,16 @@ ${text}`;
   }
 }
 
+export type KataDocumentType = 'WEIGHBRIDGE_SLIP' | 'INVOICE' | 'EWAY_BILL' | 'LORRY_RECEIPT' | 'OTHER';
+
 export interface ParsedBuyerKata {
   isBuyerKataSlip: boolean;
+  /** What the model says the photo is. An invoice / e-way bill carries a lorry
+   *  number and a weight too, which is why it was being filed as a kata. */
+  documentType?: KataDocumentType;
+  /** Deterministic check: the slip shows a gross AND a tare weight with
+   *  gross > tare (net = gross − tare). Only these count as a kata. */
+  hasThreeWeights: boolean;
   buyerKataKg?: number;
   grossWeightKg?: number;
   tareWeightKg?: number;
@@ -718,6 +726,10 @@ export interface ParsedBuyerKata {
 const BUYER_KATA_SCHEMA = {
   type: Type.OBJECT,
   properties: {
+    documentType: {
+      type: Type.STRING,
+      enum: ['WEIGHBRIDGE_SLIP', 'INVOICE', 'EWAY_BILL', 'LORRY_RECEIPT', 'OTHER'],
+    },
     isBuyerKataSlip: { type: Type.BOOLEAN },
     grossWeightKg: { type: Type.NUMBER },
     tareWeightKg: { type: Type.NUMBER },
@@ -727,8 +739,10 @@ const BUYER_KATA_SCHEMA = {
     date: { type: Type.STRING },
     confidence: { type: Type.STRING },
   },
-  required: ['isBuyerKataSlip'],
+  required: ['documentType', 'isBuyerKataSlip'],
 };
+
+const KATA_DOC_TYPES: KataDocumentType[] = ['WEIGHBRIDGE_SLIP', 'INVOICE', 'EWAY_BILL', 'LORRY_RECEIPT', 'OTHER'];
 
 /**
  * Send a driver's buyer-weighbridge slip photo (or PDF) to Gemini to extract
@@ -743,7 +757,13 @@ export async function parseBuyerKataImage(
   try {
     const ai = getClient();
     const prompt = `You are reading a photograph sent by a truck driver of a weighbridge slip ("kata slip") from an unloading/delivery location in India.
-Decide if this image shows a weighbridge slip / weight measurement, and extract the weight and lorry details.
+Transporters often send several photos at once: weighbridge slips mixed with tax invoices, e-way bills and lorry receipts. First classify the document:
+- documentType "WEIGHBRIDGE_SLIP": a weighbridge / kata ticket that prints a GROSS (first / loaded) weight, a TARE (second / empty) weight and a NET weight, usually with weighing date/time and an RST / serial number. ALL THREE weights are on it.
+- documentType "INVOICE": a tax invoice / bill (GSTIN, HSN, rate, amount, taxable value, CGST/SGST/IGST, "Tax Invoice"). It may show a quantity or a single weight and a vehicle number - it is still NOT a weighbridge slip.
+- documentType "EWAY_BILL": an e-way bill (EWB number, "e-Way Bill", Part-A / Part-B).
+- documentType "LORRY_RECEIPT": a transporter LR / bilty / consignment note.
+- documentType "OTHER": anything else.
+isBuyerKataSlip is true ONLY for WEIGHBRIDGE_SLIP. For any other type, set isBuyerKataSlip false and do NOT fill grossWeightKg / tareWeightKg / buyerKataKg.
 
 Weighbridge slip rules:
 - Weighbridge slips show GROSS weight (First Wt / loaded), TARE weight (Second Wt / empty), and NET weight in kg.
@@ -754,7 +774,8 @@ Weighbridge slip rules:
 - In India, weighbridges frequently use 9-pin dot-matrix printers where digits like 8 and 6, or 2 and 4, can look easily confusable. If the printed Net weight appears to differ from (GROSS − TARE), (GROSS − TARE) is ALWAYS the true Net weight. Set buyerKataKg to calculatedNet.
 - If only two weight numbers are present, NET = larger − smaller.
 - If weights are given in Tonnes / MT / Quintals, convert to KILOGRAMS (1 tonne = 1000 kg, 1 quintal = 100 kg) and round to the nearest whole integer.
-- lorryNumber: the vehicle registration number (e.g. "TS16UB4567", "TN29CJ5359"). Strip spaces/dashes and uppercase it.
+- Only report a weight you can actually see printed. Never invent a tare weight from a single number.
+- lorryNumber: the vehicle registration number printed on the slip (field "VEHICLE NO", "Vehicle", "Truck No" etc., e.g. "TS16UB4567", "GJ18BW5075"). Read it carefully character by character; it is the key used to find the trip. Strip spaces/dashes and uppercase it. Photos may be rotated 90 degrees - read in the correct orientation.
 - buyerName: the name of the company, factory, mill or weighbridge printed on the slip or invoice if legible.
 - date: the weighing date in ISO yyyy-mm-dd format. In India dates are DD/MM/YYYY.
 - confidence: "HIGH" if numbers and vehicle are clear, "MEDIUM" if partially blurry, "LOW" if difficult to read.
@@ -786,8 +807,12 @@ Return JSON matching the schema.`;
 
     const clean: ParsedBuyerKata = {
       isBuyerKataSlip: parsed.isBuyerKataSlip,
+      hasThreeWeights: false,
       rawResponse: parsed,
     };
+    if (KATA_DOC_TYPES.includes(parsed.documentType)) {
+      clean.documentType = parsed.documentType;
+    }
 
     if (typeof parsed.grossWeightKg === 'number' && parsed.grossWeightKg > 0) {
       clean.grossWeightKg = Math.round(parsed.grossWeightKg);
@@ -801,6 +826,7 @@ Return JSON matching the schema.`;
     const gross = clean.grossWeightKg;
     const tare = clean.tareWeightKg;
     const mathNet = gross && tare && gross > tare ? Math.round(gross - tare) : undefined;
+    clean.hasThreeWeights = mathNet !== undefined;
 
     if (typeof parsed.buyerKataKg === 'number' && parsed.buyerKataKg > 0) {
       const parsedNet = Math.round(parsed.buyerKataKg);

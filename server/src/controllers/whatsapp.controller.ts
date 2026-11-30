@@ -17,6 +17,8 @@ import {
   sendSessionTextMessage,
 } from '../services/whatsapp.service.js';
 import { parseTransportConfirmationText, parseBuyerKataImage } from '../lib/gemini.js';
+import { isVisionConfigured, visionReadKata } from '../lib/cloudVision.js';
+import type { VisionKataReading } from '../lib/cloudVision.js';
 import type { ParsedBuyerKata, ParsedTransportConfirmation } from '../lib/gemini.js';
 import { parseLorryCode } from '../lib/lorryCode.js';
 import { parseBookingReplies } from '../lib/bookingReply.js';
@@ -294,9 +296,15 @@ async function processDriverKataInbound(logRow: InboundLogRow): Promise<boolean>
     return true;
   }
 
-  // 3. Run Gemini OCR
-  logger.info(`[whatsapp] running Gemini OCR on media from ${from}...`);
-  const parsed = await parseBuyerKataImage(downloaded.buffer, downloaded.mimeType);
+  // 3. Read the slip twice, independently and in parallel: Gemini fills the
+  //    fields itself; Cloud Vision (when configured) returns the raw text and
+  //    the fields are picked out by rule. See lib/cloudVision.ts.
+  logger.info(`[whatsapp] running Gemini OCR${isVisionConfigured() ? ' + Cloud Vision' : ''} on media from ${from}...`);
+  const [geminiRead, visionRead] = await Promise.all([
+    parseBuyerKataImage(downloaded.buffer, downloaded.mimeType),
+    visionReadKata(downloaded.buffer, downloaded.mimeType),
+  ]);
+  const { parsed, ocrCheck } = mergeKataReadings(geminiRead, visionRead);
 
   // 3b. Only a weighbridge slip is a kata: it prints gross, tare and net.
   //     Transporters send invoices / e-way bills / LRs in the same burst, and
@@ -318,36 +326,21 @@ async function processDriverKataInbound(logRow: InboundLogRow): Promise<boolean>
   //    read, find the trip by lorry; keep the phone match only when it is the
   //    same lorry (or nothing was read off the slip).
   if (parsed?.lorryNumber) {
-    const cleanLorry = parsed.lorryNumber.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    logger.info(`[whatsapp] matching dispatch for lorry ${cleanLorry}...`);
-
     const phoneDispatch = dispatch;
-    if (phoneDispatch && vehicleMatches(phoneDispatch.vehicleNumber, cleanLorry)) {
-      dispatch = phoneDispatch;
-    } else {
-      const activeDispatches = await prisma.saleDispatch.findMany({
-        where: { status: 'DISPATCHED' },
-        orderBy: { dispatchDate: 'desc' },
-        take: 50,
-        include: { saleOrder: { include: { buyer: true } } },
-      });
-      dispatch = bestVehicleMatch(activeDispatches, cleanLorry);
+    dispatch = await findDispatchForLorry(parsed.lorryNumber, phoneDispatch);
 
-      // Fall back to recent dispatches (e.g. already delivered / testing).
-      if (!dispatch) {
-        const recentDispatches = await prisma.saleDispatch.findMany({
-          orderBy: { createdAt: 'desc' },
-          take: 30,
-          include: { saleOrder: { include: { buyer: true } } },
-        });
-        dispatch = bestVehicleMatch(recentDispatches, cleanLorry);
-      }
+    // Gemini's plate matched nothing, but Vision read a different one: try it.
+    // A single misread character in the plate is the commonest OCR slip.
+    const visionLorry = visionRead?.lorryNumber;
+    if (!dispatch && visionLorry && !vehicleMatches(visionLorry, parsed.lorryNumber)) {
+      dispatch = await findDispatchForLorry(visionLorry, phoneDispatch);
+      if (dispatch) logger.info(`[whatsapp] matched ${dispatch.vehicleNumber} on Vision's plate ${visionLorry} (Gemini read ${parsed.lorryNumber})`);
+    }
 
-      if (!dispatch && phoneDispatch) {
-        logger.warn(
-          `[whatsapp] slip lorry ${cleanLorry} does not match sender's trip ${phoneDispatch.vehicleNumber} - not filing against it`
-        );
-      }
+    if (!dispatch && phoneDispatch) {
+      logger.warn(
+        `[whatsapp] slip lorry ${parsed.lorryNumber} does not match sender's trip ${phoneDispatch.vehicleNumber} - not filing against it`
+      );
     }
   }
 
@@ -364,7 +357,9 @@ async function processDriverKataInbound(logRow: InboundLogRow): Promise<boolean>
             `• Sender: +${from}\n` +
             `• Lorry on Slip: *${parsed.lorryNumber || 'Unknown'}*\n` +
             `• Net Weight: *${parsed.buyerKataKg ? `${parsed.buyerKataKg.toLocaleString('en-IN')} kg` : 'N/A'}*\n` +
-            `• Mill / Weighbridge: ${parsed.buyerName || 'N/A'}\n\n` +
+            `• Mill / Weighbridge: ${parsed.buyerName || 'N/A'}\n` +
+            (ocrCheck.warning ? `• ⚠️ ${ocrCheck.warning}\n` : '') +
+            `\n` +
             `_Could not link to an active dispatch in ERP. Please verify manually._`;
           return Promise.all(
             recipients.map((phone) =>
@@ -412,8 +407,114 @@ async function processDriverKataInbound(logRow: InboundLogRow): Promise<boolean>
     logger.error('[whatsapp] failed to upload kata slip to storage - keeping the sender link', uploadErr);
   }
 
-  await fileKataSubmission({ dispatch, from, parsed, imageUrl });
+  await fileKataSubmission({ dispatch, from, parsed, imageUrl, ocrWarning: ocrCheck.warning });
   return true;
+}
+
+/** The trip a slip's plate belongs to: the sender's own trip if it is the same
+ *  lorry, else an active one, else a recent one (already delivered / testing). */
+async function findDispatchForLorry(lorry: string, phoneDispatch: KataDispatch | null): Promise<KataDispatch | null> {
+  const cleanLorry = normVehicle(lorry);
+  logger.info(`[whatsapp] matching dispatch for lorry ${cleanLorry}...`);
+  if (phoneDispatch && vehicleMatches(phoneDispatch.vehicleNumber, cleanLorry)) return phoneDispatch;
+
+  const activeDispatches = await prisma.saleDispatch.findMany({
+    where: { status: 'DISPATCHED' },
+    orderBy: { dispatchDate: 'desc' },
+    take: 50,
+    include: { saleOrder: { include: { buyer: true } } },
+  });
+  const active = bestVehicleMatch(activeDispatches, cleanLorry);
+  if (active) return active;
+
+  const recentDispatches = await prisma.saleDispatch.findMany({
+    orderBy: { createdAt: 'desc' },
+    take: 30,
+    include: { saleOrder: { include: { buyer: true } } },
+  });
+  return bestVehicleMatch(recentDispatches, cleanLorry);
+}
+
+export type OcrCheckStatus = 'AGREE' | 'DISAGREE' | 'VISION_ONLY' | 'VISION_UNREAD' | 'OFF';
+
+/**
+ * Combine the Gemini and Cloud Vision readings of one slip.
+ *  - Gemini stays the primary reading (it also classifies invoice vs slip).
+ *  - Gemini failed outright but Vision found gross - tare = net: use Vision.
+ *  - Gemini read no weight / plate but Vision did: take Vision's.
+ *  - Both read the net / plate and they differ: DISAGREE, with a warning for
+ *    the owner alert so someone looks at the photo before approving.
+ * The Vision result is stored in rawResponse.visionCheck for the audit trail.
+ */
+export function mergeKataReadings(
+  gemini: ParsedBuyerKata | null,
+  vision: VisionKataReading | null
+): { parsed: ParsedBuyerKata | null; ocrCheck: { status: OcrCheckStatus; warning?: string } } {
+  if (!vision) return { parsed: gemini, ocrCheck: { status: 'OFF' } };
+
+  const visionSummary = {
+    lorryNumber: vision.lorryNumber ?? null,
+    grossWeightKg: vision.grossWeightKg ?? null,
+    tareWeightKg: vision.tareWeightKg ?? null,
+    netWeightKg: vision.netWeightKg ?? null,
+    text: vision.text.slice(0, 2000),
+  };
+
+  if (!gemini) {
+    if (!vision.netWeightKg) return { parsed: null, ocrCheck: { status: 'VISION_UNREAD' } };
+    return {
+      parsed: {
+        isBuyerKataSlip: true,
+        hasThreeWeights: true,
+        grossWeightKg: vision.grossWeightKg,
+        tareWeightKg: vision.tareWeightKg,
+        buyerKataKg: vision.netWeightKg,
+        lorryNumber: vision.lorryNumber,
+        confidence: 'LOW',
+        rawResponse: {
+          source: 'CLOUD_VISION',
+          grossWeightKg: vision.grossWeightKg,
+          tareWeightKg: vision.tareWeightKg,
+          visionCheck: { status: 'VISION_ONLY', ...visionSummary },
+        },
+      },
+      ocrCheck: { status: 'VISION_ONLY', warning: 'Read by Cloud Vision only (Gemini failed) - check the photo' },
+    };
+  }
+
+  const parsed: ParsedBuyerKata = { ...gemini };
+  const problems: string[] = [];
+  let status: OcrCheckStatus;
+
+  if (!vision.netWeightKg && !vision.lorryNumber) {
+    status = 'VISION_UNREAD';
+  } else {
+    if (vision.netWeightKg && parsed.buyerKataKg && vision.netWeightKg !== parsed.buyerKataKg) {
+      problems.push(`net ${parsed.buyerKataKg.toLocaleString('en-IN')} vs ${vision.netWeightKg.toLocaleString('en-IN')} kg`);
+    }
+    if (vision.lorryNumber && parsed.lorryNumber && !vehicleMatches(vision.lorryNumber, parsed.lorryNumber)) {
+      problems.push(`lorry ${parsed.lorryNumber} vs ${vision.lorryNumber}`);
+    }
+    if (!parsed.buyerKataKg && vision.netWeightKg) {
+      parsed.buyerKataKg = vision.netWeightKg;
+      parsed.grossWeightKg = vision.grossWeightKg;
+      parsed.tareWeightKg = vision.tareWeightKg;
+      parsed.hasThreeWeights = true;
+    }
+    if (!parsed.lorryNumber && vision.lorryNumber) parsed.lorryNumber = vision.lorryNumber;
+    status = problems.length ? 'DISAGREE' : 'AGREE';
+  }
+
+  const base = parsed.rawResponse && typeof parsed.rawResponse === 'object' ? parsed.rawResponse : {};
+  parsed.rawResponse = { ...base, visionCheck: { status, ...visionSummary } };
+
+  return {
+    parsed,
+    ocrCheck: {
+      status,
+      warning: problems.length ? `OCR readings differ (Gemini vs Vision): ${problems.join(', ')}` : undefined,
+    },
+  };
 }
 
 /** A weighbridge slip: classified as one by the model, or carrying gross +
@@ -482,6 +583,8 @@ async function fileKataSubmission(args: {
   from: string;
   parsed: ParsedBuyerKata | null;
   imageUrl: string;
+  /** Gemini / Cloud Vision disagreement, shown in the owner alert. */
+  ocrWarning?: string;
 }): Promise<void> {
   const { dispatch, from, parsed, imageUrl: publicUrl } = args;
 
@@ -512,14 +615,16 @@ async function fileKataSubmission(args: {
   // A slip that is wildly off the dispatched weight is almost always the wrong
   // trip (or a misread), not a real gain/loss - say so instead of "No shortage".
   const slipLorry = parsed?.lorryNumber;
-  let warning: string | undefined;
+  const warnings: string[] = [];
   if (dispatch.status === 'DELIVERED' && dispatch.buyerKataKg && kataKg > 0 && dispatch.buyerKataKg !== kataKg) {
-    warning = `Already delivered at ${dispatch.buyerKataKg.toLocaleString('en-IN')} kg - new slip says ${kataKg.toLocaleString('en-IN')} kg`;
+    warnings.push(`Already delivered at ${dispatch.buyerKataKg.toLocaleString('en-IN')} kg - new slip says ${kataKg.toLocaleString('en-IN')} kg`);
   } else if (slipLorry && dispatch.vehicleNumber && !vehicleMatches(dispatch.vehicleNumber, slipLorry)) {
-    warning = `CHECK: slip lorry ${slipLorry} is not ${dispatch.vehicleNumber}`;
+    warnings.push(`CHECK: slip lorry ${slipLorry} is not ${dispatch.vehicleNumber}`);
   } else if (kataKg > 0 && dispatchedKg > 0 && Math.abs(kataKg - dispatchedKg) / dispatchedKg > 0.1) {
-    warning = `CHECK: kata ${kataKg.toLocaleString('en-IN')} kg is ${Math.round((kataKg / dispatchedKg) * 100)}% of dispatched - wrong trip or misread?`;
+    warnings.push(`CHECK: kata ${kataKg.toLocaleString('en-IN')} kg is ${Math.round((kataKg / dispatchedKg) * 100)}% of dispatched - wrong trip or misread?`);
   }
+  if (args.ocrWarning) warnings.push(args.ocrWarning);
+  const warning = warnings.length ? warnings.join(' | ') : undefined;
 
   notifyOwnersKataReceived({
     submissionId: submission.id,

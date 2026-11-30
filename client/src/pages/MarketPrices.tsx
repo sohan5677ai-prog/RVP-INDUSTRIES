@@ -486,8 +486,8 @@ function DestinationPanel({ data, day, onDone }: { data: MarketData; day: string
                     <Input
                       type="number" step="0.01" min="0" inputMode="decimal"
                       aria-label={`${r.destination} quoted rate`}
-                      className="h-8 w-28 font-mono"
-                      placeholder="only if different"
+                      className="h-8 w-32 font-mono placeholder:font-sans placeholder:text-xs"
+                      placeholder="if different"
                       value={edits[r.destination] ?? (r.quote ? String(r.quote.rate) : '')}
                       onChange={(e) => setEdits({ ...edits, [r.destination]: e.target.value })}
                     />

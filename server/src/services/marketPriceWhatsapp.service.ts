@@ -23,7 +23,8 @@ import {
   todayIst,
 } from './marketPrice.service.js';
 import { istHour24 } from '../lib/istDate.js';
-import { destinationRatesFor, saveDestinationQuote } from './pappuDestination.service.js';
+import { destinationLanes, destinationRatesFor, saveDestinationQuote } from './pappuDestination.service.js';
+import { freightDestinationKey } from '../lib/transportFreight.js';
 import { insightLines } from './marketInsights.service.js';
 
 /**
@@ -177,12 +178,20 @@ export async function processMarketPriceReply(log: { id: string; from: string | 
     return true;
   }
 
-  const destNames = (await prisma.freightRate.findMany({ select: { destination: true } })).map((f) => f.destination);
+  // Lane names plus the old spellings people still type; each folds onto its lane.
+  const lanes = new Map((await destinationLanes()).map((l) => [l.key, l.name]));
+  const destNames = [...lanes.values(), 'Ahmednagar', 'Nagar', 'Sahada'];
   const parsed = parsePriceReply(text, destNames);
   if (!parsed) return false;
   if (!(await isInternalSender(from))) return false;
 
-  for (const [destination, rate] of Object.entries(parsed.quotes)) {
+  const quotes: Record<string, number> = {};
+  for (const [typed, rate] of Object.entries(parsed.quotes)) {
+    const destination = lanes.get(freightDestinationKey(typed));
+    if (destination) quotes[destination] = rate;
+  }
+  parsed.quotes = quotes;
+  for (const [destination, rate] of Object.entries(quotes)) {
     await saveDestinationQuote({ day, destination, rate, source: 'WHATSAPP', by: from.slice(-10) });
   }
 

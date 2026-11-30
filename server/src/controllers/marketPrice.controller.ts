@@ -15,7 +15,8 @@ import {
 } from '../services/marketPrice.service.js';
 import { REMINDER_SLOTS, currentSlot, runMarketPriceReminder } from '../services/marketPriceWhatsapp.service.js';
 import { templateId } from '../services/whatsapp.service.js';
-import { pappuDestinations, saveDestinationQuote } from '../services/pappuDestination.service.js';
+import { destinationLanes, pappuDestinations, saveDestinationQuote } from '../services/pappuDestination.service.js';
+import { freightDestinationKey } from '../lib/transportFreight.js';
 import { marketInsights } from '../services/marketInsights.service.js';
 
 async function actorName(req: Request): Promise<string | null> {
@@ -72,10 +73,14 @@ async function ownTradeAverages() {
   ]);
   const netBack = (s: (typeof sales)[number]) =>
     Number(s.ratePerKg) - (s.priceType === 'BASE' || s.tonnageKg <= 0 ? 0 : Number(s.freightCharge) / s.tonnageKg);
+  // Filed under the lane's display name, so "Barshi - 1" and "Barshi" are one series.
+  const lanes = new Map((await destinationLanes()).map((l) => [l.key, l.name]));
   const byDest = new Map<string, typeof sales>();
   for (const s of sales) {
     if (s.priceType === 'BASE' || !s.destination) continue;
-    byDest.set(s.destination, [...(byDest.get(s.destination) ?? []), s]);
+    const name = lanes.get(freightDestinationKey(s.destination));
+    if (!name) continue;
+    byDest.set(name, [...(byDest.get(name) ?? []), s]);
   }
   return {
     buying: dailyWeighted(pos.map((p) => ({ at: p.poDate, rate: Number(p.pricePerKg), kg: p.tonnageKg }))),
@@ -153,9 +158,10 @@ export async function saveMarketPriceDay(req: Request, res: Response) {
     else await saveMarketPrice({ commodity, day, rate, source: 'MANUAL', by, note: body.note ?? null });
   }
   if (body.destinations) {
-    const known = new Set((await prisma.freightRate.findMany({ select: { destination: true } })).map((f) => f.destination));
-    for (const [destination, rate] of Object.entries(body.destinations)) {
-      if (!known.has(destination)) throw new HttpError(400, `Unknown destination "${destination}" - add it under Settings → Freight first.`);
+    const lanes = new Map((await destinationLanes()).map((l) => [l.key, l.name]));
+    for (const [typed, rate] of Object.entries(body.destinations)) {
+      const destination = lanes.get(freightDestinationKey(typed));
+      if (!destination) throw new HttpError(400, `Unknown destination "${typed}" - add the lane under Transports → Full lorry ₹ first.`);
       await saveDestinationQuote({ day, destination, rate, source: 'MANUAL', by });
     }
   }

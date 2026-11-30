@@ -46,6 +46,11 @@ vi.mock('../services/whatsapp.service.js', () => ({
   notifyDriverKataReceived: vi.fn(),
 }));
 
+// The market-price reply handler runs ahead of the kata handlers; it is not
+// what these tests are about.
+vi.mock('../services/marketPriceWhatsapp.service.js', () => ({
+  processMarketPriceReply: vi.fn().mockResolvedValue(false),
+}));
 vi.mock('../lib/gemini.js', () => ({
   parseTransportConfirmationText: vi.fn().mockResolvedValue(null),
   parseBuyerKataImage: vi.fn().mockResolvedValue(null),

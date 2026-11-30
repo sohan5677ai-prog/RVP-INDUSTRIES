@@ -742,6 +742,9 @@ const BUYER_KATA_SCHEMA = {
   required: ['documentType', 'isBuyerKataSlip'],
 };
 
+/** Waits before each kata OCR attempt (first is immediate). */
+export const KATA_OCR_RETRY_DELAYS_MS = [0, 2_000, 6_000];
+
 const KATA_DOC_TYPES: KataDocumentType[] = ['WEIGHBRIDGE_SLIP', 'INVOICE', 'EWAY_BILL', 'LORRY_RECEIPT', 'OTHER'];
 
 /**
@@ -782,23 +785,41 @@ Weighbridge slip rules:
 
 Return JSON matching the schema.`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
-            { inlineData: { mimeType, data: buffer.toString('base64') } },
+    // Retry transient failures (rate limit / overload / network): a burst of
+    // slips from one transporter arrives within seconds, and a single failed
+    // call used to drop the slip as "not a kata" without a word in the logs.
+    let response: Awaited<ReturnType<typeof ai.models.generateContent>> | undefined;
+    for (let attempt = 0; attempt < KATA_OCR_RETRY_DELAYS_MS.length; attempt++) {
+      if (KATA_OCR_RETRY_DELAYS_MS[attempt] > 0) {
+        await new Promise((r) => setTimeout(r, KATA_OCR_RETRY_DELAYS_MS[attempt]));
+      }
+      try {
+        response = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType, data: buffer.toString('base64') } },
+              ],
+            },
           ],
-        },
-      ],
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: BUYER_KATA_SCHEMA,
-        temperature: 0.0,
-      },
-    });
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: BUYER_KATA_SCHEMA,
+            temperature: 0.0,
+          },
+        });
+        break;
+      } catch (err) {
+        logger.warn(`[gemini] kata OCR attempt ${attempt + 1} failed (${mimeType}, ${buffer.length} bytes): ${(err as Error)?.message}`);
+      }
+    }
+    if (!response) {
+      logger.error('[gemini] kata OCR gave up after retries');
+      return null;
+    }
 
     const out = response.text;
     if (!out) return null;
@@ -849,6 +870,7 @@ Return JSON matching the schema.`;
 
     return clean;
   } catch (err) {
+    logger.error(`[gemini] kata OCR response unusable: ${(err as Error)?.message}`);
     return null;
   }
 }

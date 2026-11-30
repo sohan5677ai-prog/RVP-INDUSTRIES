@@ -54,6 +54,11 @@ vi.mock('../lib/prisma.js', () => ({
   },
 }));
 
+// The market-price reply handler runs ahead of the kata handlers; it is not
+// what these tests are about.
+vi.mock('../services/marketPriceWhatsapp.service.js', () => ({
+  processMarketPriceReply: vi.fn().mockResolvedValue(false),
+}));
 vi.mock('../lib/gemini.js', () => ({
   parseTransportConfirmationText: vi.fn().mockResolvedValue({ isTransportConfirmation: false }),
   parseBuyerKataImage: (...a: unknown[]) => parseKata(...a),

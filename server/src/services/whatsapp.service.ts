@@ -2412,6 +2412,15 @@ export const whatsappService = {
   notifyInternalKataCompleted,
 };
 
+/** Waits before each round of media download attempts (first is immediate). */
+export const MEDIA_RETRY_DELAYS_MS = [0, 2_000, 5_000];
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function isMediaMime(m: string): boolean {
+  return m.startsWith('image/') || m === 'application/pdf' || m === 'application/octet-stream';
+}
+
 /**
  * Fetch media buffer (image or PDF) from an HTTP URL or Meta/Fast2SMS media ID.
  */
@@ -2448,27 +2457,40 @@ export async function downloadWhatsAppMedia(urlOrId: string): Promise<{ buffer: 
         });
       }
 
-      for (const attempt of attempts) {
-        try {
-          const res = await fetch(urlOrId, {
-            headers: attempt.headers,
-            signal: AbortSignal.timeout(20_000),
-          });
-          if (!res.ok) {
-            logger.warn(
-              `[whatsapp] media fetch (${attempt.label}) ${res.status} ${res.statusText} for ${urlOrId}`
-            );
-            continue;
+      // The webhook can fire before the CDN has the file: a burst of slips
+      // from a transporter was forwarded as plain photos 1-2 s after arrival,
+      // long before any OCR could have run, and the same URLs downloaded fine
+      // minutes later. So retry the whole set a few times with a wait between.
+      for (let round = 0; round < MEDIA_RETRY_DELAYS_MS.length; round++) {
+        if (MEDIA_RETRY_DELAYS_MS[round] > 0) await sleep(MEDIA_RETRY_DELAYS_MS[round]);
+        for (const attempt of attempts) {
+          try {
+            const res = await fetch(urlOrId, {
+              headers: attempt.headers,
+              signal: AbortSignal.timeout(20_000),
+            });
+            if (!res.ok) {
+              logger.warn(
+                `[whatsapp] media fetch (${attempt.label}, try ${round + 1}) ${res.status} ${res.statusText} for ${urlOrId}`
+              );
+              continue;
+            }
+            // A 200 carrying an HTML / JSON placeholder is not the photo; handing
+            // it to the OCR as an "image" fails instantly and silently.
+            const mimeType = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim().toLowerCase();
+            if (!isMediaMime(mimeType)) {
+              logger.warn(`[whatsapp] media fetch (${attempt.label}, try ${round + 1}) got ${mimeType}, not media, for ${urlOrId}`);
+              continue;
+            }
+            const arrayBuffer = await res.arrayBuffer();
+            if (arrayBuffer.byteLength === 0) {
+              logger.warn(`[whatsapp] media fetch (${attempt.label}, try ${round + 1}) returned 0 bytes for ${urlOrId}`);
+              continue;
+            }
+            return { buffer: Buffer.from(arrayBuffer), mimeType: mimeType === 'application/octet-stream' ? 'image/jpeg' : mimeType };
+          } catch (err) {
+            logger.warn(`[whatsapp] media fetch (${attempt.label}, try ${round + 1}) threw for ${urlOrId}`, err);
           }
-          const arrayBuffer = await res.arrayBuffer();
-          if (arrayBuffer.byteLength === 0) {
-            logger.warn(`[whatsapp] media fetch (${attempt.label}) returned 0 bytes for ${urlOrId}`);
-            continue;
-          }
-          const mimeType = res.headers.get('content-type') || 'image/jpeg';
-          return { buffer: Buffer.from(arrayBuffer), mimeType };
-        } catch (err) {
-          logger.warn(`[whatsapp] media fetch (${attempt.label}) threw for ${urlOrId}`, err);
         }
       }
       logger.error(`[whatsapp] every media fetch attempt failed for ${urlOrId}`);

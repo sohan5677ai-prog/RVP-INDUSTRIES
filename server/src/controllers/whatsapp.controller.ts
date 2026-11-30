@@ -1734,7 +1734,11 @@ export async function handleWhatsAppWebhook(req: Request, res: Response) {
       try {
         // A short "BS 92.5 WP 128" from an internal member is today's market
         // price; checked first because it is strict and cheap.
-        const handled = (await processMarketPriceReply(logRow)) || (await processOwnerKataCommand(logRow));
+        // A photo / PDF is never a price reply (its `text` is just the media
+        // URL), and a market-price lookup failing must not stop a kata slip.
+        const isMedia = !!(logRow.mediaUrl || logRow.mediaId);
+        const handled =
+          (!isMedia && (await processMarketPriceReply(logRow))) || (await processOwnerKataCommand(logRow));
         if (!handled) {
           const kataHandled = await processDriverKataInbound(logRow);
           if (!kataHandled) {

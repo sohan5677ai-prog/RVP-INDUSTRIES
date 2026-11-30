@@ -976,9 +976,21 @@ export interface ProfitLossKpis {
   lockedOrders: number;
 }
 
+export type ProfitLossSeriesPoint = ProfitLossKpis & {
+  label: string;
+  from: string;
+  to: string;
+  /** Overheads per husk-expense key for the bucket (zero lines omitted). */
+  overheadsByLedger: Record<string, number>;
+};
+
 export interface ProfitLossSeries {
   granularity: 'week' | 'month';
-  points: (ProfitLossKpis & { label: string; from: string; to: string })[];
+  points: ProfitLossSeriesPoint[];
+  /** Comparison-period buckets aligned by index (when `compare` was sent). */
+  previous: ProfitLossSeriesPoint[] | null;
+  /** Husk-expense key -> display label. */
+  ledgerNames: Record<string, string>;
 }
 
 /** Response of GET /reports/profit-loss (ranged, with optional comparison). */

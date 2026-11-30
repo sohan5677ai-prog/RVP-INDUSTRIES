@@ -522,14 +522,35 @@ export async function getProfitLossSeries(req: Request, res: Response) {
   const MAX = granularity === 'month' ? 24 : 26;
   if (list.length > MAX) list = list.slice(list.length - MAX);
 
-  const key = `pl_series:${granularity}:${full.from.toISOString()}:${full.to.toISOString()}`;
-  // One fetch over the charted span, sliced per bucket in memory.
-  const span = { from: list[0].from, to: list[list.length - 1].to };
-  const points = await withCache(key, 120, async () => {
-    const sums = await computeProfitLossBuckets(span, list);
-    return list.map((b, i) => ({ label: b.label, from: b.from.toISOString(), to: b.to.toISOString(), ...kpisOf(sums[i]) }));
-  });
-  res.json({ granularity, points });
+  // One fetch over the charted span, sliced per bucket in memory. Each point
+  // also carries its overheads per ledger (for the stacked overheads chart).
+  const seriesFor = (bucketList: typeof list) => {
+    const span = { from: bucketList[0].from, to: bucketList[bucketList.length - 1].to };
+    const key = `pl_series:${granularity}:${span.from.toISOString()}:${span.to.toISOString()}`;
+    return withCache(key, 120, async () => {
+      const sums = await computeProfitLossBuckets(span, bucketList);
+      return bucketList.map((b, i) => ({
+        label: b.label,
+        from: b.from.toISOString(),
+        to: b.to.toISOString(),
+        ...kpisOf(sums[i]),
+        overheadsByLedger: Object.fromEntries(sums[i].huskPool.overheadLedgers.map((l) => [l.code, l.amount])),
+      }));
+    });
+  };
+
+  // Optional comparison series (same granularity, aligned by bucket index) for
+  // the cumulative-profit chart: compare=yoy (same dates last year) or prev.
+  const cmpMode = req.query.compare;
+  const charted = { from: list[0].from, to: list[list.length - 1].to };
+  const cmpRange = cmpMode === 'yoy' || cmpMode === 'prev' ? comparisonRange(charted, cmpMode) : undefined;
+  const cmpList = cmpRange?.from && cmpRange.to ? buckets(cmpRange as Required<DateRange>, granularity).slice(0, list.length) : [];
+
+  // Sequential on purpose: each is ~37 queries and the DB pool has 5 slots.
+  const points = await seriesFor(list);
+  const previous = cmpList.length ? await seriesFor(cmpList) : null;
+  const ledgerNames = Object.fromEntries(HUSK_EXPENSE_META.map((m) => [m.key, m.label]));
+  res.json({ granularity, points, previous, ledgerNames });
 }
 
 export async function listJournalEntries(req: Request, res: Response) {

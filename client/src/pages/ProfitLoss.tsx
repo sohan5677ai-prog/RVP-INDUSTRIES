@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { format, startOfMonth, endOfMonth, subMonths, startOfQuarter } from 'date-fns';
 import { api } from '@/lib/api';
@@ -14,6 +14,9 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { cn } from '@/lib/utils';
+
+// recharts lives in its own lazy chunk (see perf notes on the Dashboard split).
+const ProfitLossCharts = lazy(() => import('./ProfitLossCharts'));
 
 // ── Period model ────────────────────────────────────────────────────────────
 
@@ -316,8 +319,8 @@ export default function ProfitLoss() {
   const qs = new URLSearchParams();
   if (fromS) qs.set('from', fromS);
   if (toS) qs.set('to', toS);
-  const qsSeries = qs.toString();
   if (effectiveCompare !== 'none') qs.set('compare', effectiveCompare);
+  const qsSeries = qs.toString();
 
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ['profit-loss', fromS, toS, effectiveCompare],
@@ -329,7 +332,7 @@ export default function ProfitLoss() {
   // Trend line for the sparklines: a separate, slower call (one ranged P&L per
   // bucket), so the statement never waits on it.
   const { data: series, isLoading: seriesLoading } = useQuery({
-    queryKey: ['profit-loss-series', fromS, toS],
+    queryKey: ['profit-loss-series', fromS, toS, effectiveCompare],
     queryFn: () => api<ProfitLossSeries>(`/reports/profit-loss/series?${qsSeries}`),
     enabled: !customInvalid,
     staleTime: 60_000,
@@ -438,6 +441,10 @@ export default function ProfitLoss() {
               {preset === 'all' ? ' across this financial year' : ' across the selected period'}. Hover a line for values.
             </p>
           )}
+
+          <Suspense fallback={<div className="h-[320px] animate-pulse rounded-2xl bg-muted/50" />}>
+            <ProfitLossCharts data={data} series={series} prevLabel={data.comparison?.mode === 'yoy' ? 'Last year' : 'Previous period'} />
+          </Suspense>
 
           <div className={cn('grid grid-cols-1 gap-6', !showPrev && 'lg:grid-cols-2')}>
             {/* Pappu P/L */}

@@ -3676,3 +3676,76 @@ model SaleContract {
   @@index([buyerId])
   @@index([status])
 }
+
+/// Commodities tracked on the Market Prices page.
+enum MarketCommodity {
+  BLACK_SEED
+  WHITE_PAPPU
+}
+
+/// Where a day's market price came from. ESTIMATED rows are derived from our
+/// own PO / sale-order prices to fill history and are never treated as a real
+/// market quote (they never reach the unfixed-contract rate). LEGACY rows were
+/// copied over from UnfixedMarketRate.
+enum MarketPriceSource {
+  MANUAL
+  WHATSAPP
+  IMPORT
+  LEGACY
+  ESTIMATED
+}
+
+/// PENDING = a WhatsApp reply that moved more than the sanity limit from the
+/// previous price; held until someone replies YES (or saves it on the page).
+enum MarketPriceStatus {
+  CONFIRMED
+  PENDING
+}
+
+/// One market price per commodity per IST day, kept forever (SPANNING in the
+/// FY archive - never sliced or cleared at year end) so multi-year trends and
+/// forecasts have the full history. Black-seed writes are mirrored into
+/// UnfixedMarketRate, which the unfixed-contract maths reads.
+model MarketPrice {
+  id           String            @id @default(cuid())
+  commodity    MarketCommodity
+  day          String // yyyy-mm-dd, IST
+  rate         Decimal           @db.Decimal(12, 4) // ₹ per kg
+  source       MarketPriceSource @default(MANUAL)
+  status       MarketPriceStatus @default(CONFIRMED)
+  enteredBy    String?
+  enteredPhone String?
+  note         String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@unique([commodity, day])
+  @@index([day])
+}
+
+/// A note pinned to a day on the price chart (rain, duty change, big arrivals).
+model MarketPriceEvent {
+  id        String   @id @default(cuid())
+  day       String // yyyy-mm-dd, IST
+  title     String
+  note      String?
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@index([day])
+}
+
+/// One row per reminder slot actually sent (11, 12, 13, 14 IST), so a restart
+/// never repeats a slot and the page can show who was chased and when.
+model MarketPriceReminder {
+  id         String   @id @default(cuid())
+  day        String // yyyy-mm-dd, IST
+  slot       Int // IST hour the slot belongs to
+  missing    String // e.g. "Black seed, White pappu"
+  recipients Int
+  ok         Boolean
+  error      String?
+  sentAt     DateTime @default(now())
+
+  @@unique([day, slot])
+}

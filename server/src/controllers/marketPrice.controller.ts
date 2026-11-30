@@ -1,0 +1,248 @@
+import type { Request, Response } from 'express';
+import type { MarketCommodity } from '@prisma/client';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma.js';
+import { HttpError } from '../lib/httpError.js';
+import { istDay } from '../lib/unfixedContract.js';
+import {
+  COMMODITIES,
+  DAY_RE,
+  SANITY_LIMIT_PCT,
+  deleteMarketPrice,
+  missingCommodities,
+  saveMarketPrice,
+  todayIst,
+} from '../services/marketPrice.service.js';
+import { REMINDER_SLOTS, currentSlot, runMarketPriceReminder } from '../services/marketPriceWhatsapp.service.js';
+import { templateId } from '../services/whatsapp.service.js';
+
+async function actorName(req: Request): Promise<string | null> {
+  if (!req.user?.userId) return null;
+  const u = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { name: true } });
+  return u?.name ?? null;
+}
+
+function assertDay(day: string) {
+  if (!DAY_RE.test(day) || Number.isNaN(new Date(`${day}T00:00:00+05:30`).getTime())) {
+    throw new HttpError(400, 'Give the day as yyyy-mm-dd.');
+  }
+  if (day > todayIst()) throw new HttpError(400, 'A market price cannot be entered for a future day.');
+}
+
+const rateField = z.number().positive().max(100000).nullable().optional();
+
+/** Weighted (by kg) average price per IST day. */
+function dailyWeighted(rows: Array<{ at: Date; rate: number; kg: number }>) {
+  const by = new Map<string, { value: number; kg: number; n: number }>();
+  for (const r of rows) {
+    if (!(r.rate > 0)) continue;
+    const day = istDay(r.at);
+    const w = r.kg > 0 ? r.kg : 1;
+    const cur = by.get(day) ?? { value: 0, kg: 0, n: 0 };
+    cur.value += r.rate * w;
+    cur.kg += w;
+    cur.n += 1;
+    by.set(day, cur);
+  }
+  return [...by.entries()]
+    .map(([day, v]) => ({ day, rate: Math.round((v.value / v.kg) * 100) / 100, kg: v.kg, orders: v.n }))
+    .sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/** Our own black-seed buying (POs) and pappu selling (sale orders), per day. */
+async function ownTradeAverages() {
+  const [pos, sales] = await Promise.all([
+    prisma.purchaseOrder.findMany({
+      // Unfixed-contract lorries sit at the floor rate, and KNM batches are
+      // synthetic rows - neither is a market buy.
+      where: { status: { not: 'CANCELLED' }, unfixedContractId: null, createdBy: { not: 'KNM_BATCH' } },
+      select: { poDate: true, pricePerKg: true, tonnageKg: true },
+    }),
+    prisma.saleOrder.findMany({
+      where: { product: 'PAPPU' },
+      select: { saleDate: true, ratePerKg: true, tonnageKg: true },
+    }),
+  ]);
+  return {
+    buying: dailyWeighted(pos.map((p) => ({ at: p.poDate, rate: Number(p.pricePerKg), kg: p.tonnageKg }))),
+    selling: dailyWeighted(sales.map((s) => ({ at: s.saleDate, rate: Number(s.ratePerKg), kg: s.tonnageKg }))),
+  };
+}
+
+/**
+ * GET /market-prices - the whole history (it is two rows a day, so even 20
+ * years is small), events, our own buying/selling averages for the overlay,
+ * and today's reminder status.
+ */
+export async function getMarketPrices(_req: Request, res: Response) {
+  const today = todayIst();
+  const [rows, events, own, missing, reminders] = await Promise.all([
+    prisma.marketPrice.findMany({ orderBy: [{ day: 'asc' }, { commodity: 'asc' }] }),
+    prisma.marketPriceEvent.findMany({ orderBy: { day: 'asc' } }),
+    ownTradeAverages(),
+    missingCommodities(today),
+    prisma.marketPriceReminder.findMany({ where: { day: today }, orderBy: { sentAt: 'asc' } }),
+  ]);
+  res.json({
+    today,
+    rows: rows.map((r) => ({
+      commodity: r.commodity,
+      day: r.day,
+      rate: Number(r.rate),
+      source: r.source,
+      status: r.status,
+      enteredBy: r.enteredBy,
+      note: r.note,
+      updatedAt: r.updatedAt,
+    })),
+    events,
+    own,
+    reminder: {
+      slots: REMINDER_SLOTS,
+      missing,
+      sent: reminders.map((r) => ({ slot: r.slot, ok: r.ok, error: r.error, recipients: r.recipients, sentAt: r.sentAt, missing: r.missing })),
+      ownTemplate: Boolean(templateId('MARKET_PRICE_REMINDER')),
+      cronEnabled: process.env.WHATSAPP_CRON_ENABLED === 'true',
+    },
+    sanityLimitPct: SANITY_LIMIT_PCT,
+  });
+}
+
+const saveDaySchema = z.object({
+  blackSeed: rateField,
+  whitePappu: rateField,
+  note: z.string().max(300).nullable().optional(),
+});
+
+/** PUT /market-prices/:day { blackSeed?, whitePappu? } - null clears; an omitted field is untouched. */
+export async function saveMarketPriceDay(req: Request, res: Response) {
+  const day = String(req.params.day);
+  assertDay(day);
+  const body = saveDaySchema.parse(req.body);
+  const by = await actorName(req);
+  const pairs: Array<[MarketCommodity, number | null | undefined]> = [
+    ['BLACK_SEED', body.blackSeed],
+    ['WHITE_PAPPU', body.whitePappu],
+  ];
+  for (const [commodity, rate] of pairs) {
+    if (rate === undefined) continue;
+    if (rate === null) await deleteMarketPrice(commodity, day);
+    else await saveMarketPrice({ commodity, day, rate, source: 'MANUAL', by, note: body.note ?? null });
+  }
+  res.json({ ok: true, day });
+}
+
+const importSchema = z.object({
+  overwrite: z.boolean().optional(),
+  rows: z
+    .array(
+      z.object({
+        day: z.string(),
+        commodity: z.enum(['BLACK_SEED', 'WHITE_PAPPU']),
+        rate: z.number().positive().max(100000),
+      })
+    )
+    .min(1)
+    .max(20000),
+});
+
+/**
+ * POST /market-prices/import - bulk history (old notebooks / Excel). A day that
+ * already has a real price is skipped unless `overwrite`; an estimated one is
+ * always replaced, since a real quote beats an estimate.
+ */
+export async function importMarketPrices(req: Request, res: Response) {
+  const { rows, overwrite } = importSchema.parse(req.body);
+  const by = await actorName(req);
+  const bad = rows.filter((r) => !DAY_RE.test(r.day) || r.day > todayIst());
+  if (bad.length) throw new HttpError(400, `${bad.length} row(s) have an invalid or future date, e.g. ${bad[0].day}.`);
+
+  const existing = await prisma.marketPrice.findMany({
+    where: { day: { in: [...new Set(rows.map((r) => r.day))] } },
+    select: { commodity: true, day: true, source: true },
+  });
+  const real = new Set(existing.filter((e) => e.source !== 'ESTIMATED').map((e) => `${e.commodity}|${e.day}`));
+
+  let saved = 0;
+  let skipped = 0;
+  for (const r of rows) {
+    if (!overwrite && real.has(`${r.commodity}|${r.day}`)) {
+      skipped++;
+      continue;
+    }
+    await saveMarketPrice({ commodity: r.commodity, day: r.day, rate: r.rate, source: 'IMPORT', by, note: 'Imported' });
+    saved++;
+  }
+  res.json({ saved, skipped });
+}
+
+const estimateSchema = z.object({ commodities: z.array(z.enum(['BLACK_SEED', 'WHITE_PAPPU'])).min(1).optional() });
+
+/**
+ * POST /market-prices/estimate - fill days that have no price at all from our
+ * own trades (black seed from PO prices, white pappu from pappu sale orders).
+ * Marked ESTIMATED: shown dashed on the chart, never fed to the unfixed maths,
+ * and replaced the moment a real price is entered for that day.
+ */
+export async function estimateMarketPrices(req: Request, res: Response) {
+  const { commodities = COMMODITIES } = estimateSchema.parse(req.body ?? {});
+  const own = await ownTradeAverages();
+  const existing = await prisma.marketPrice.findMany({ select: { commodity: true, day: true } });
+  const have = new Set(existing.map((e) => `${e.commodity}|${e.day}`));
+  const by = await actorName(req);
+  const today = todayIst();
+  const result: Record<string, number> = {};
+  for (const commodity of commodities) {
+    const series = commodity === 'BLACK_SEED' ? own.buying : own.selling;
+    const todo = series.filter((s) => s.day <= today && !have.has(`${commodity}|${s.day}`));
+    if (todo.length) {
+      await prisma.marketPrice.createMany({
+        data: todo.map((s) => ({
+          commodity,
+          day: s.day,
+          rate: s.rate,
+          source: 'ESTIMATED' as const,
+          enteredBy: by,
+          note: `From ${s.orders} ${commodity === 'BLACK_SEED' ? 'PO' : 'sale order'}(s)`,
+        })),
+        skipDuplicates: true,
+      });
+    }
+    result[commodity] = todo.length;
+  }
+  res.json({ added: result });
+}
+
+/** DELETE /market-prices/estimates - drop every estimated row. */
+export async function clearEstimatedPrices(_req: Request, res: Response) {
+  const { count } = await prisma.marketPrice.deleteMany({ where: { source: 'ESTIMATED' } });
+  res.json({ removed: count });
+}
+
+const eventSchema = z.object({
+  day: z.string(),
+  title: z.string().trim().min(1).max(80),
+  note: z.string().trim().max(500).nullable().optional(),
+});
+
+/** POST /market-prices/events - pin a note to a day on the chart. */
+export async function createPriceEvent(req: Request, res: Response) {
+  const body = eventSchema.parse(req.body);
+  if (!DAY_RE.test(body.day)) throw new HttpError(400, 'Give the day as yyyy-mm-dd.');
+  const row = await prisma.marketPriceEvent.create({
+    data: { day: body.day, title: body.title, note: body.note || null, createdBy: await actorName(req) },
+  });
+  res.status(201).json(row);
+}
+
+/** DELETE /market-prices/events/:id */
+export async function deletePriceEvent(req: Request, res: Response) {
+  await prisma.marketPriceEvent.deleteMany({ where: { id: String(req.params.id) } });
+  res.json({ ok: true });
+}
+
+/** POST /market-prices/remind-now - send a reminder right away (if anything is missing). */
+export async function remindNow(_req: Request, res: Response) {
+  const result = await runMarketPriceReminder(currentSlot() ?? REMINDER_SLOTS[0], { force: true });
+  res.json(result);
+}

@@ -305,6 +305,7 @@ function assembleProfitLoss(
   const pappuSeedCost = r2(lockedMargins.reduce((s, m) => s + m.seedCost, 0));
   const pappuFreight = r2(lockedMargins.reduce((s, m) => s + m.freight, 0));
   const pappuKg = Math.round(lockedMargins.reduce((s, m) => s + m.orderedKg, 0));
+  const pappuSeedKg = Math.round(lockedMargins.reduce((s, m) => s + m.seedKg, 0));
 
   // Byproduct income = actually dispatched non-Pappu sales (GST is pass-through, excluded).
   const incomeByProduct = new Map<string, number>();
@@ -350,6 +351,7 @@ function assembleProfitLoss(
       seedCost: pappuSeedCost,
       freight: pappuFreight,
       kg: pappuKg,
+      seedKg: pappuSeedKg,
       lockedProfit: pappuLockedProfit,
       estimatedProfit: pappuEstimatedProfit,
       orders: lockedMargins.length,
@@ -368,6 +370,16 @@ function assembleProfitLoss(
     unfixedAdjustments: {
       total: unfixedAdjustmentTotal,
       lines: unfixedLines,
+    },
+    // Financing cost picture for the window. `capitalised` rode into seed cost
+    // (so sits inside Pappu COGS once that seed sells); `unabsorbed`, CC and
+    // term-loan interest are husk-pool overheads.
+    interest: {
+      capitalised: huskPool.interest.capitalised,
+      paidToBank: huskPool.interest.paidToBank,
+      unabsorbed: r2(huskPool.expenses.loanInterestUnabsorbed),
+      cc: r2(huskPool.expenses.ccInterest),
+      termLoan: r2(huskPool.expenses.termLoanInterest),
     },
     totals: {
       netProfit: lockedNetProfit,
@@ -529,13 +541,37 @@ export async function getProfitLossSeries(req: Request, res: Response) {
     const key = `pl_series:${granularity}:${span.from.toISOString()}:${span.to.toISOString()}`;
     return withCache(key, 120, async () => {
       const sums = await computeProfitLossBuckets(span, bucketList);
-      return bucketList.map((b, i) => ({
-        label: b.label,
-        from: b.from.toISOString(),
-        to: b.to.toISOString(),
-        ...kpisOf(sums[i]),
-        overheadsByLedger: Object.fromEntries(sums[i].huskPool.overheadLedgers.map((l) => [l.code, l.amount])),
-      }));
+      // Daily market prices (real quotes only - ESTIMATED rows are derived from
+      // our own PO / sale prices, so averaging them in would be circular).
+      const dayOf = (d: Date) => {
+        const c = istCalendar(d);
+        return `${c.year}-${String(c.month).padStart(2, '0')}-${String(c.day).padStart(2, '0')}`;
+      };
+      const prices = await prisma.marketPrice.findMany({
+        where: { day: { gte: dayOf(span.from), lt: dayOf(span.to) }, status: 'CONFIRMED', source: { not: 'ESTIMATED' } },
+        select: { commodity: true, day: true, rate: true },
+      });
+      const avgPrice = (commodity: 'BLACK_SEED' | 'WHITE_PAPPU', from: Date, to: Date) => {
+        const lo = dayOf(from), hi = dayOf(to);
+        const rows = prices.filter((p) => p.commodity === commodity && p.day >= lo && p.day < hi);
+        return rows.length ? r2(rows.reduce((a, p) => a + Number(p.rate), 0) / rows.length) : null;
+      };
+      return bucketList.map((b, i) => {
+        const s = sums[i];
+        return {
+          label: b.label,
+          from: b.from.toISOString(),
+          to: b.to.toISOString(),
+          ...kpisOf(s),
+          overheadsByLedger: Object.fromEntries(s.huskPool.overheadLedgers.map((l) => [l.code, l.amount])),
+          pappuSeedCost: s.pappu.seedCost,
+          pappuFreight: s.pappu.freight,
+          pappuSeedKg: s.pappu.seedKg,
+          interest: s.interest,
+          marketBlackSeed: avgPrice('BLACK_SEED', b.from, b.to),
+          marketWhitePappu: avgPrice('WHITE_PAPPU', b.from, b.to),
+        };
+      });
     });
   };
 
@@ -551,6 +587,41 @@ export async function getProfitLossSeries(req: Request, res: Response) {
   const previous = cmpList.length ? await seriesFor(cmpList) : null;
   const ledgerNames = Object.fromEntries(HUSK_EXPENSE_META.map((m) => [m.key, m.label]));
   res.json({ granularity, points, previous, ledgerNames });
+}
+
+// GET /reports/profit-loss/orders?from=..&to=..
+//   Every Pappu order LOCKED (fully dispatched, costs frozen) in the window -
+//   the same attribution the P&L uses - for the per-order distribution and
+//   the top/bottom buyer, order and route tables.
+export async function getProfitLossOrders(req: Request, res: Response) {
+  const range = parseRange(req.query);
+  const inRange = (d: Date | string) => {
+    if (!range) return true;
+    const t = new Date(d).getTime();
+    return (!range.from || t >= range.from.getTime()) && (!range.to || t < range.to.getTime());
+  };
+  const margins = (await computePappuOrderMargins()).filter((m) => m.costFrozenAt != null && inRange(m.costFrozenAt));
+  const numbers = await prisma.saleOrder.findMany({
+    where: { id: { in: margins.map((m) => m.orderId) } },
+    select: { id: true, orderNumber: true },
+  });
+  const numberOf = new Map(numbers.map((n) => [n.id, n.orderNumber]));
+  res.json(margins.map((m) => ({
+    orderId: m.orderId,
+    orderNumber: numberOf.get(m.orderId) ?? null,
+    buyer: m.buyer,
+    destination: m.destination,
+    saleDate: m.saleDate,
+    lockedAt: m.costFrozenAt,
+    kg: m.orderedKg,
+    revenue: m.revenue,
+    seedCost: m.seedCost,
+    freight: m.freight,
+    margin: m.margin,
+    marginPct: m.marginPct,
+    marginPerKg: m.marginPerKg,
+    excessOutKg: m.excessOutKg,
+  })));
 }
 
 export async function listJournalEntries(req: Request, res: Response) {

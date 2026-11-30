@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { format, startOfMonth, endOfMonth, subMonths, startOfQuarter } from 'date-fns';
 import { api } from '@/lib/api';
-import type { ProfitLoss as ProfitLossData, ProfitLossKpis, ProfitLossReport, ProfitLossSeries } from '@/lib/types';
+import type { ProfitLoss as ProfitLossData, ProfitLossKpis, ProfitLossOrder, ProfitLossReport, ProfitLossSeries } from '@/lib/types';
 import { rupees, rupeesShort, shortDate } from '@/lib/format';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 
 // recharts lives in its own lazy chunk (see perf notes on the Dashboard split).
 const ProfitLossCharts = lazy(() => import('./ProfitLossCharts'));
+const ProfitLossInsights = lazy(() => import('./ProfitLossInsights'));
 
 // ── Period model ────────────────────────────────────────────────────────────
 
@@ -339,6 +340,19 @@ export default function ProfitLoss() {
     placeholderData: keepPreviousData,
   });
 
+  // Locked Pappu orders in the window, for the per-order distribution and the
+  // top/bottom tables.
+  const ordersQs = new URLSearchParams();
+  if (fromS) ordersQs.set('from', fromS);
+  if (toS) ordersQs.set('to', toS);
+  const { data: orders, isLoading: ordersLoading } = useQuery({
+    queryKey: ['profit-loss-orders', fromS, toS],
+    queryFn: () => api<ProfitLossOrder[]>(`/reports/profit-loss/orders?${ordersQs.toString()}`),
+    enabled: !customInvalid,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  });
+
   const prevSummary: ProfitLossData | null = data?.comparison?.summary ?? null;
   const showPrev = !!prevSummary;
   const prevMaps = useMemo(() => ({
@@ -444,6 +458,10 @@ export default function ProfitLoss() {
 
           <Suspense fallback={<div className="h-[320px] animate-pulse rounded-2xl bg-muted/50" />}>
             <ProfitLossCharts data={data} series={series} prevLabel={data.comparison?.mode === 'yoy' ? 'Last year' : 'Previous period'} />
+          </Suspense>
+
+          <Suspense fallback={<div className="h-[320px] animate-pulse rounded-2xl bg-muted/50" />}>
+            <ProfitLossInsights series={series} orders={orders} ordersLoading={ordersLoading} />
           </Suspense>
 
           <div className={cn('grid grid-cols-1 gap-6', !showPrev && 'lg:grid-cols-2')}>

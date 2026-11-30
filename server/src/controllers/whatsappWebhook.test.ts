@@ -57,6 +57,11 @@ vi.mock('../lib/prisma.js', () => ({
   },
 }));
 
+// The market-price reply handler runs first on every inbound message; it is
+// not what these routing tests are about.
+vi.mock('../services/marketPriceWhatsapp.service.js', () => ({
+  processMarketPriceReply: vi.fn().mockResolvedValue(false),
+}));
 vi.mock('../lib/gemini.js', () => ({
   parseTransportConfirmationText: (...a: unknown[]) => parseTransport(...a),
 }));

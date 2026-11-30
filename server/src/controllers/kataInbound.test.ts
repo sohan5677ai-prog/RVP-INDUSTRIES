@@ -24,6 +24,7 @@ const download = vi.fn();
 const notifyMembers = vi.fn();
 const notifyOwners = vi.fn();
 const uploadBuffer = vi.fn();
+const visionRead = vi.fn();
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
@@ -53,9 +54,18 @@ vi.mock('../lib/prisma.js', () => ({
   },
 }));
 
+// The market-price reply handler runs ahead of the kata handlers; it is not
+// what these tests are about.
+vi.mock('../services/marketPriceWhatsapp.service.js', () => ({
+  processMarketPriceReply: vi.fn().mockResolvedValue(false),
+}));
 vi.mock('../lib/gemini.js', () => ({
   parseTransportConfirmationText: vi.fn().mockResolvedValue({ isTransportConfirmation: false }),
   parseBuyerKataImage: (...a: unknown[]) => parseKata(...a),
+}));
+vi.mock('../lib/cloudVision.js', () => ({
+  isVisionConfigured: () => true,
+  visionReadKata: (...a: unknown[]) => visionRead(...a),
 }));
 vi.mock('../lib/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('../lib/upload.js', async (importOriginal) => ({
@@ -77,7 +87,7 @@ vi.mock('../services/whatsapp.service.js', async (importOriginal) => ({
   resolveAlertRecipients: vi.fn().mockResolvedValue(['9902953300']),
 }));
 
-const { handleWhatsAppWebhook } = await import('./whatsapp.controller.js');
+const { handleWhatsAppWebhook, mergeKataReadings } = await import('./whatsapp.controller.js');
 
 const SLIP_URL = 'https://files.fast2sms.com/chat_uploads/2012326/28804464899230922.jpg';
 
@@ -115,6 +125,7 @@ beforeEach(() => {
   dispatchFindMany.mockResolvedValue([]);
   submissionCreate.mockResolvedValue({ id: 'sub1' });
   submissionFindFirst.mockResolvedValue(null);
+  visionRead.mockResolvedValue(null);
   uploadBuffer.mockResolvedValue('https://storage.example/slip.jpg');
   download.mockResolvedValue({ buffer: Buffer.from('jpegbytes'), mimeType: 'image/jpeg' });
 });
@@ -291,5 +302,50 @@ describe('inbound buyer kata slip', () => {
 
     expect(submissionCreate).not.toHaveBeenCalled();
     expect(notifyOwners).not.toHaveBeenCalled();
+  });
+});
+
+describe('Gemini + Cloud Vision cross-check', () => {
+  const GEMINI = {
+    isBuyerKataSlip: true, documentType: 'WEIGHBRIDGE_SLIP' as const, hasThreeWeights: true,
+    grossWeightKg: 48730, tareWeightKg: 13810, buyerKataKg: 34920, lorryNumber: 'GJ18BW5075',
+    rawResponse: { grossWeightKg: 48730, tareWeightKg: 13810 },
+  };
+  const VISION = { text: 'slip', lorryNumber: 'GJ18BW5075', grossWeightKg: 48730, tareWeightKg: 13810, netWeightKg: 34920 };
+
+  it('agrees when both read the same plate and net', () => {
+    const r = mergeKataReadings(GEMINI, VISION);
+    expect(r.ocrCheck).toEqual({ status: 'AGREE', warning: undefined });
+    expect(r.parsed?.rawResponse.visionCheck.status).toBe('AGREE');
+    // Gemini's own gross/tare stay where slipGrossTare reads them.
+    expect(r.parsed?.rawResponse.grossWeightKg).toBe(48730);
+  });
+
+  it('warns when the net weights differ', () => {
+    const r = mergeKataReadings(GEMINI, { ...VISION, grossWeightKg: 48130, netWeightKg: 34320 });
+    expect(r.ocrCheck.status).toBe('DISAGREE');
+    expect(r.ocrCheck.warning).toMatch(/net 34,920 vs 34,320 kg/);
+  });
+
+  it('falls back to Vision when Gemini returns nothing', () => {
+    const r = mergeKataReadings(null, VISION);
+    expect(r.ocrCheck.status).toBe('VISION_ONLY');
+    expect(r.parsed).toMatchObject({ buyerKataKg: 34920, lorryNumber: 'GJ18BW5075', hasThreeWeights: true });
+  });
+
+  it('is off when Vision is not configured', () => {
+    expect(mergeKataReadings(GEMINI, null)).toEqual({ parsed: GEMINI, ocrCheck: { status: 'OFF' } });
+  });
+
+  it('matches on the Vision plate when Gemini misread it, and flags the slip', async () => {
+    parseKata.mockResolvedValue({ ...GEMINI, lorryNumber: 'GJ18BW5O76' });
+    visionRead.mockResolvedValue(VISION);
+    dispatchFindMany.mockResolvedValue([dispatchRow({ id: 'd5075', vehicleNumber: 'GJ18BW5075' })]);
+
+    await postPhoto('919876543210');
+
+    expect(submissionCreate).toHaveBeenCalledOnce();
+    expect(submissionCreate.mock.calls[0][0].data.saleDispatchId).toBe('d5075');
+    expect(notifyOwners.mock.calls[0][0].warning).toMatch(/OCR readings differ.*lorry GJ18BW5O76 vs GJ18BW5075/);
   });
 });

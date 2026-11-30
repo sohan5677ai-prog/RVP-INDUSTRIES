@@ -18,6 +18,7 @@ import {
   previewFixing,
   reopenDelivery,
   sendStatement,
+  sendConfirmation,
   setMarketRate,
   unfixedFlags,
   unlinkPurchaseOrder,
@@ -58,6 +59,7 @@ router.get('/unfixed-contracts/:id/fix-preview', asyncHandler(previewFixing));
 router.post('/unfixed-contracts/:id/fix', asyncHandler(fixContract));
 router.post('/unfixed-contracts/:id/cancel-fix', asyncHandler(cancelFixing));
 router.post('/unfixed-contracts/:id/send-statement', asyncHandler(sendStatement));
+router.post('/unfixed-contracts/:id/send-confirmation', asyncHandler(sendConfirmation));
 router.get('/unfixed-contracts/:id/pdf', asyncHandler(contractPdf));
 router.get('/unfixed-contracts/:id/terms', asyncHandler(getContractTerms));
 router.put('/unfixed-contracts/:id/terms', asyncHandler(saveContractTerms));

@@ -7,6 +7,7 @@ import {
   deleteNote,
   getNotePdf,
   emailNote,
+  whatsappNote,
   listPendingCreditNotes,
   generateNoteEinvoice,
   cancelNoteEinvoice,
@@ -21,6 +22,7 @@ router.post('/credit-notes', asyncHandler(createNote('CREDIT')));
 router.delete('/credit-notes/:id', asyncHandler(deleteNote('CREDIT')));
 router.get('/credit-notes/:id/pdf', asyncHandler(getNotePdf('CREDIT')));
 router.post('/credit-notes/:id/email', asyncHandler(emailNote('CREDIT')));
+router.post('/credit-notes/:id/whatsapp', asyncHandler(whatsappNote('CREDIT')));
 router.post('/credit-notes/:id/einvoice', asyncHandler(generateNoteEinvoice('CREDIT')));
 router.post('/credit-notes/:id/einvoice/cancel', asyncHandler(cancelNoteEinvoice('CREDIT')));
 
@@ -30,6 +32,7 @@ router.post('/debit-notes', asyncHandler(createNote('DEBIT')));
 router.delete('/debit-notes/:id', asyncHandler(deleteNote('DEBIT')));
 router.get('/debit-notes/:id/pdf', asyncHandler(getNotePdf('DEBIT')));
 router.post('/debit-notes/:id/email', asyncHandler(emailNote('DEBIT')));
+router.post('/debit-notes/:id/whatsapp', asyncHandler(whatsappNote('DEBIT')));
 router.post('/debit-notes/:id/einvoice', asyncHandler(generateNoteEinvoice('DEBIT')));
 router.post('/debit-notes/:id/einvoice/cancel', asyncHandler(cancelNoteEinvoice('DEBIT')));
 

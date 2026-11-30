@@ -5,6 +5,7 @@ import { HttpError } from '../lib/httpError.js';
 import { LedgerService } from '../services/ledger.service.js';
 import { postReversal } from '../services/reversal.service.js';
 import { whatsappService } from '../services/whatsapp.service.js';
+import { uploadBufferToStorage } from '../lib/upload.js';
 import { logger } from '../lib/logger.js';
 import { mirrorUnfixedRateToMarketPrice } from '../services/marketPrice.service.js';
 import { renderContractPdf } from '../lib/contractPdf.js';
@@ -386,6 +387,8 @@ export async function createUnfixedContract(req: Request, res: Response) {
   if (customTerms && (req.body as { saveAsDefault?: unknown }).saveAsDefault === true) {
     await saveHouseTemplate(customTerms, customSchedule);
   }
+  // Booking confirmation to the supplier - fire-and-forget, never blocks the save.
+  void sendBookedConfirmation(created.id).catch((e) => logger.error(`[unfixed] WhatsApp booking confirmation failed for ${created.contractNo}`, e));
   res.status(201).json(created);
 }
 
@@ -980,6 +983,34 @@ async function sendFixedStatement(contractId: string) {
   });
 }
 
+async function sendBookedConfirmation(contractId: string) {
+  const c = await loadContract(contractId);
+  const pdf = await buildContractPdf(contractId);
+  const url = await uploadBufferToStorage(pdf.buffer, 'application/pdf', '.pdf');
+  return whatsappService.sendUnfixedContractBooked({
+    document: { url, filename: pdf.filename },
+    partyName: c.party.name,
+    phones: [c.party.phone, c.party.phone2],
+    contractNo: c.contractNo,
+    dealDate: c.dealDate,
+    agreedQtyKg: c.agreedQtyKg,
+    baseRate: Number(c.baseRate),
+    priceType: c.priceType,
+    advancePct: Number(c.advancePct),
+    advanceAmount: c.advanceAmount != null ? Number(c.advanceAmount) : null,
+    fixDeadline: c.fixDeadline,
+    contractId: c.id,
+    language: c.party.waLanguage,
+  });
+}
+
+/** POST /unfixed-contracts/:id/send-confirmation - (re)send the booking confirmation. */
+export async function sendConfirmation(req: Request, res: Response) {
+  const result = await sendBookedConfirmation(req.params.id);
+  if (!result.ok && !result.skipped) throw new HttpError(502, result.error ?? 'WhatsApp send failed');
+  res.json(result);
+}
+
 export async function sendStatement(req: Request, res: Response) {
   const result = await sendFixedStatement(req.params.id);
   if (!result.ok && !result.skipped) throw new HttpError(502, result.error ?? 'WhatsApp send failed');
@@ -1092,8 +1123,9 @@ export type UnfixedAdjustmentRow = Awaited<ReturnType<typeof loadUnfixedAdjustme
 // ── Contract PDF ─────────────────────────────────────────────────────────────
 
 /** GET /unfixed-contracts/:id/pdf - the formal purchase contract, on letterhead. */
-export async function contractPdf(req: Request, res: Response) {
-  const c = await loadContract(req.params.id);
+/** The contract PDF - shared by the download route and the WhatsApp confirmation. */
+async function buildContractPdf(contractId: string): Promise<{ buffer: Buffer; filename: string }> {
+  const c = await loadContract(contractId);
   const [profile, party] = await Promise.all([
     getCompanyProfileRow(),
     prisma.party.findUnique({
@@ -1174,9 +1206,13 @@ export async function contractPdf(req: Request, res: Response) {
           : null,
     }
   );
-  const file = `Purchase-Contract-${c.contractNo.replace(/\//g, '-')}.pdf`;
+  return { buffer, filename: `Purchase-Contract-${c.contractNo.replace(/\//g, '-')}.pdf` };
+}
+
+export async function contractPdf(req: Request, res: Response) {
+  const { buffer, filename } = await buildContractPdf(req.params.id);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `inline; filename="${file}"`);
+  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
   res.send(buffer);
 }
 

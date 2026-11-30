@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Eye, EyeOff, FileText, Loader2, Printer, Truck } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, getErrorMessage } from '@/lib/api';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import type { CompanyProfile, DispatchSlot, Transport } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
@@ -185,6 +186,7 @@ export function LorryCodeSheet(props: { transports: Transport[]; weekFrom: strin
             sheet={sheetFor(g)}
             company={companyQ.data}
             assigned={Boolean(g.id)}
+            send={g.id ? { transportId: g.id, from, to } : null}
           />
         ))}
       </div>
@@ -204,9 +206,21 @@ function TransporterIndent(props: {
   sheet: VehicleIndentSheet;
   company: CompanyProfile | null | undefined;
   assigned: boolean;
+  /** What the server needs to rebuild this sheet as a PDF and WhatsApp it. */
+  send: { transportId: string; from: string; to: string } | null;
 }) {
-  const { sheet, company, assigned } = props;
+  const { sheet, company, assigned, send } = props;
   const [open, setOpen] = useState(false);
+  const waMutation = useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; skipped?: boolean; error?: string }>('/dispatch-slots/code-sheet/whatsapp', {
+        method: 'POST',
+        body: { ...send!, rangeLabel: sheet.rangeLabel },
+      }),
+    onSuccess: (r) => (r.ok ? toast.success(`Code sheet sent to ${sheet.transporter.name}`) : toast.info(r.error ?? 'WhatsApp send skipped')),
+    onError: (e: Error) => toast.error(getErrorMessage(e)),
+  });
+  const hasPhone = Boolean(sheet.transporter.phone || sheet.transporter.phone2);
 
   const totalKg = sheet.slots.reduce((sum, s) => sum + s.vehicleClassKg, 0);
   const pending = sheet.slots.filter((s) => !s.lorryNumber).length;
@@ -241,6 +255,18 @@ function TransporterIndent(props: {
               <FileText className="h-3.5 w-3.5" />
               <span className="ml-1.5">Download PDF</span>
             </Button>
+            {send && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!hasPhone || waMutation.isPending}
+                title={hasPhone ? 'Send this code sheet as a PDF on WhatsApp' : 'Add a phone number to this transporter first'}
+                onClick={() => waMutation.mutate()}
+              >
+                {waMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <WhatsAppIcon className="h-3.5 w-3.5" />}
+                <span className="ml-1.5">WhatsApp</span>
+              </Button>
+            )}
           </div>
         ) : (
           <p className="text-xs font-medium text-amber-600 dark:text-amber-400">

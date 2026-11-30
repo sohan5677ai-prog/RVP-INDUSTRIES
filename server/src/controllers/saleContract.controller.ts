@@ -9,6 +9,7 @@ import { allocateSaleOrderNumber, releaseSaleSerial } from '../lib/saleOrderNumb
 import { isSaleOrderFulfilled, orderFilledKg } from '../lib/calc.js';
 import { closeTolerancePctFor } from '../services/delivery.service.js';
 import { whatsappService } from '../services/whatsapp.service.js';
+import { uploadBufferToStorage } from '../lib/upload.js';
 import { getCompanyProfileRow } from './settings.controller.js';
 import {
   calcGst,
@@ -482,6 +483,8 @@ export async function createSaleContract(req: Request, res: Response) {
     });
   });
   await syncContractOrders(created.id);
+  // Booking confirmation to the buyer - fire-and-forget, never blocks the save.
+  void sendBookedConfirmation(created.id).catch((e) => logger.error(`[sale-contract] WhatsApp booking confirmation failed for ${created.contractNo}`, e));
   res.status(201).json(created);
 }
 
@@ -728,8 +731,9 @@ export async function saveSaleContractTerms(req: Request, res: Response) {
   res.json({ ok: true });
 }
 
-export async function saleContractPdf(req: Request, res: Response) {
-  const c = await loadContract(req.params.id);
+/** The contract PDF - shared by the download route and the WhatsApp confirmation. */
+async function buildSaleContractPdf(contractId: string): Promise<{ buffer: Buffer; filename: string }> {
+  const c = await loadContract(contractId);
   const [profile, buyer, raw] = await Promise.all([
     getCompanyProfileRow(),
     prisma.party.findUnique({
@@ -790,9 +794,13 @@ export async function saleContractPdf(req: Request, res: Response) {
       terms,
     }
   );
-  const file = `Sale-Contract-${c.contractNo.replace(/\//g, '-')}.pdf`;
+  return { buffer, filename: `Sale-Contract-${c.contractNo.replace(/\//g, '-')}.pdf` };
+}
+
+export async function saleContractPdf(req: Request, res: Response) {
+  const { buffer, filename } = await buildSaleContractPdf(req.params.id);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `inline; filename="${file}"`);
+  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
   res.send(buffer);
 }
 
@@ -813,6 +821,36 @@ async function sendMonthly(c: ContractRow, now = new Date()) {
     contractId: c.id,
     language: c.buyer.waLanguage,
   });
+}
+
+async function sendBookedConfirmation(contractId: string) {
+  const c = await loadContract(contractId);
+  const pdf = await buildSaleContractPdf(contractId);
+  const url = await uploadBufferToStorage(pdf.buffer, 'application/pdf', '.pdf');
+  return whatsappService.sendSaleContractBooked({
+    document: { url, filename: pdf.filename },
+    buyerName: c.buyer.name,
+    phones: [c.buyer.phone, c.buyer.phone2],
+    contractNo: c.contractNo,
+    dealDate: c.dealDate,
+    product: PRODUCT_LABEL[c.product] ?? c.product,
+    totalQtyKg: c.totalQtyKg,
+    monthlyQtyKg: c.monthlyQtyKg,
+    startMonthLabel: monthLabel(c.startMonth as MonthKey),
+    ratePerKg: Number(c.ratePerKg),
+    priceType: c.priceType,
+    gstExempt: c.gstExempt,
+    dueDays: c.dueDays,
+    contractId: c.id,
+    language: c.buyer.waLanguage,
+  });
+}
+
+/** POST /sale-contracts/:id/send-confirmation - (re)send the booking confirmation. */
+export async function sendConfirmationNow(req: Request, res: Response) {
+  const result = await sendBookedConfirmation(req.params.id);
+  if (!result.ok && !result.skipped) throw new HttpError(502, result.error ?? 'WhatsApp send failed');
+  res.json(result);
 }
 
 export async function sendMonthlyNow(req: Request, res: Response) {

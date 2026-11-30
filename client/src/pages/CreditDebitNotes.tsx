@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Combobox } from '@/components/ui/combobox';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 
 type NoteKind = 'CREDIT' | 'DEBIT';
 
@@ -40,6 +41,8 @@ function NotesTable({
   isLoading,
   onSend,
   sendingId,
+  onWhatsapp,
+  waSendingId,
   onDelete,
   deletingId,
   onGenerateIrn,
@@ -51,6 +54,8 @@ function NotesTable({
   isLoading: boolean;
   onSend: (id: string) => void;
   sendingId: string | null;
+  onWhatsapp: (id: string) => void;
+  waSendingId: string | null;
   onDelete: (id: string, noteNumber: string) => void;
   deletingId: string | null;
   onGenerateIrn: (id: string) => void;
@@ -177,6 +182,15 @@ function NotesTable({
                   onClick={() => onSend(n.id)}
                 >
                   <Mail className="h-3.5 w-3.5 mr-1.5" /> Send
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  title={n.party?.phone || n.party?.phone2 ? 'Send the note PDF on WhatsApp' : 'Add a phone number in Parties first'}
+                  disabled={!(n.party?.phone || n.party?.phone2) || waSendingId === n.id}
+                  onClick={() => onWhatsapp(n.id)}
+                >
+                  <WhatsAppIcon className="h-3.5 w-3.5 mr-1.5" /> WhatsApp
                 </Button>
                 <Button
                   size="sm"
@@ -383,6 +397,16 @@ export default function CreditDebitNotes() {
     onSettled: () => setSendingId(null),
   });
 
+  const [waSendingId, setWaSendingId] = useState<string | null>(null);
+  const waMutation = useMutation({
+    mutationFn: ({ id, kind }: { id: string; kind: NoteKind }) =>
+      api<{ ok: boolean; skipped?: boolean; error?: string }>(`/${kind === 'CREDIT' ? 'credit-notes' : 'debit-notes'}/${id}/whatsapp`, { method: 'POST' }),
+    onMutate: ({ id }) => setWaSendingId(id),
+    onSuccess: (r) => (r.ok ? toast.success('Note sent on WhatsApp') : toast.info(r.error ?? 'WhatsApp send skipped')),
+    onError: (e: Error) => toast.error(getErrorMessage(e)),
+    onSettled: () => setWaSendingId(null),
+  });
+
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const deleteMutation = useMutation({
     mutationFn: ({ id, kind }: { id: string; kind: NoteKind }) =>
@@ -498,6 +522,8 @@ export default function CreditDebitNotes() {
             isLoading={loadingCredit}
             sendingId={sendingId}
             onSend={(id) => sendMutation.mutate({ id, kind: 'CREDIT' })}
+            waSendingId={waSendingId}
+            onWhatsapp={(id) => waMutation.mutate({ id, kind: 'CREDIT' })}
             onDelete={(id) => deleteMutation.mutate({ id, kind: 'CREDIT' })}
             deletingId={deletingId}
             onGenerateIrn={(id) => generateIrnMutation.mutate({ id, kind: 'CREDIT' })}
@@ -516,6 +542,8 @@ export default function CreditDebitNotes() {
             isLoading={loadingDebit}
             sendingId={sendingId}
             onSend={(id) => sendMutation.mutate({ id, kind: 'DEBIT' })}
+            waSendingId={waSendingId}
+            onWhatsapp={(id) => waMutation.mutate({ id, kind: 'DEBIT' })}
             onDelete={(id) => deleteMutation.mutate({ id, kind: 'DEBIT' })}
             deletingId={deletingId}
             onGenerateIrn={(id) => generateIrnMutation.mutate({ id, kind: 'DEBIT' })}

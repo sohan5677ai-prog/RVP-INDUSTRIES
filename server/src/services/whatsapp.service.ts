@@ -161,9 +161,33 @@ export type WaTemplateKey =
   // rvp_sale_contract_month (Utility, no header, 7 vars - PENDING Meta approval,
   // see docs/whatsapp-sale-contract-templates.md): buyer, contract no, product,
   // month, quantity to lift this month MT, lifted so far MT, contract balance MT.
-  | 'SALE_CONTRACT_MONTHLY';
+  | 'SALE_CONTRACT_MONTHLY'
+  // rvp_unfixed_booked (Utility, DOCUMENT header - the contract PDF, 8 vars - PENDING Meta approval, see
+  // docs/whatsapp-unfixed-contract-templates.md): party, contract no, deal date,
+  // quantity MT, base rate, price basis, advance limit, fix deadline.
+  | 'UNFIXED_CONTRACT_BOOKED'
+  // rvp_sale_contract_booked (Utility, DOCUMENT header - the contract PDF, 10 vars - PENDING Meta
+  // approval, see docs/whatsapp-sale-contract-templates.md): buyer, contract no,
+  // deal date, product, total MT, monthly MT, start month, rate, price basis,
+  // payment terms.
+  | 'SALE_CONTRACT_BOOKED'
+  // rvp_transport_code_sheet (Utility, DOCUMENT header - the code sheet PDF,
+  // 4 vars): transporter, period, lorries, total MT.
+  | 'TRANSPORT_CODE_SHEET'
+  // e_invoice (Utility, DOCUMENT header - the note PDF, 9 vars): party, "Credit
+  // Note"/"Debit Note", note no, date, against invoice, reason, taxable, GST, total.
+  | 'GST_NOTE';
 
 const DEFAULT_TEMPLATE_IDS: Partial<Record<WaTemplateKey, string>> = {
+  // Contract, code-sheet and GST-note templates, submitted 2026-11-30 on the
+  // shared KNM number (+917207146094) - PENDING Meta approval; until then the
+  // provider refuses the send and it is logged FAILED, nothing else breaks.
+  // Wording in docs/whatsapp-fast2sms-submission-sheet.md.
+  SALE_CONTRACT_BOOKED: '49003', // sales_contract
+  UNFIXED_CONTRACT_BOOKED: '49005', // unfix_contract2
+  SALE_CONTRACT_MONTHLY: '49007', // sale_contract_monthly
+  TRANSPORT_CODE_SHEET: '49008', // rvp_transport_code_sheet
+  GST_NOTE: '49010', // e_invoice
   DISPATCH_PARTY: '26405',
   DISPATCH_PARTY_BROKER: '26406',
   DISPATCH_BROKER: '26407',
@@ -1998,6 +2022,174 @@ export const whatsappService = {
         ],
         relatedType: 'PRIVATE_LOAN',
         relatedId: args.loanId,
+      },
+      args.phones
+    );
+  },
+
+  /**
+   * Booking confirmation to the supplier when an unfixed-price contract is
+   * created (and from the "Send confirmation" button). Rate and quantity are
+   * bare numbers - the body carries "Rs … per kg" and "MT". The basis and the
+   * advance limit are short phrases; Meta drops a variable with a newline.
+   */
+  async sendUnfixedContractBooked(args: {
+    /** The contract PDF - the template's DOCUMENT header, so it is mandatory. */
+    document: { url: string; filename: string };
+    partyName: string;
+    phones: Array<string | null | undefined>;
+    contractNo: string;
+    dealDate: Date;
+    agreedQtyKg: number;
+    baseRate: number;
+    priceType: 'BASE' | 'DELIVERY';
+    advancePct: number;
+    advanceAmount: number | null;
+    fixDeadline: Date;
+    contractId: string;
+    language?: WaLanguage | null;
+  }) {
+    const basis = args.priceType === 'BASE' ? 'ex your premises, freight ours' : 'delivered at our mill';
+    const advance =
+      args.advanceAmount != null && args.advanceAmount > 0
+        ? `Rs ${fmtInr(args.advanceAmount)} in all`
+        : `${args.advancePct}% of the value at the base rate`;
+    return sendToPartyAndInternal(
+      {
+        templateKey: 'UNFIXED_CONTRACT_BOOKED',
+        mediaUrl: args.document.url,
+        documentFilename: args.document.filename,
+        language: args.language,
+        variables: [
+          args.partyName,
+          args.contractNo,
+          fmtDate(args.dealDate),
+          (args.agreedQtyKg / 1000).toFixed(3),
+          String(args.baseRate),
+          basis,
+          advance,
+          fmtDate(args.fixDeadline),
+        ],
+        relatedType: 'UNFIXED_CONTRACT',
+        relatedId: args.contractId,
+      },
+      args.phones
+    );
+  },
+
+  /** Booking confirmation to the buyer when a fixed-price sale contract is created. */
+  async sendSaleContractBooked(args: {
+    /** The contract PDF - the template's DOCUMENT header, so it is mandatory. */
+    document: { url: string; filename: string };
+    buyerName: string;
+    phones: Array<string | null | undefined>;
+    contractNo: string;
+    dealDate: Date;
+    product: string;
+    totalQtyKg: number;
+    monthlyQtyKg: number;
+    startMonthLabel: string;
+    ratePerKg: number;
+    priceType: 'BASE' | 'DELIVERY';
+    gstExempt: boolean;
+    dueDays: number | null;
+    contractId: string;
+    language?: WaLanguage | null;
+  }) {
+    const basis = `${args.priceType === 'BASE' ? 'ex-factory, your lorry' : 'delivered, freight included'}, ${
+      args.gstExempt ? 'no GST' : 'GST extra'
+    }`;
+    const payment = args.dueDays && args.dueDays > 0 ? `within ${args.dueDays} days of each invoice` : 'on receipt of each invoice';
+    return sendToPartyAndInternal(
+      {
+        templateKey: 'SALE_CONTRACT_BOOKED',
+        mediaUrl: args.document.url,
+        documentFilename: args.document.filename,
+        language: args.language,
+        variables: [
+          args.buyerName,
+          args.contractNo,
+          fmtDate(args.dealDate),
+          args.product,
+          (args.totalQtyKg / 1000).toFixed(3),
+          (args.monthlyQtyKg / 1000).toFixed(3),
+          args.startMonthLabel,
+          args.ratePerKg.toFixed(2),
+          basis,
+          payment,
+        ],
+        relatedType: 'SALE_CONTRACT',
+        relatedId: args.contractId,
+      },
+      args.phones
+    );
+  },
+
+  /** Loading code sheet (PDF) → transporter; both agency numbers get it. */
+  async sendTransportCodeSheet(args: {
+    transporterName: string;
+    phones: Array<string | null | undefined>;
+    rangeLabel: string;
+    lorries: number;
+    totalKg: number;
+    transportId: string;
+    document: { url: string; filename: string };
+  }) {
+    const t = args.totalKg / 1000;
+    return sendToPartyAndInternal(
+      {
+        templateKey: 'TRANSPORT_CODE_SHEET',
+        variables: [
+          args.transporterName,
+          args.rangeLabel,
+          String(args.lorries),
+          Number.isInteger(t) ? String(t) : t.toFixed(2),
+        ],
+        mediaUrl: args.document.url,
+        documentFilename: args.document.filename,
+        relatedType: 'TRANSPORT',
+        relatedId: args.transportId,
+      },
+      args.phones
+    );
+  },
+
+  /** E-invoiced credit / debit note (PDF) → party. */
+  async sendGstNote(args: {
+    partyName: string;
+    phones: Array<string | null | undefined>;
+    kind: 'CREDIT' | 'DEBIT';
+    noteNumber: string;
+    noteDate: Date;
+    againstInvoice: string | null;
+    reason: string;
+    taxableValue: number;
+    gstAmount: number;
+    totalAmount: number;
+    noteId: string;
+    language?: WaLanguage | null;
+    document: { url: string; filename: string };
+  }) {
+    const amt = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return sendToPartyAndInternal(
+      {
+        templateKey: 'GST_NOTE',
+        language: args.language,
+        variables: [
+          args.partyName,
+          args.kind === 'CREDIT' ? 'Credit Note' : 'Debit Note',
+          args.noteNumber,
+          fmtDate(args.noteDate),
+          args.againstInvoice?.trim() || 'General adjustment',
+          args.reason.replace(/\s+/g, ' ').trim() || '-',
+          amt(args.taxableValue),
+          amt(args.gstAmount),
+          amt(args.totalAmount),
+        ],
+        mediaUrl: args.document.url,
+        documentFilename: args.document.filename,
+        relatedType: args.kind === 'CREDIT' ? 'CREDIT_NOTE' : 'DEBIT_NOTE',
+        relatedId: args.noteId,
       },
       args.phones
     );

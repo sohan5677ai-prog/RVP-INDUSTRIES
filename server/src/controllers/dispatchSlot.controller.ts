@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
 import { whatsappService } from '../services/whatsapp.service.js';
+import { uploadBufferToStorage } from '../lib/upload.js';
+import { getCompanyProfileRow } from './settings.controller.js';
+import { renderCodeSheetPdf, codeSheetTotals, type CodeSheetSlot } from '../lib/codeSheetPdf.js';
 import {
   ACTIVE_SLOT_STATUSES,
   LOADING_POINTS,
@@ -404,4 +407,72 @@ export async function sendDispatchIndent(req: Request, res: Response) {
     message,
     transport: transportDto,
   });
+}
+
+const codeSheetSchema = z.object({
+  transportId: z.string().min(1),
+  from: z.string(),
+  to: z.string(),
+  /** As shown on screen, e.g. "17 Nov onwards" or "17 Nov - 23 Nov". */
+  rangeLabel: z.string().trim().min(1).max(60),
+});
+
+/**
+ * POST /dispatch-slots/code-sheet/whatsapp - one transporter's live loading
+ * codes for the range, rendered as the code sheet PDF and sent on the
+ * rvp_transport_code_sheet template to both agency numbers.
+ */
+export async function sendCodeSheetWhatsapp(req: Request, res: Response) {
+  const body = codeSheetSchema.parse(req.body);
+  const fromDate = parseSlotDate(body.from);
+  const toDate = parseSlotDate(body.to);
+  if (toDate < fromDate) throw new HttpError(400, '"to" cannot be before "from"');
+  const transport = await prisma.transport.findUnique({
+    where: { id: body.transportId },
+    select: { id: true, name: true, phone: true, phone2: true },
+  });
+  if (!transport) throw new HttpError(404, 'Transporter not found');
+  if (!transport.phone && !transport.phone2) throw new HttpError(400, `${transport.name} has no phone number on file`);
+
+  const slots = await prisma.dispatchSlot.findMany({
+    where: {
+      transportId: transport.id,
+      date: { gte: fromDate, lte: toDate },
+      status: { in: [...ACTIVE_SLOT_STATUSES] },
+    },
+    orderBy: [{ date: 'asc' }, { seq: 'asc' }],
+    include: SLOT_INCLUDE,
+  });
+  if (slots.length === 0) throw new HttpError(400, `No live loading codes for ${transport.name} in this range`);
+
+  const sheetSlots: CodeSheetSlot[] = slots.map((s) => ({
+    code: s.code,
+    date: s.date,
+    vehicleClassKg: s.vehicleClassKg,
+    loadingPoint: s.loadingPoint,
+    destination: s.saleOrder.destination,
+    product: s.saleOrder.product,
+    lorryNumber: s.lorryNumber,
+  }));
+  const profile = await getCompanyProfileRow();
+  const buffer = await renderCodeSheetPdf(
+    { name: profile.name || 'RVP Industries', address: profile.address, contact: profile.contact, pincode: profile.pincode, gstin: profile.gstin },
+    transport.name,
+    body.rangeLabel,
+    sheetSlots,
+  );
+  const filename = `Loading-Codes-${transport.name.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}.pdf`;
+  const url = await uploadBufferToStorage(buffer, 'application/pdf', '.pdf');
+  const { lorries, totalKg } = codeSheetTotals(sheetSlots);
+  const result = await whatsappService.sendTransportCodeSheet({
+    transporterName: transport.name,
+    phones: [transport.phone, transport.phone2],
+    rangeLabel: body.rangeLabel,
+    lorries,
+    totalKg,
+    transportId: transport.id,
+    document: { url, filename },
+  });
+  if (!result.ok && !result.skipped) throw new HttpError(502, result.error ?? 'WhatsApp send failed');
+  res.json(result);
 }

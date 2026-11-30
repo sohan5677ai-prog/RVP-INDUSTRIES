@@ -16,6 +16,7 @@ import {
   saleContractPdf,
   saveSaleContractTerms,
   sendMonthlyNow,
+  sendConfirmationNow,
   unlinkSaleOrder,
   updateSaleContract,
 } from '../controllers/saleContract.controller.js';
@@ -42,5 +43,6 @@ router.get('/sale-contracts/:id/terms', asyncHandler(getSaleContractTerms));
 router.put('/sale-contracts/:id/terms', asyncHandler(saveSaleContractTerms));
 router.get('/sale-contracts/:id/pdf', asyncHandler(saleContractPdf));
 router.post('/sale-contracts/:id/send-whatsapp', asyncHandler(sendMonthlyNow));
+router.post('/sale-contracts/:id/send-confirmation', asyncHandler(sendConfirmationNow));
 
 export default router;

@@ -358,6 +358,11 @@ export default function SaleContractsPage() {
     onSuccess: (r) => (r.ok ? toast.success('Sent on WhatsApp') : toast.info(r.error ?? 'WhatsApp send skipped')),
     onError: (e: Error) => toast.error(getErrorMessage(e)),
   });
+  const confirmMutation = useMutation({
+    mutationFn: (id: string) => api<{ ok: boolean; skipped?: boolean; error?: string }>(`/sale-contracts/${id}/send-confirmation`, { method: 'POST' }),
+    onSuccess: (r) => (r.ok ? toast.success('Contract confirmation sent on WhatsApp') : toast.info(r.error ?? 'WhatsApp send skipped')),
+    onError: (e: Error) => toast.error(getErrorMessage(e)),
+  });
 
   // ── Link existing orders ──
   const [linkFor, setLinkFor] = useState<Contract | null>(null);
@@ -492,7 +497,7 @@ export default function SaleContractsPage() {
                       <ExpandPanel colSpan={COLS}>
                         <ContractDetail
                           c={c}
-                          busy={bookMutation.isPending || reopenMutation.isPending || waMutation.isPending || unlinkMutation.isPending}
+                          busy={bookMutation.isPending || reopenMutation.isPending || waMutation.isPending || confirmMutation.isPending || unlinkMutation.isPending}
                           onEdit={() => void openEdit(c)}
                           onTerms={() => void openEdit(c, 'terms')}
                           onDelete={() => { if (window.confirm(`Delete ${c.contractNo}? Its empty monthly orders are deleted too.`)) deleteMutation.mutate(c.id); }}
@@ -500,6 +505,7 @@ export default function SaleContractsPage() {
                           onReopen={() => reopenMutation.mutate(c.id)}
                           onBook={() => bookMutation.mutate(c.id)}
                           onWhatsapp={() => waMutation.mutate(c.id)}
+                          onConfirmation={() => confirmMutation.mutate(c.id)}
                           onLink={() => { setLinkFor(c); setLinkSel(new Set()); }}
                           onUnlink={(o) => { if (window.confirm(`Remove ${o.orderNumber ?? 'this order'} from ${c.contractNo}? The order itself stays.`)) unlinkMutation.mutate({ id: c.id, orderId: o.id }); }}
                         />
@@ -731,7 +737,7 @@ export default function SaleContractsPage() {
 // ── Detail ──────────────────────────────────────────────────────────────────
 
 function ContractDetail({
-  c, busy, onEdit, onTerms, onDelete, onClose, onReopen, onBook, onWhatsapp, onLink, onUnlink,
+  c, busy, onEdit, onTerms, onDelete, onClose, onReopen, onBook, onWhatsapp, onConfirmation, onLink, onUnlink,
 }: {
   c: Contract;
   busy: boolean;
@@ -742,6 +748,7 @@ function ContractDetail({
   onReopen: () => void;
   onBook: () => void;
   onWhatsapp: () => void;
+  onConfirmation: () => void;
   onLink: () => void;
   onUnlink: (o: ContractOrder) => void;
 }) {
@@ -752,6 +759,7 @@ function ContractDetail({
       <div className="flex flex-wrap gap-2">
         {canBook && <Button size="sm" disabled={busy} onClick={onBook}><Truck className="h-4 w-4" /> Book an order this month</Button>}
         <Button size="sm" variant="outline" onClick={() => void openPdf(c)}><FileText className="h-4 w-4" /> Contract PDF</Button>
+        {active && <Button size="sm" variant="outline" disabled={busy} onClick={onConfirmation}><WhatsAppIcon className="h-4 w-4" /> Send confirmation</Button>}
         {active && <Button size="sm" variant="outline" disabled={busy} onClick={onWhatsapp}><WhatsAppIcon className="h-4 w-4" /> Send month’s quantity</Button>}
         {active && <Button size="sm" variant="outline" onClick={onLink}><Link2 className="h-4 w-4" /> Link existing orders</Button>}
         <Button size="sm" variant="ghost" onClick={onEdit}><Pencil className="h-4 w-4" /> Edit</Button>

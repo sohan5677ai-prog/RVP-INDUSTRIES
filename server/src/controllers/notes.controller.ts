@@ -12,6 +12,8 @@ import { creditNoteEmailHtml, debitNoteEmailHtml } from '../lib/emailTemplates.j
 import { TaxproService } from '../services/taxpro.service.js';
 import { qrPngBuffer } from '../lib/qrcode.js';
 import { z } from 'zod';
+import { whatsappService } from '../services/whatsapp.service.js';
+import { uploadBufferToStorage } from '../lib/upload.js';
 
 async function runTaxpro<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -321,6 +323,37 @@ export async function sendNoteEmailById(kind: Kind, id: string) {
     cc: brokerEmail ? [brokerEmail] : undefined,
     bcc: companyBcc ? [companyBcc] : undefined,
   });
+}
+
+/**
+ * POST /credit-notes/:id/whatsapp (and debit) - the note PDF to the party on
+ * the e_invoice template (document header). Office copy rides along as usual.
+ */
+export function whatsappNote(kind: Kind) {
+  return async (req: Request, res: Response) => {
+    const { row, pdfData } = await buildNotePdfData(kind, req.params.id);
+    if (!row.party.phone && !row.party.phone2) throw new HttpError(400, `${row.party.name} has no phone number on file`);
+    const buffer = await renderNotePdf(pdfData);
+    const filename = `${row.noteNumber.replace(/\//g, '-')}.pdf`;
+    const url = await uploadBufferToStorage(buffer, 'application/pdf', '.pdf');
+    const result = await whatsappService.sendGstNote({
+      partyName: row.party.name,
+      phones: [row.party.phone, row.party.phone2],
+      kind,
+      noteNumber: row.noteNumber,
+      noteDate: row.noteDate,
+      againstInvoice: pdfData.originalInvoiceNumber ?? null,
+      reason: row.reason,
+      taxableValue: Number(row.taxableValue),
+      gstAmount: Number(row.gstAmount),
+      totalAmount: Number(row.totalAmount),
+      noteId: row.id,
+      language: row.party.waLanguage,
+      document: { url, filename },
+    });
+    if (!result.ok && !result.skipped) throw new HttpError(502, result.error ?? 'WhatsApp send failed');
+    res.json(result);
+  };
 }
 
 export function emailNote(kind: Kind) {

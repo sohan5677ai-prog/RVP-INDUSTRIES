@@ -10,6 +10,7 @@ import {
   unconfirmDispatchSlot,
   previewDispatchIndent,
   sendDispatchIndent,
+  sendCodeSheetWhatsapp,
 } from '../controllers/dispatchSlot.controller.js';
 
 const router = Router();
@@ -18,6 +19,7 @@ const router = Router();
 router.get('/dispatch-slots/backlog', asyncHandler(listDispatchBacklog));
 router.get('/dispatch-slots/indent', asyncHandler(previewDispatchIndent));
 router.post('/dispatch-slots/indent', asyncHandler(sendDispatchIndent));
+router.post('/dispatch-slots/code-sheet/whatsapp', asyncHandler(sendCodeSheetWhatsapp));
 
 router.get('/dispatch-slots', asyncHandler(listDispatchSlots));
 router.post('/dispatch-slots', asyncHandler(createDispatchSlot));

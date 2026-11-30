@@ -481,6 +481,12 @@ export default function UnfixedContractsPage() {
     onError: (e: Error) => toast.error(getErrorMessage(e)),
   });
 
+  const confirmationMutation = useMutation({
+    mutationFn: (id: string) => api<{ ok: boolean; skipped?: boolean; error?: string }>(`/unfixed-contracts/${id}/send-confirmation`, { method: 'POST' }),
+    onSuccess: (r) => (r.ok ? toast.success('Contract confirmation sent on WhatsApp') : toast.info(r.error ?? 'WhatsApp send skipped')),
+    onError: (e: Error) => toast.error(getErrorMessage(e)),
+  });
+
   const counts = {
     OPEN: contracts.filter((c) => c.status !== 'FIXED').length,
     FIXED: contracts.filter((c) => c.status === 'FIXED').length,
@@ -648,7 +654,8 @@ export default function UnfixedContractsPage() {
                         onFix={() => openFix(c)}
                         onCancelFix={() => { setCancelFor(c); setCancelReason(''); }}
                         onStatement={() => statementMutation.mutate(c.id)}
-                        busy={deliveryMutation.isPending || unlinkMutation.isPending || statementMutation.isPending}
+                        onConfirmation={() => confirmationMutation.mutate(c.id)}
+                        busy={deliveryMutation.isPending || unlinkMutation.isPending || statementMutation.isPending || confirmationMutation.isPending}
                       />
                     </ExpandPanel>
                   )}
@@ -1037,7 +1044,7 @@ async function openContractPdf(c: Contract) {
 // ── Expanded row ─────────────────────────────────────────────────────────────
 
 function ContractDetail({
-  c, isAdmin, busy, onEdit, onDelete, onLink, onUnlink, onDelivery, onPay, onFix, onCancelFix, onStatement,
+  c, isAdmin, busy, onEdit, onDelete, onLink, onUnlink, onDelivery, onPay, onFix, onCancelFix, onStatement, onConfirmation,
 }: {
   c: Contract;
   isAdmin: boolean;
@@ -1051,6 +1058,7 @@ function ContractDetail({
   onFix: () => void;
   onCancelFix: () => void;
   onStatement: () => void;
+  onConfirmation: () => void;
 }) {
   return (
     <div className="space-y-6">
@@ -1086,6 +1094,9 @@ function ContractDetail({
         )}
         <Button size="sm" variant="outline" onClick={onPay}><Wallet className="h-4 w-4" /> Record payment</Button>
         <Button size="sm" variant="outline" onClick={() => void openContractPdf(c)}><FileText className="h-4 w-4" /> Contract PDF</Button>
+        {c.status !== 'FIXED' && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={onConfirmation}><WhatsAppIcon className="h-4 w-4" /> Send confirmation</Button>
+        )}
         {c.status === 'FIXED' && (
           <>
             <Button size="sm" variant="outline" disabled={busy} onClick={onStatement}><WhatsAppIcon className="h-4 w-4" /> Send statement</Button>

@@ -24,6 +24,7 @@ import {
 } from './marketPrice.service.js';
 import { istHour24 } from '../lib/istDate.js';
 import { destinationRatesFor, saveDestinationQuote } from './pappuDestination.service.js';
+import { insightLines } from './marketInsights.service.js';
 
 /**
  * The WhatsApp side of daily market prices:
@@ -217,6 +218,13 @@ export async function processMarketPriceReply(log: { id: string; from: string | 
     msg += `${msg ? '\n\n' : ''}⚠️ Moved more than ${SANITY_LIMIT_PCT}% from the last price, so held:\n${held.join('\n')}\nReply *YES* to confirm, or send the corrected price.`;
   }
   if (parsed.prices.WHITE_PAPPU != null || quoted.length) msg += await destinationLines(day);
+  if (saved.length) {
+    try {
+      msg += await insightLines();
+    } catch (err) {
+      logger.error('[market-price] could not add insight lines to the reply', err);
+    }
+  }
   msg += await stillMissingLine(day);
   await reply(from, msg.trim());
   return true;

@@ -16,6 +16,7 @@ import {
 import { REMINDER_SLOTS, currentSlot, runMarketPriceReminder } from '../services/marketPriceWhatsapp.service.js';
 import { templateId } from '../services/whatsapp.service.js';
 import { pappuDestinations, saveDestinationQuote } from '../services/pappuDestination.service.js';
+import { marketInsights } from '../services/marketInsights.service.js';
 
 async function actorName(req: Request): Promise<string | null> {
   if (!req.user?.userId) return null;
@@ -274,4 +275,9 @@ export async function deletePriceEvent(req: Request, res: Response) {
 export async function remindNow(_req: Request, res: Response) {
   const result = await runMarketPriceReminder(currentSlot() ?? REMINDER_SLOTS[0], { force: true });
   res.json(result);
+}
+
+/** GET /market-prices/insights - crushing margin inputs, stock at market, hold-or-sell, contract exposure. */
+export async function getMarketInsights(_req: Request, res: Response) {
+  res.json(await marketInsights());
 }

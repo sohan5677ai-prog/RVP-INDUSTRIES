@@ -15,6 +15,7 @@ import {
 } from '../services/marketPrice.service.js';
 import { REMINDER_SLOTS, currentSlot, runMarketPriceReminder } from '../services/marketPriceWhatsapp.service.js';
 import { templateId } from '../services/whatsapp.service.js';
+import { pappuDestinations, saveDestinationQuote } from '../services/pappuDestination.service.js';
 
 async function actorName(req: Request): Promise<string | null> {
   if (!req.user?.userId) return null;
@@ -49,7 +50,12 @@ function dailyWeighted(rows: Array<{ at: Date; rate: number; kg: number }>) {
     .sort((a, b) => a.day.localeCompare(b.day));
 }
 
-/** Our own black-seed buying (POs) and pappu selling (sale orders), per day. */
+/**
+ * Our own black-seed buying (POs) and pappu selling (sale orders), per day.
+ * Pappu selling is the ex-factory net-back (rate − booked freight/kg), the same
+ * basis as the typed white-pappu price; `sellingByDest` keeps each
+ * destination's delivered rate for that destination's chart.
+ */
 async function ownTradeAverages() {
   const [pos, sales] = await Promise.all([
     prisma.purchaseOrder.findMany({
@@ -60,12 +66,22 @@ async function ownTradeAverages() {
     }),
     prisma.saleOrder.findMany({
       where: { product: 'PAPPU' },
-      select: { saleDate: true, ratePerKg: true, tonnageKg: true },
+      select: { saleDate: true, ratePerKg: true, tonnageKg: true, freightCharge: true, priceType: true, destination: true },
     }),
   ]);
+  const netBack = (s: (typeof sales)[number]) =>
+    Number(s.ratePerKg) - (s.priceType === 'BASE' || s.tonnageKg <= 0 ? 0 : Number(s.freightCharge) / s.tonnageKg);
+  const byDest = new Map<string, typeof sales>();
+  for (const s of sales) {
+    if (s.priceType === 'BASE' || !s.destination) continue;
+    byDest.set(s.destination, [...(byDest.get(s.destination) ?? []), s]);
+  }
   return {
     buying: dailyWeighted(pos.map((p) => ({ at: p.poDate, rate: Number(p.pricePerKg), kg: p.tonnageKg }))),
-    selling: dailyWeighted(sales.map((s) => ({ at: s.saleDate, rate: Number(s.ratePerKg), kg: s.tonnageKg }))),
+    selling: dailyWeighted(sales.map((s) => ({ at: s.saleDate, rate: netBack(s), kg: s.tonnageKg }))),
+    sellingByDest: Object.fromEntries(
+      [...byDest.entries()].map(([d, list]) => [d, dailyWeighted(list.map((s) => ({ at: s.saleDate, rate: Number(s.ratePerKg), kg: s.tonnageKg })))])
+    ),
   };
 }
 
@@ -76,12 +92,14 @@ async function ownTradeAverages() {
  */
 export async function getMarketPrices(_req: Request, res: Response) {
   const today = todayIst();
-  const [rows, events, own, missing, reminders] = await Promise.all([
+  const [rows, events, own, missing, reminders, destinations, quotes] = await Promise.all([
     prisma.marketPrice.findMany({ orderBy: [{ day: 'asc' }, { commodity: 'asc' }] }),
     prisma.marketPriceEvent.findMany({ orderBy: { day: 'asc' } }),
     ownTradeAverages(),
     missingCommodities(today),
     prisma.marketPriceReminder.findMany({ where: { day: today }, orderBy: { sentAt: 'asc' } }),
+    pappuDestinations(),
+    prisma.marketPriceQuote.findMany({ orderBy: [{ day: 'asc' }, { destination: 'asc' }] }),
   ]);
   res.json({
     today,
@@ -97,6 +115,8 @@ export async function getMarketPrices(_req: Request, res: Response) {
     })),
     events,
     own,
+    destinations,
+    quotes: quotes.map((q) => ({ day: q.day, destination: q.destination, rate: Number(q.rate), source: q.source, enteredBy: q.enteredBy })),
     reminder: {
       slots: REMINDER_SLOTS,
       missing,
@@ -112,6 +132,8 @@ const saveDaySchema = z.object({
   blackSeed: rateField,
   whitePappu: rateField,
   note: z.string().max(300).nullable().optional(),
+  /** White-pappu delivered rates quoted for destinations (null clears a quote). */
+  destinations: z.record(z.string(), z.number().positive().max(100000).nullable()).optional(),
 });
 
 /** PUT /market-prices/:day { blackSeed?, whitePappu? } - null clears; an omitted field is untouched. */
@@ -128,6 +150,13 @@ export async function saveMarketPriceDay(req: Request, res: Response) {
     if (rate === undefined) continue;
     if (rate === null) await deleteMarketPrice(commodity, day);
     else await saveMarketPrice({ commodity, day, rate, source: 'MANUAL', by, note: body.note ?? null });
+  }
+  if (body.destinations) {
+    const known = new Set((await prisma.freightRate.findMany({ select: { destination: true } })).map((f) => f.destination));
+    for (const [destination, rate] of Object.entries(body.destinations)) {
+      if (!known.has(destination)) throw new HttpError(400, `Unknown destination "${destination}" - add it under Settings → Freight first.`);
+      await saveDestinationQuote({ day, destination, rate, source: 'MANUAL', by });
+    }
   }
   res.json({ ok: true, day });
 }

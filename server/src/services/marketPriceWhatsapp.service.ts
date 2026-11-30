@@ -23,6 +23,7 @@ import {
   todayIst,
 } from './marketPrice.service.js';
 import { istHour24 } from '../lib/istDate.js';
+import { destinationRatesFor, saveDestinationQuote } from './pappuDestination.service.js';
 
 /**
  * The WhatsApp side of daily market prices:
@@ -106,7 +107,7 @@ export async function runMarketPriceReminder(slot: number, opts: { force?: boole
   // Template variables cannot carry line breaks, so the fallback is one line.
   const fallbackText =
     `${attempt}: today's (${fmtDayKey(day)}) market price for ${missingText} is not entered yet. ` +
-    `Reply with e.g. BS 92.50 WP 128 (rupees per kg) or enter it in the ERP under Market Prices.` +
+    `Reply with e.g. BS 38.50 WP 48 (rupees per kg; pappu is the ex-factory rate, add e.g. BARSHI 50 to quote a destination) or enter it in the ERP under Market Prices.` +
     (slot >= LAST_SLOT && !opts.force ? ' This is the last reminder for today.' : '');
 
   const results = await Promise.all(
@@ -175,9 +176,14 @@ export async function processMarketPriceReply(log: { id: string; from: string | 
     return true;
   }
 
-  const parsed = parsePriceReply(text);
+  const destNames = (await prisma.freightRate.findMany({ select: { destination: true } })).map((f) => f.destination);
+  const parsed = parsePriceReply(text, destNames);
   if (!parsed) return false;
   if (!(await isInternalSender(from))) return false;
+
+  for (const [destination, rate] of Object.entries(parsed.quotes)) {
+    await saveDestinationQuote({ day, destination, rate, source: 'WHATSAPP', by: from.slice(-10) });
+  }
 
   const saved: string[] = [];
   const held: string[] = [];
@@ -203,12 +209,31 @@ export async function processMarketPriceReply(log: { id: string; from: string | 
 
   let msg = '';
   if (saved.length) msg += `✅ Saved today's market price:\n${saved.join('\n')}`;
+  const quoted = Object.entries(parsed.quotes);
+  if (quoted.length && !saved.length && !held.length) {
+    msg += `✅ Saved quoted pappu rate(s): ${quoted.map(([d, r]) => `${d} ${fmtRate(r)}`).join(', ')}`;
+  }
   if (held.length) {
     msg += `${msg ? '\n\n' : ''}⚠️ Moved more than ${SANITY_LIMIT_PCT}% from the last price, so held:\n${held.join('\n')}\nReply *YES* to confirm, or send the corrected price.`;
   }
+  if (parsed.prices.WHITE_PAPPU != null || quoted.length) msg += await destinationLines(day);
   msg += await stillMissingLine(day);
-  await reply(from, msg);
+  await reply(from, msg.trim());
   return true;
+}
+
+/**
+ * Today's pappu rate for each destination we actually sell to, best net-back
+ * first, so the team can spot a wrong one and see where to send the next lorry.
+ */
+async function destinationLines(day: string): Promise<string> {
+  const { exFactory, rates } = await destinationRatesFor(day);
+  const active = rates.filter((r) => r.rate != null && (r.orders > 0 || r.kind === 'QUOTED'));
+  if (!active.length) return '';
+  active.sort((a, b) => (b.netBack ?? 0) - (a.netBack ?? 0));
+  const lines = active.map((r, i) => `${i === 0 ? '⭐ ' : ''}${r.destination}: ${fmtRate(r.rate!)}${r.kind === 'QUOTED' ? ' (quoted)' : ''}`);
+  const head = exFactory != null ? `\n\n📍 Pappu by destination (ex-factory ${fmtRate(exFactory)}):` : `\n\n📍 Pappu quoted:`;
+  return `${head}\n${lines.join('\n')}\n⭐ = best after freight`;
 }
 
 async function stillMissingLine(day: string): Promise<string> {

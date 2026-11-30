@@ -34,6 +34,32 @@ describe('parsePriceReply', () => {
   });
 });
 
+describe('parsePriceReply with destinations', () => {
+  const DESTS = ['Surat', 'Barshi', 'Barshi - 1', 'Silvassa', 'Silvassa - 1', 'Nagar', 'Ahilyanagar'];
+
+  it('reads the ex-factory rate plus quoted destinations', () => {
+    const r = parsePriceReply('WP 48 BARSHI 49.5 surat: 51', DESTS);
+    expect(r?.prices).toEqual({ WHITE_PAPPU: 48 });
+    expect(r?.quotes).toEqual({ Barshi: 49.5, Surat: 51 });
+  });
+
+  it('keeps numbered variants apart from the base name', () => {
+    expect(parsePriceReply('WP 48 Barshi-1 49 Barshi 50', DESTS)?.quotes).toEqual({ 'Barshi - 1': 49, Barshi: 50 });
+    expect(parsePriceReply('pappu 48 ahilyanagar 50 nagar 49', DESTS)?.quotes).toEqual({ Ahilyanagar: 50, Nagar: 49 });
+  });
+
+  it('accepts black seed with pappu quotes in one message', () => {
+    const r = parsePriceReply('BS 38 WP 48 Silvassa 51', DESTS);
+    expect(r?.prices).toEqual({ BLACK_SEED: 38, WHITE_PAPPU: 48 });
+    expect(r?.quotes).toEqual({ Silvassa: 51 });
+  });
+
+  it('never reads a destination without the word pappu', () => {
+    expect(parsePriceReply('Surat 28', DESTS)).toBeNull();
+    expect(parsePriceReply('BS 38 Surat 51', DESTS)).toBeNull();
+  });
+});
+
 describe('isYes', () => {
   it('accepts a bare confirmation only', () => {
     expect(isYes('YES')).toBe(true);

@@ -167,6 +167,8 @@ export interface ParsedPriceReply {
   prices: Partial<Record<MarketCommodity, number>>;
   /** True when a figure looked like ₹/quintal and was divided by 100. */
   perQuintal: MarketCommodity[];
+  /** White-pappu delivered rates quoted per destination. */
+  quotes: Record<string, number>;
 }
 
 const KEYS: Array<{ commodity: MarketCommodity; re: RegExp }> = [
@@ -174,35 +176,67 @@ const KEYS: Array<{ commodity: MarketCommodity; re: RegExp }> = [
   { commodity: 'WHITE_PAPPU', re: /\b(?:w\.?\s?p\.?|white\s*pappu|whitepappu|pappu)\b/i },
 ];
 
+const PRICE_NUM = String.raw`\s*(?:[:=\-–]|is|@)?\s*(?:₹|rs\.?|inr)?\s*(\d{1,5}(?:\.\d{1,4})?)`;
+const PAPPU_WORD = /\b(?:w\.?\s?p\.?|white\s*pappu|whitepappu|pappu)\b/i;
+
+/** A ₹/quintal figure (≥ 1000) read as ₹/kg. */
+const perKg = (n: number) => (n >= 1000 ? Math.round((n / 100) * 10000) / 10000 : n);
+
+/** "Barshi - 1" → /barshi\s*-\s*1\b/ - spacing-tolerant, case-insensitive. */
+function destinationPattern(name: string): string {
+  const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return name
+    .trim()
+    .split(/\s*-\s*/)
+    .map((part) => part.split(/\s+/).map(esc).join(String.raw`\s*`))
+    .join(String.raw`\s*-\s*`);
+}
+
 /**
- * Read "BS 92.5 WP 128", "Black seed - 92.50, Pappu: 128", "bs ₹92 / wp rs 128"
+ * Read "BS 92.5 WP 48", "Black seed - 92.50, Pappu: 48", "bs ₹92 / wp rs 48"
  * and the like. Each keyword must be followed (within a few symbols) by its
- * number. Returns null when the message is not a price reply at all.
+ * number. With `destinations` (the Settings freight list), a white-pappu reply
+ * may also quote destinations: "WP 48 BARSHI 49.5 SURAT 51". A destination is
+ * only read when the message also names pappu, so "Surat 28" alone is never a
+ * price. Returns null when the message is not a price reply at all.
  */
-export function parsePriceReply(raw: string): ParsedPriceReply | null {
-  const text = raw.replace(/[*_~]/g, ' ').replace(/,(?=\d{3}\b)/g, '');
+export function parsePriceReply(raw: string, destinations: string[] = []): ParsedPriceReply | null {
+  let text = raw.replace(/[*_~]/g, ' ').replace(/,(?=\d{3}\b)/g, '');
   // Only a short, price-only message counts. A forwarded lorry booking ("black
   // seed 30 ton, KA01...") or a long chat must fall through to the other
   // inbound handlers untouched.
-  if (text.length > 80) return null;
+  if (text.length > 160) return null;
   if (/\b(?:tons?|tonnes?|mt|kgs?|lorry|lorries|bags?|truck|vehicle|freight|load)\b/i.test(text)) return null;
+
+  const quotes: Record<string, number> = {};
+  if (destinations.length && PAPPU_WORD.test(text)) {
+    // Longest names first, and each match is cut out, so "Barshi - 1" is never
+    // also read as "Barshi".
+    for (const d of [...destinations].sort((a, b) => b.length - a.length)) {
+      const m = new RegExp(String.raw`\b` + destinationPattern(d) + String.raw`\b` + PRICE_NUM, 'i').exec(text);
+      if (!m) continue;
+      const n = Number(m[1]);
+      if (!(n > 0)) continue;
+      quotes[d] = perKg(n);
+      text = text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length);
+    }
+  }
+
   const prices: ParsedPriceReply['prices'] = {};
   const perQuintal: MarketCommodity[] = [];
   for (const { commodity, re } of KEYS) {
-    const m = new RegExp(`${re.source}\\s*(?:[:=\\-–]|is|@)?\\s*(?:₹|rs\\.?|inr)?\\s*(\\d{1,5}(?:\\.\\d{1,4})?)`, 'i').exec(text);
+    const m = new RegExp(`${re.source}${PRICE_NUM}`, 'i').exec(text);
     if (!m) continue;
-    let n = Number(m[1]);
+    const n = Number(m[1]);
     if (!Number.isFinite(n) || n <= 0) continue;
-    if (n >= 1000) {
-      n = Math.round((n / 100) * 10000) / 10000;
-      perQuintal.push(commodity);
-    }
-    prices[commodity] = n;
+    if (n >= 1000) perQuintal.push(commodity);
+    prices[commodity] = perKg(n);
   }
   const found = Object.keys(prices).length;
-  // Every number in the message must be one of the prices read.
-  if (!found || (text.match(/\d+(?:\.\d+)?/g) ?? []).length !== found) return null;
-  return { prices, perQuintal };
+  // Every number left in the message must be one of the prices read.
+  if (!found && !Object.keys(quotes).length) return null;
+  if ((text.match(/\d+(?:\.\d+)?/g) ?? []).length !== found) return null;
+  return { prices, perQuintal, quotes };
 }
 
 export function isYes(raw: string): boolean {

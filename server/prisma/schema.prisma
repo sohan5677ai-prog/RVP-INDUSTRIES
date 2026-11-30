@@ -3749,3 +3749,21 @@ model MarketPriceReminder {
 
   @@unique([day, slot])
 }
+
+/// A white-pappu rate QUOTED for one delivery destination on one day - only the
+/// exceptions. Every other destination's rate is calculated as the day's
+/// ex-factory price (MarketPrice WHITE_PAPPU) + freight to that destination
+/// (FreightRate) + its usual premium learned from our pappu sale orders.
+model MarketPriceQuote {
+  id          String            @id @default(cuid())
+  day         String // yyyy-mm-dd, IST
+  destination String // FreightRate.destination
+  rate        Decimal           @db.Decimal(12, 4) // delivered ₹ per kg
+  source      MarketPriceSource @default(MANUAL)
+  enteredBy   String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([day, destination])
+  @@index([destination, day])
+}

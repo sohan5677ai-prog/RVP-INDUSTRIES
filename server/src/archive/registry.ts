@@ -86,6 +86,7 @@ const MASTERS: ArchiveModel[] = [
     note: 'GSP credentials stripped on export, preserved on the live row.' },
   { name: 'ProductTaxInfo', delegate: 'productTaxInfo', cls: 'MASTER', order: 90 },
   { name: 'TallyLedgerMap', delegate: 'tallyLedgerMap', cls: 'MASTER', order: 100 },
+  { name: 'QualityParameter', delegate: 'qualityParameter', cls: 'MASTER', order: 105 },
 ];
 
 // ── Classes T / D / L / S: the year's own rows ──────────────────────────────
@@ -192,6 +193,10 @@ const TABLES: ArchiveModel[] = [
   { name: 'Gstr2bEntry', delegate: 'gstr2bEntry', cls: 'DERIVED', order: 377,
     scopeVia: (r) => ({ import: { uploadedAt: between(r) } }) },
   { name: 'PrintJob', delegate: 'printJob', cls: 'LOG', order: 378, dateField: 'createdAt' },
+  // Unloading inspection of a lorry: belongs to the year it was opened in.
+  { name: 'QualityInspection', delegate: 'qualityInspection', cls: 'TXN', order: 379, dateField: 'createdAt' },
+  { name: 'QualityMedia', delegate: 'qualityMedia', cls: 'DERIVED', order: 379,
+    scopeVia: (r) => ({ inspection: { createdAt: between(r) } }) },
   { name: 'WishBroadcast', delegate: 'wishBroadcast', cls: 'LOG', order: 380, dateField: 'createdAt' },
 ];
 

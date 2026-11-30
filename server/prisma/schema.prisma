@@ -622,6 +622,7 @@ model Party {
   reminderSchedule      PartyReminderSchedule?
   addresses             PartyAddress[]
   internalWeightRecords InternalWeightRecord[]
+  qualityInspections    QualityInspection[]
 
   @@index([type])
   @@index([name])
@@ -759,56 +760,57 @@ model TransportFreightRate {
 }
 
 model PurchaseOrder {
-  id                String                  @id @default(cuid())
-  poNumber          String?                 @unique
-  poDate            DateTime
-  party             Party                   @relation(fields: [partyId], references: [id])
-  partyId           String
-  pricePerKg        Decimal                 @db.Decimal(12, 2) // approx
+  id                 String                  @id @default(cuid())
+  poNumber           String?                 @unique
+  poDate             DateTime
+  party              Party                   @relation(fields: [partyId], references: [id])
+  partyId            String
+  pricePerKg         Decimal                 @db.Decimal(12, 2) // approx
   // Whether pricePerKg is quoted at the supplier's location (BASE) or landed at
   // our location (DELIVERY). Some suppliers quote one, some the other.
-  priceType         PriceType               @default(DELIVERY)
+  priceType          PriceType               @default(DELIVERY)
   // Coarse intended destination for this PO's stock, set when the order is placed.
   // STOCK-bound POs are held OUT of the Order Planner's pending pool (not sellable)
   // until their lorry is actually stocked in - the real landing spot is chosen at
   // stock-in (loadingLocation). A STOCK-planned lorry stocked into RVP at arrival
   // still flows into the planner, because the arrived band keys off the real
   // stock-in location, not this flag. Defaults to RVP so existing POs are unaffected.
-  plannedLocation   PlannedLocation         @default(RVP)
-  hasGst            Boolean                 @default(false)
-  gstAmount         Decimal                 @default(0) @db.Decimal(14, 2)
-  tonnageKg         Int // approx, in kg
-  actualTonnageKg   Int? // actual arrived weight in kg (set at stock-in)
-  lorryCount        Int? // approx number of lorries ordered
+  plannedLocation    PlannedLocation         @default(RVP)
+  hasGst             Boolean                 @default(false)
+  gstAmount          Decimal                 @default(0) @db.Decimal(14, 2)
+  tonnageKg          Int // approx, in kg
+  actualTonnageKg    Int? // actual arrived weight in kg (set at stock-in)
+  lorryCount         Int? // approx number of lorries ordered
   // Links all per-lorry POs created together from one order, so they can be
   // grouped back into a single logical order in the UI.
-  poGroupId         String?
-  status            POStatus                @default(PENDING)
-  expectedYieldPct  Decimal                 @default(60) @db.Decimal(5, 2)
-  createdBy         String
-  createdAt         DateTime                @default(now())
-  stockIns          StockIn[]
-  allocations       SaleAllocation[]
+  poGroupId          String?
+  status             POStatus                @default(PENDING)
+  expectedYieldPct   Decimal                 @default(60) @db.Decimal(5, 2)
+  createdBy          String
+  createdAt          DateTime                @default(now())
+  stockIns           StockIn[]
+  qualityInspections QualityInspection[]
+  allocations        SaleAllocation[]
   /// Transporter bookings filed against this requirement - the lorries on
   /// their way here. Normally one; more than one means a lorry was swapped.
-  inboundBookings   TransportConfirmation[]
+  inboundBookings    TransportConfirmation[]
   // PO-number components: poNumber = "{poSeriesKey}/{poSerial}/{poFy}" per lorry.
   // A poGroupId batch's collapsed display range is derived from min/max poSerial
   // across its members. Null on legacy/KNM_BATCH rows that predate this scheme.
-  poSeriesKey       String?
-  poSerial          Int?
-  poFy              String?
+  poSeriesKey        String?
+  poSerial           Int?
+  poFy               String?
   // The short code handed to the transporter when this lorry is asked for:
   // DDMON-NN, the same shape the sale-side DispatchSlot already uses, and for
   // the same reason - it is what the transporter quotes back on the first line
   // of his WhatsApp reply, so a booking lands on THIS purchase order instead of
   // being guessed at from the lorry number. Null until a requirement is issued.
-  requirementCode   String?                 @unique
+  requirementCode    String?                 @unique
   // Set when this lorry belongs to an UNFIXED-price deal. The PO itself is
   // priced at the contract's base rate (the floor); the price difference is
   // settled once, on the contract, when the party fixes the rate.
-  unfixedContractId String?
-  unfixedContract   UnfixedContract?        @relation(fields: [unfixedContractId], references: [id])
+  unfixedContractId  String?
+  unfixedContract    UnfixedContract?        @relation(fields: [unfixedContractId], references: [id])
 
   // Party ledger + planner group/filter POs by supplier; index the FK so those
   // GROUP BY / WHERE partyId scans stay index-driven as the table grows.
@@ -978,19 +980,19 @@ model EmailLog {
 }
 
 model StockIn {
-  id                  String             @id @default(cuid())
-  purchaseOrder       PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id])
+  id                  String              @id @default(cuid())
+  purchaseOrder       PurchaseOrder       @relation(fields: [purchaseOrderId], references: [id])
   purchaseOrderId     String
   arrivalDate         DateTime
   lorryNumber         String
   invoiceNumber       String // invoice number (e.g. "69")
-  rvpFirstWeightKg    Int                @default(0) // RVP weighbridge: loaded/gross weight
-  rvpSecondWeightKg   Int                @default(0) // RVP weighbridge: empty/tare weight
+  rvpFirstWeightKg    Int                 @default(0) // RVP weighbridge: loaded/gross weight
+  rvpSecondWeightKg   Int                 @default(0) // RVP weighbridge: empty/tare weight
   rvpKataKg           Int // Net weight from our weighbridge (RVP Kata) = first - second
   // Direct net entry (spot/URP): the operator typed the RVP net straight in with no
   // separate tare weighment, so rvpFirstWeightKg holds the net and rvpKataKg = it.
   // Persisted so edits keep the net as-is instead of recomputing first − second (→ 0).
-  directNet           Boolean            @default(false)
+  directNet           Boolean             @default(false)
   billingWeightKg     Int // invoice tonnage
   // Rate (Rs/kg) the party actually printed on their GST invoice, when it differs
   // from the PO price. Some suppliers quote us a DELIVERY (landed) price but bill
@@ -998,13 +1000,13 @@ model StockIn {
   // claim - is lower than billingWeightKg x PO price. Null = billed at the PO price.
   // It moves the TAX BASE ONLY: the payable and the seed's landed cost stay on the
   // PO price, because we still pay the party the full delivery rate.
-  billingRatePerKg    Decimal?           @db.Decimal(12, 2)
+  billingRatePerKg    Decimal?            @db.Decimal(12, 2)
   partyKataKg         Int // party weighbridge
   invoiceFileUrl      String // uploaded invoice
-  loadingLocation     String             @default("RVP")
+  loadingLocation     String              @default("RVP")
   // Inward freight (₹) captured at arrival, only for BASE-priced POs (DELIVERY
   // already includes it). Carried into Purchase.freightCharge and capitalised.
-  freightCharge       Decimal            @default(0) @db.Decimal(12, 2)
+  freightCharge       Decimal             @default(0) @db.Decimal(12, 2)
   // Whole-vehicle tonnage (kg) the inward freight is spread over. Set when the lorry
   // is SHARED between parties: freight/kg = freightCharge / freightTonnageKg, and this
   // party's landed price = base + that rate. Null → single-party lorry, so the basis
@@ -1013,7 +1015,7 @@ model StockIn {
   // Ticked when the party arrived in their OWN vehicle (no third-party lorry).
   // At verification the lorry's ₹80/t hamali share - normally recovered from the
   // transporter - is instead deducted from the party's net payable.
-  selfVehicle         Boolean            @default(false)
+  selfVehicle         Boolean             @default(false)
   // Inward E-Way Bill details (for URP / unregistered supplier inward supplies)
   ewbNumber           String?
   ewbDate             DateTime?
@@ -1026,9 +1028,10 @@ model StockIn {
   ewbTransDocNo       String?
   ewbTransDocDate     DateTime?
   weighbridgeTicketId String?
-  weighbridgeTicket   WeighbridgeTicket? @relation(fields: [weighbridgeTicketId], references: [id])
-  createdAt           DateTime           @default(now())
+  weighbridgeTicket   WeighbridgeTicket?  @relation(fields: [weighbridgeTicketId], references: [id])
+  createdAt           DateTime            @default(now())
   purchase            Purchase?
+  qualityInspections  QualityInspection[]
 
   @@index([purchaseOrderId])
   @@index([arrivalDate])
@@ -3861,4 +3864,110 @@ model MarketDigest {
   ok         Boolean
   error      String?
   sentAt     DateTime @default(now())
+}
+
+// ── Quality inspection (black-seed unloading) ───────────────────────────────
+// The hamali team opens a one-time link while a lorry is unloaded, shoots a
+// guided set of photos/videos and rates the load; owners review and approve,
+// and (phase 2) the party receives a report card over WhatsApp. Media bytes
+// live in a PRIVATE Supabase bucket and never pass through Render: the phone
+// uploads straight to a signed upload URL and viewers get short-lived signed
+// read URLs. Retention (phase 3) purges videos/full photos, keeping the rows.
+
+enum QualityInspectionStatus {
+  AWAITING_UPLOAD
+  RESHOOT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  SENT_TO_PARTY
+}
+
+enum QualityMediaKind {
+  PHOTO
+  VIDEO
+}
+
+model QualityInspection {
+  id               String                  @id @default(cuid())
+  purchaseOrderId  String
+  purchaseOrder    PurchaseOrder           @relation(fields: [purchaseOrderId], references: [id])
+  partyId          String
+  party            Party                   @relation(fields: [partyId], references: [id])
+  // Unloading usually happens before the stock-in row exists (the net weight
+  // needs the empty-lorry weighment), so this is linked later by PO + lorry.
+  stockInId        String?
+  stockIn          StockIn?                @relation(fields: [stockInId], references: [id])
+  lorryNumber      String
+  status           QualityInspectionStatus @default(AWAITING_UPLOAD)
+  // sha256 of the link token; the raw token only ever lives in the link.
+  tokenHash        String?                 @unique
+  tokenExpiresAt   DateTime?
+  // { [QualityParameter.key]: 1..5 } - current (owner-adjusted) ratings.
+  ratings          Json                    @default("{}")
+  // What the inspector submitted, kept untouched when an owner overrides.
+  inspectorRatings Json?
+  totalBags        Int?
+  damagedBags      Int?
+  wetBags          Int?
+  inspectorName    String?
+  inspectorRemarks String?
+  score            Int? // 0-100, weighted
+  grade            String? // A/B/C/D
+  ownerRemarks     String?
+  reshootReason    String?
+  rejectReason     String?
+  deductionKg      Int?
+  deductionAmount  Decimal?                @db.Decimal(12, 2)
+  submittedAt      DateTime?
+  reviewedBy       String?
+  approvedAt       DateTime?
+  createdBy        String?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  media            QualityMedia[]
+
+  @@index([status])
+  @@index([purchaseOrderId])
+  @@index([partyId])
+  @@index([stockInId])
+  @@index([createdAt])
+}
+
+model QualityMedia {
+  id              String            @id @default(cuid())
+  inspectionId    String
+  inspection      QualityInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  kind            QualityMediaKind
+  slot            String // shot-list slot key, e.g. "plate", "damaged"
+  storagePath     String            @unique
+  thumbPath       String?
+  mime            String
+  bytes           Int               @default(0)
+  durationSec     Float?
+  capturedAt      DateTime?
+  // False until the phone confirms the upload and the server has sniffed it.
+  uploaded        Boolean           @default(false)
+  includeInReport Boolean           @default(true)
+  purgedAt        DateTime?
+  createdAt       DateTime          @default(now())
+
+  @@index([inspectionId])
+  @@index([uploaded, createdAt])
+}
+
+/// A rating the inspector gives (Neatness, Holes/Damage, ...). Editable by
+/// owners so a new parameter needs no code change. Weight feeds the score.
+model QualityParameter {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  label     String
+  labelHi   String?
+  labelBn   String?
+  hint      String?
+  weight    Int      @default(1)
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

@@ -48,6 +48,14 @@ const KNOWN_PUBLIC = new Set([
   'GET /api/system/maintenance/status',
   'POST /api/subscription/webhook',
   'POST /api/webhooks/resend',
+  // Hamali team quality-inspection page: authorised by an unguessable link token
+  // (stored hashed, one lorry, 24 h expiry, retired on approval) and rate limited.
+  // Hands out signed storage upload URLs only; media never passes through Render.
+  'GET /api/public/quality/:token',
+  'POST /api/public/quality/:token/uploads',
+  'POST /api/public/quality/:token/uploads/:mediaId/complete',
+  'DELETE /api/public/quality/:token/uploads/:mediaId',
+  'POST /api/public/quality/:token/submit',
   'GET /api/webhooks/whatsapp',
   'POST /api/webhooks/whatsapp',
   'POST /api/webhooks/whatsapp/jobs/:job',

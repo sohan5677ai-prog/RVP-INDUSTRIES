@@ -1,0 +1,40 @@
+import { Router, type RequestHandler } from 'express';
+import { asyncHandler } from '../lib/asyncHandler.js';
+import {
+  approveQualityInspection,
+  createQualityInspection,
+  deleteQualityInspection,
+  getQualityInspection,
+  getQualityOptions,
+  getQualityParameters,
+  getQualitySummary,
+  listQualityInspections,
+  rejectQualityInspection,
+  renewQualityLink,
+  requestReshoot,
+  reviewQualityInspection,
+  saveQualityParameters,
+} from '../controllers/qualityInspection.controller.js';
+
+const router = Router();
+
+// Responses carry signed URLs for the private quality-media bucket; keep the
+// global /api/files rewrite away from them (see middleware/fileUrlRewrite.ts).
+const ownUrls: RequestHandler = (_req, res, next) => { res.locals.skipFileUrlRewrite = true; next(); };
+router.use('/quality-inspections', ownUrls);
+
+router.get('/quality-inspections', asyncHandler(listQualityInspections));
+router.get('/quality-inspections/options', asyncHandler(getQualityOptions));
+router.get('/quality-inspections/summary', asyncHandler(getQualitySummary));
+router.post('/quality-inspections', asyncHandler(createQualityInspection));
+router.get('/quality-inspections/:id', asyncHandler(getQualityInspection));
+router.patch('/quality-inspections/:id', asyncHandler(reviewQualityInspection));
+router.post('/quality-inspections/:id/link', asyncHandler(renewQualityLink));
+router.post('/quality-inspections/:id/reshoot', asyncHandler(requestReshoot));
+router.post('/quality-inspections/:id/approve', asyncHandler(approveQualityInspection));
+router.post('/quality-inspections/:id/reject', asyncHandler(rejectQualityInspection));
+router.delete('/quality-inspections/:id', asyncHandler(deleteQualityInspection));
+router.get('/quality-parameters', asyncHandler(getQualityParameters));
+router.put('/quality-parameters', asyncHandler(saveQualityParameters));
+
+export default router;

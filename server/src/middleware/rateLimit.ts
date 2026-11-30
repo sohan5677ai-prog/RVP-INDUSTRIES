@@ -73,3 +73,16 @@ export const bulkImportLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many bulk import uploads, please wait a moment.' },
 });
+
+/**
+ * Public quality-inspection page (token link, no session). A full inspection
+ * is ~30 calls (reserve + confirm per file), so this leaves room for retries
+ * on a bad network while still stopping token guessing.
+ */
+export const qualityPublicLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  limit: 150,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Wait a minute and try again.' },
+});

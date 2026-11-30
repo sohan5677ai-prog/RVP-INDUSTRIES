@@ -53,6 +53,7 @@ import {
   ShieldCheck,
   FileSignature,
   LineChart,
+  ClipboardCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth';
@@ -110,6 +111,7 @@ const sections: NavSection[] = [
       { to: '/verification', label: 'Verification', icon: BadgeCheck },
       { to: '/unfixed-contracts', label: 'Unfixed Contracts', icon: FileSignature },
       { to: '/market-prices', label: 'Market Prices', icon: LineChart },
+      { to: '/quality-inspections', label: 'Quality Inspections', icon: ClipboardCheck },
     ],
   },
   {

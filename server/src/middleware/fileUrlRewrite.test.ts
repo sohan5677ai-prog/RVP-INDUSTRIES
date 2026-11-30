@@ -8,7 +8,7 @@
  * mangling an unrelated string would be a far worse bug than the one it fixes.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { rewriteFileUrls } from './fileUrlRewrite.js';
+import { fileUrlRewrite, rewriteFileUrls } from './fileUrlRewrite.js';
 import { objectNameFromStored } from '../lib/fileAccessToken.js';
 
 const NAME = 'a'.repeat(32) + '.pdf';
@@ -108,5 +108,24 @@ describe('it must not break the response it rewrites', () => {
     expect(rewriteFileUrls('OK')).toBe('OK');
     expect(rewriteFileUrls(null)).toBeNull();
     expect(rewriteFileUrls(42)).toBe(42);
+  });
+});
+
+describe('routes that sign their own storage URLs', () => {
+  it('leaves the body untouched when res.locals.skipFileUrlRewrite is set', () => {
+    const sent: unknown[] = [];
+    const res = { locals: { skipFileUrlRewrite: true }, json: (b: unknown) => { sent.push(b); return res; } } as any;
+    fileUrlRewrite()({} as any, res, () => undefined);
+    const body = { uploadUrl: PUBLIC_URL };
+    res.json(body);
+    expect(sent[0]).toBe(body);
+  });
+
+  it('still rewrites when the flag is not set', () => {
+    const sent: any[] = [];
+    const res = { locals: {}, json: (b: unknown) => { sent.push(b); return res; } } as any;
+    fileUrlRewrite()({} as any, res, () => undefined);
+    res.json({ uploadUrl: PUBLIC_URL });
+    expect(sent[0].uploadUrl).not.toBe(PUBLIC_URL);
   });
 });

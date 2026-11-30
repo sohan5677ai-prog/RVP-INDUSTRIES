@@ -50,6 +50,8 @@ import supportRoutes from './support.routes.js';
 import userNoteRoutes from './userNote.routes.js';
 import roleRoutes from './role.routes.js';
 import auditRoutes from './audit.routes.js';
+import qualityInspectionRoutes from './qualityInspection.routes.js';
+import qualityPublicRoutes from './qualityPublic.routes.js';
 import { verifyWhatsAppWebhook, handleWhatsAppWebhook, runWhatsAppJob } from '../controllers/whatsapp.controller.js';
 import { handleResendWebhook } from '../controllers/resendWebhook.controller.js';
 import { verifyGpsWebhook, handleGpsPush } from '../controllers/gps.controller.js';
@@ -148,6 +150,9 @@ router.post('/webhooks/whatsapp', webhookLimiter, asyncHandler(handleWhatsAppWeb
 // CRON_SECRET inside the handler (like the webhook, no JWT).
 router.post('/webhooks/whatsapp/jobs/:job', webhookLimiter, asyncHandler(runWhatsAppJob));
 
+// Quality-inspection page for the hamali team: the link token is the auth.
+router.use('/public/quality', qualityPublicRoutes);
+
 // Subscription/licensing endpoints. Mounted BEFORE the global requireAuth and
 // the subscription gate: its Razorpay webhook is public (no JWT), and its
 // status/pay routes must stay reachable while the deployment is locked so the
@@ -234,6 +239,7 @@ router.use('/', privateLoanRoutes);
 router.use('/', unfixedContractRoutes);
 router.use('/', saleContractRoutes);
 router.use('/', marketPriceRoutes);
+router.use('/', qualityInspectionRoutes);
 router.use('/', manualHamaliCostRoutes);
 router.use('/', hamaliVerificationRoutes);
 router.use('/', poolReportRoutes);

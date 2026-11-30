@@ -84,6 +84,11 @@ export const ROUTE_RULES: readonly RouteRule[] = [
   { methods: REMOVE, path: '/unfixed-contracts/*', permission: 'purchase.delete' },
   { methods: WRITE, path: '/unfixed-contracts*', permission: 'purchase.manage' },
   // Daily market prices (black seed / white pappu) - a purchasing input.
+  { methods: READ, path: '/quality-inspections*', permission: 'purchase.view' },
+  { methods: REMOVE, path: '/quality-inspections/*', permission: 'purchase.delete' },
+  { methods: WRITE, path: '/quality-inspections*', permission: 'purchase.manage' },
+  { methods: READ, path: '/quality-parameters', permission: 'purchase.view' },
+  { methods: WRITE, path: '/quality-parameters', permission: 'purchase.manage' },
   { methods: READ, path: '/market-prices*', permission: 'purchase.view' },
   { methods: REMOVE, path: '/market-prices/*', permission: 'purchase.delete' },
   { methods: WRITE, path: '/market-prices*', permission: 'purchase.manage' },

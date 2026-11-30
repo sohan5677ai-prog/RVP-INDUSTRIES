@@ -1,0 +1,30 @@
+import { Router } from 'express';
+import { asyncHandler } from '../lib/asyncHandler.js';
+import { qualityPublicLimiter } from '../middleware/rateLimit.js';
+import {
+  completeInspectorUpload,
+  createInspectorUpload,
+  deleteInspectorUpload,
+  getInspectorView,
+  submitInspection,
+} from '../controllers/qualityInspection.controller.js';
+
+/**
+ * The hamali team's inspection page. No session: the unguessable link token
+ * (stored hashed, one lorry, 24 h) is the authorization. Mounted ahead of the
+ * global requireAuth. Media never passes through here - these calls only hand
+ * out signed upload URLs and confirm uploads.
+ */
+const router = Router();
+router.use(qualityPublicLimiter);
+// Signed upload/read URLs for the private quality-media bucket must reach the
+// phone untouched (see middleware/fileUrlRewrite.ts).
+router.use((_req, res, next) => { res.locals.skipFileUrlRewrite = true; next(); });
+
+router.get('/:token', asyncHandler(getInspectorView));
+router.post('/:token/uploads', asyncHandler(createInspectorUpload));
+router.post('/:token/uploads/:mediaId/complete', asyncHandler(completeInspectorUpload));
+router.delete('/:token/uploads/:mediaId', asyncHandler(deleteInspectorUpload));
+router.post('/:token/submit', asyncHandler(submitInspection));
+
+export default router;

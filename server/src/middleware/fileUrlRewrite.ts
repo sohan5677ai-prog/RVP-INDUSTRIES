@@ -102,6 +102,11 @@ export function fileUrlRewrite() {
   return (_req: Request, res: Response, next: NextFunction) => {
     const sendJson = res.json.bind(res);
     res.json = (body: unknown) => {
+      // A route that hands out its own signed storage URLs for another bucket
+      // (quality inspection: signed upload/read URLs on the private
+      // quality-media bucket) opts out - rewriting those into /api/files
+      // links would point them at the invoice bucket and break them.
+      if (res.locals.skipFileUrlRewrite) return sendJson(body);
       try {
         return sendJson(rewriteFileUrls(body));
       } catch (err) {

@@ -1,0 +1,225 @@
+import type { MarketCommodity } from '@prisma/client';
+import { prisma } from '../lib/prisma.js';
+import { logger } from '../lib/logger.js';
+import {
+  normalizeWhatsAppNumber,
+  resolveAlertRecipients,
+  resolveOwnerNumber,
+  sendSessionTextMessage,
+  sendWhatsAppTemplate,
+  templateId,
+  fmtDateTime,
+} from './whatsapp.service.js';
+import {
+  COMMODITY_LABEL,
+  SANITY_LIMIT_PCT,
+  fmtRate,
+  isYes,
+  missingCommodities,
+  parsePriceReply,
+  pctChange,
+  previousPrice,
+  saveMarketPrice,
+  todayIst,
+} from './marketPrice.service.js';
+import { istHour24 } from '../lib/istDate.js';
+
+/**
+ * The WhatsApp side of daily market prices:
+ *  - the 11/12/1/2 o'clock reminder to the internal members until both prices are in;
+ *  - reading their reply ("BS 92.5 WP 128") straight into the price table.
+ */
+
+/** IST hours a reminder goes out at. The last one also reaches the owner. */
+export const REMINDER_SLOTS = [11, 12, 13, 14] as const;
+const LAST_SLOT = REMINDER_SLOTS[REMINDER_SLOTS.length - 1];
+
+const slotLabel = (h: number) => `${h > 12 ? h - 12 : h}:00 ${h >= 12 ? 'PM' : 'AM'}`;
+
+/** dd-MMM-yyyy for a yyyy-mm-dd key. */
+function fmtDayKey(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${String(d).padStart(2, '0')}-${months[m - 1]}-${y}`;
+}
+
+async function isInternalSender(from: string): Promise<boolean> {
+  const digits = from.replace(/\D/g, '').slice(-10);
+  if (digits.length < 10) return false;
+  const pool = [...(await resolveAlertRecipients()), await resolveOwnerNumber(), process.env.WHATSAPP_TEST_NUMBER ?? null];
+  return pool.some((p) => p && p.replace(/\D/g, '').slice(-10) === digits);
+}
+
+/** Who the reminder goes to: the alert members, plus the owner on the last slot. */
+async function reminderRecipients(slot: number): Promise<string[]> {
+  const list = await resolveAlertRecipients();
+  if (slot >= LAST_SLOT) {
+    const owner = normalizeWhatsAppNumber(await resolveOwnerNumber());
+    if (owner && !list.includes(owner)) list.push(owner);
+  }
+  return list;
+}
+
+export interface ReminderResult {
+  day: string;
+  slot: number;
+  status: 'sent' | 'not-needed' | 'already-sent' | 'failed' | 'no-recipients';
+  missing: string[];
+  recipients: number;
+  error?: string;
+}
+
+/**
+ * Send one reminder slot for today if any price is still missing. The slot is
+ * claimed in MarketPriceReminder BEFORE sending, so the boot catch-up and the
+ * cron firing together can never double-send. `force` re-sends a slot (manual
+ * "Remind now" from the page) under a separate slot number.
+ */
+export async function runMarketPriceReminder(slot: number, opts: { force?: boolean } = {}): Promise<ReminderResult> {
+  const day = todayIst();
+  const missing = await missingCommodities(day);
+  const missingLabels = missing.map((c) => COMMODITY_LABEL[c]);
+  if (!missing.length) return { day, slot, status: 'not-needed', missing: [], recipients: 0 };
+
+  // A manual send uses slot 100+n so it never blocks a scheduled one.
+  let claimSlot = slot;
+  if (opts.force) {
+    const manual = await prisma.marketPriceReminder.count({ where: { day, slot: { gte: 100 } } });
+    claimSlot = 100 + manual;
+  }
+  const recipients = await reminderRecipients(slot);
+  if (!recipients.length) return { day, slot, status: 'no-recipients', missing: missingLabels, recipients: 0 };
+
+  let claim;
+  try {
+    claim = await prisma.marketPriceReminder.create({
+      data: { day, slot: claimSlot, missing: missingLabels.join(', '), recipients: recipients.length, ok: false },
+    });
+  } catch {
+    return { day, slot, status: 'already-sent', missing: missingLabels, recipients: 0 };
+  }
+
+  const scheduledIndex = REMINDER_SLOTS.indexOf(slot as (typeof REMINDER_SLOTS)[number]);
+  const attempt = opts.force ? 'Manual reminder' : `Reminder ${scheduledIndex + 1} of ${REMINDER_SLOTS.length}`;
+  const missingText = missingLabels.join(' & ');
+  const useOwn = Boolean(templateId('MARKET_PRICE_REMINDER'));
+  // Template variables cannot carry line breaks, so the fallback is one line.
+  const fallbackText =
+    `${attempt}: today's (${fmtDayKey(day)}) market price for ${missingText} is not entered yet. ` +
+    `Reply with e.g. BS 92.50 WP 128 (rupees per kg) or enter it in the ERP under Market Prices.` +
+    (slot >= LAST_SLOT && !opts.force ? ' This is the last reminder for today.' : '');
+
+  const results = await Promise.all(
+    recipients.map((to) =>
+      useOwn
+        ? sendWhatsAppTemplate({
+            templateKey: 'MARKET_PRICE_REMINDER',
+            to,
+            variables: [fmtDayKey(day), missingText, attempt],
+            relatedType: 'MARKET_PRICE_REMINDER',
+            relatedId: claim.id,
+          })
+        : sendWhatsAppTemplate({
+            templateKey: 'INBOUND_MESSAGE',
+            to,
+            variables: ['RVP Market Price Reminder', fmtDateTime(new Date()), fallbackText],
+            relatedType: 'MARKET_PRICE_REMINDER',
+            relatedId: claim.id,
+          })
+    )
+  );
+  const ok = results.some((r) => r.ok);
+  const error = ok ? undefined : results.find((r) => r.error)?.error ?? 'Send failed';
+  await prisma.marketPriceReminder.update({ where: { id: claim.id }, data: { ok, error: error ?? null } });
+  logger.info(`[market-price] ${day} slot ${claimSlot}: ${ok ? 'sent' : `failed (${error})`} - missing ${missingText}`);
+  return { day, slot, status: ok ? 'sent' : 'failed', missing: missingLabels, recipients: recipients.length, error };
+}
+
+/** The scheduled slot "now" falls in, or null outside the reminder window. */
+export function currentSlot(now = new Date()): number | null {
+  const h = istHour24(now);
+  if (h < REMINDER_SLOTS[0]) return null;
+  // After the last slot the day's reminders are over - a late boot sends nothing.
+  if (h > LAST_SLOT) return null;
+  return h;
+}
+
+/**
+ * Handle an inbound WhatsApp message as a price reply. Returns true when it was
+ * one (or a YES to a held price), so the other inbound handlers skip it.
+ */
+export async function processMarketPriceReply(log: { id: string; from: string | null; text: string | null }): Promise<boolean> {
+  const from = log.from;
+  const text = (log.text ?? '').trim();
+  if (!from || !text) return false;
+
+  const day = todayIst();
+
+  if (isYes(text)) {
+    const pending = await prisma.marketPrice.findMany({ where: { day, status: 'PENDING' } });
+    if (!pending.length) return false;
+    if (!(await isInternalSender(from))) return false;
+    for (const p of pending) {
+      await saveMarketPrice({
+        commodity: p.commodity,
+        day,
+        rate: Number(p.rate),
+        source: 'WHATSAPP',
+        by: p.enteredBy,
+        phone: from,
+        note: `Confirmed by ${from.slice(-10)}`,
+      });
+    }
+    const lines = pending.map((p) => `${COMMODITY_LABEL[p.commodity]}: ${fmtRate(Number(p.rate))}`).join('\n');
+    await reply(from, `✅ Confirmed today's price:\n${lines}${await stillMissingLine(day)}`);
+    return true;
+  }
+
+  const parsed = parsePriceReply(text);
+  if (!parsed) return false;
+  if (!(await isInternalSender(from))) return false;
+
+  const saved: string[] = [];
+  const held: string[] = [];
+  for (const [commodity, rate] of Object.entries(parsed.prices) as Array<[MarketCommodity, number]>) {
+    const prev = await previousPrice(commodity, day);
+    const move = prev ? pctChange(prev.rate, rate) : 0;
+    const suspicious = prev != null && Math.abs(move) > SANITY_LIMIT_PCT;
+    const quintal = parsed.perQuintal.includes(commodity) ? ' (read as ₹/quintal ÷ 100)' : '';
+    await saveMarketPrice({
+      commodity,
+      day,
+      rate,
+      source: 'WHATSAPP',
+      status: suspicious ? 'PENDING' : 'CONFIRMED',
+      by: from.slice(-10),
+      phone: from,
+      note: log.id ? `WhatsApp log ${log.id}` : null,
+    });
+    const vs = prev ? ` (${move >= 0 ? '+' : ''}${move.toFixed(1)}% vs ${fmtRate(prev.rate)})` : '';
+    if (suspicious) held.push(`${COMMODITY_LABEL[commodity]}: ${fmtRate(rate)}${quintal}${vs}`);
+    else saved.push(`${COMMODITY_LABEL[commodity]}: ${fmtRate(rate)}${quintal}${vs}`);
+  }
+
+  let msg = '';
+  if (saved.length) msg += `✅ Saved today's market price:\n${saved.join('\n')}`;
+  if (held.length) {
+    msg += `${msg ? '\n\n' : ''}⚠️ Moved more than ${SANITY_LIMIT_PCT}% from the last price, so held:\n${held.join('\n')}\nReply *YES* to confirm, or send the corrected price.`;
+  }
+  msg += await stillMissingLine(day);
+  await reply(from, msg);
+  return true;
+}
+
+async function stillMissingLine(day: string): Promise<string> {
+  const missing = await missingCommodities(day);
+  return missing.length ? `\n\nStill needed today: ${missing.map((c) => COMMODITY_LABEL[c]).join(' & ')}.` : '';
+}
+
+async function reply(to: string, text: string) {
+  try {
+    await sendSessionTextMessage({ to, text, relatedType: 'MARKET_PRICE_REPLY' });
+  } catch (err) {
+    logger.error('[market-price] could not send the reply', err);
+  }
+}

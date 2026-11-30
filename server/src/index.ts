@@ -432,6 +432,12 @@ app.listen(port, "0.0.0.0", () => {
     .then(({ registerUnfixedContractCron }) => registerUnfixedContractCron())
     .catch((err) => logger.error("[unfixed-cron] failed to register:", err));
 
+  // Daily market prices: chase the internal members at 11/12/1/2 IST until
+  // today's black-seed and white-pappu prices are in.
+  import("./jobs/marketPriceJobs.js")
+    .then(({ registerMarketPriceCron }) => registerMarketPriceCron())
+    .catch((err) => logger.error("[market-price] failed to register:", err));
+
   // Nightly sweep that keeps the storage bucket from becoming an archive of
   // sent documents again. Deletes files unattended, so it says at boot whether
   // it is on, and records every run in the audit trail.

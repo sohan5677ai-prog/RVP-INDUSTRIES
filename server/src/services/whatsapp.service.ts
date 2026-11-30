@@ -135,6 +135,10 @@ export type WaTemplateKey =
   | 'HAMALI_SECOND_REMINDER' // hamali_remainder (Hindi): hamali incharge, lorry
   | 'INTERNAL_KATA_ALERT' // rvp_kata_alert (Utility, image header): vehicle, date, time, party, commodity, net weight
   | 'INBOUND_MESSAGE' // inbound_erp_alert (Utility, en, 3 vars: customer, time, query details)
+  // rvp_market_price_reminder (Utility, en, no header, 3 vars: date, missing
+  // commodities, reminder no.). Until its message_id is set, the reminder goes
+  // out on INBOUND_MESSAGE instead. See docs/whatsapp-market-price-template.md.
+  | 'MARKET_PRICE_REMINDER'
   // saleorder_directmsg (Utility, en, no header, 7 vars: buyer, order date, order
   // no, quantity MT, rate /KG, dispatch date, reference). The buyer's copy of a
   // sale order the moment it is booked. Note the template's STATIC labels - the

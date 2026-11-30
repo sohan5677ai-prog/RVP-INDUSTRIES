@@ -6,6 +6,7 @@ import { LedgerService } from '../services/ledger.service.js';
 import { postReversal } from '../services/reversal.service.js';
 import { whatsappService } from '../services/whatsapp.service.js';
 import { logger } from '../lib/logger.js';
+import { mirrorUnfixedRateToMarketPrice } from '../services/marketPrice.service.js';
 import { renderContractPdf } from '../lib/contractPdf.js';
 import {
   CONTRACT_PLACEHOLDERS,
@@ -767,6 +768,8 @@ async function writeDayRate(day: string, rate: number | null, by: string | null)
       });
     }
   });
+  // Same figure on the Market Prices page (kept for every year).
+  await mirrorUnfixedRateToMarketPrice(day, rate, by);
 }
 
 /** PUT /unfixed-contracts/market-rate - today's rate (the page's quick box). */

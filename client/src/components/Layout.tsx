@@ -52,6 +52,7 @@ import {
   History,
   ShieldCheck,
   FileSignature,
+  LineChart,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth';
@@ -108,6 +109,7 @@ const sections: NavSection[] = [
       { to: '/purchases', label: 'Stock in Detail', icon: Scale },
       { to: '/verification', label: 'Verification', icon: BadgeCheck },
       { to: '/unfixed-contracts', label: 'Unfixed Contracts', icon: FileSignature },
+      { to: '/market-prices', label: 'Market Prices', icon: LineChart },
     ],
   },
   {

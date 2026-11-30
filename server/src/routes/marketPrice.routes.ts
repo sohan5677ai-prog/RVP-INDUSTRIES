@@ -1,0 +1,25 @@
+import { Router } from 'express';
+import { asyncHandler } from '../lib/asyncHandler.js';
+import {
+  clearEstimatedPrices,
+  createPriceEvent,
+  deletePriceEvent,
+  estimateMarketPrices,
+  getMarketPrices,
+  importMarketPrices,
+  remindNow,
+  saveMarketPriceDay,
+} from '../controllers/marketPrice.controller.js';
+
+const router = Router();
+
+router.get('/market-prices', asyncHandler(getMarketPrices));
+router.post('/market-prices/import', asyncHandler(importMarketPrices));
+router.post('/market-prices/estimate', asyncHandler(estimateMarketPrices));
+router.delete('/market-prices/estimates', asyncHandler(clearEstimatedPrices));
+router.post('/market-prices/events', asyncHandler(createPriceEvent));
+router.delete('/market-prices/events/:id', asyncHandler(deletePriceEvent));
+router.post('/market-prices/remind-now', asyncHandler(remindNow));
+router.put('/market-prices/:day', asyncHandler(saveMarketPriceDay));
+
+export default router;

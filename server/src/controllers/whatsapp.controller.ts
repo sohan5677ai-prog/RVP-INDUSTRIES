@@ -41,6 +41,7 @@ import { uploadFileToStorage, uploadBufferToStorage } from '../lib/upload.js';
 import { computeBuyerDues, computePartyDues, invoiceListText } from '../services/salesDues.service.js';
 import { duesScope, runPartyPaymentReminderCore } from '../services/partyReminder.service.js';
 import { confirmDelivery } from '../services/delivery.service.js';
+import { processMarketPriceReply } from '../services/marketPriceWhatsapp.service.js';
 
 // ---------------------------------------------------------------------------
 // Inbound webhook (public - Fast2SMS calls this, no JWT)
@@ -1713,7 +1714,9 @@ export async function handleWhatsAppWebhook(req: Request, res: Response) {
     // cannot kill the in-flight OCR / notification promise.
     if (logRow) {
       try {
-        const handled = await processOwnerKataCommand(logRow);
+        // A short "BS 92.5 WP 128" from an internal member is today's market
+        // price; checked first because it is strict and cheap.
+        const handled = (await processMarketPriceReply(logRow)) || (await processOwnerKataCommand(logRow));
         if (!handled) {
           const kataHandled = await processDriverKataInbound(logRow);
           if (!kataHandled) {

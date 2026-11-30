@@ -95,6 +95,11 @@ const TABLES: ArchiveModel[] = [
   { name: 'UnfixedContract', delegate: 'unfixedContract', cls: 'SPANNING', order: 5 },
   // One row per day, read across years (a deadline or a 31-March lookup).
   { name: 'UnfixedMarketRate', delegate: 'unfixedMarketRate', cls: 'SPANNING', order: 6 },
+  // Daily market prices kept forever for multi-year trends and forecasts:
+  // snapshotted whole, never sliced by FY or cleared at year end.
+  { name: 'MarketPrice', delegate: 'marketPrice', cls: 'SPANNING', order: 7 },
+  { name: 'MarketPriceEvent', delegate: 'marketPriceEvent', cls: 'SPANNING', order: 7 },
+  { name: 'MarketPriceReminder', delegate: 'marketPriceReminder', cls: 'LOG', order: 7, dateField: 'sentAt' },
   { name: 'PurchaseOrder', delegate: 'purchaseOrder', cls: 'TXN', order: 10, dateField: 'poDate' },
   { name: 'StockIn', delegate: 'stockIn', cls: 'TXN', order: 20, dateField: 'arrivalDate' },
 

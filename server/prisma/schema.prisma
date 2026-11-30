@@ -3767,3 +3767,71 @@ model MarketPriceQuote {
   @@unique([day, destination])
   @@index([destination, day])
 }
+
+/// What a market-price alert watches for.
+enum MarketAlertKind {
+  ABOVE // price crosses up through `value`
+  BELOW // price crosses down through `value`
+  MOVE_PCT // day-on-day move of at least `value` %
+}
+
+/// A standing price alert, sent to the internal alert members on WhatsApp the
+/// first time it triggers on a day. Kept forever (SPANNING).
+model MarketPriceAlert {
+  id           String          @id @default(cuid())
+  commodity    MarketCommodity
+  kind         MarketAlertKind
+  value        Decimal         @db.Decimal(12, 4)
+  active       Boolean         @default(true)
+  note         String?
+  createdBy    String?
+  lastFiredDay String?
+  createdAt    DateTime        @default(now())
+}
+
+/// Every alert that actually went out, for the page's "recent alerts" list.
+model MarketPriceAlertEvent {
+  id        String          @id @default(cuid())
+  alertId   String?
+  commodity MarketCommodity
+  day       String
+  message   String
+  sentTo    Int
+  ok        Boolean
+  error     String?
+  createdAt DateTime        @default(now())
+
+  @@index([day])
+}
+
+/// One stored forecast: made on `madeOn` for `targetDay`. Scored once the real
+/// price for targetDay is in (actual, errorPct), which is how the page proves
+/// how far the forecasts can be trusted. Kept forever (SPANNING).
+model MarketPriceForecast {
+  id          String          @id @default(cuid())
+  commodity   MarketCommodity
+  madeOn      String // yyyy-mm-dd, IST
+  targetDay   String // yyyy-mm-dd, IST
+  horizonDays Int
+  predicted   Decimal         @db.Decimal(12, 4)
+  lower       Decimal         @db.Decimal(12, 4)
+  upper       Decimal         @db.Decimal(12, 4)
+  method      String
+  actual      Decimal?        @db.Decimal(12, 4)
+  errorPct    Decimal?        @db.Decimal(8, 3)
+  createdAt   DateTime        @default(now())
+
+  @@unique([commodity, madeOn, targetDay])
+  @@index([commodity, targetDay])
+}
+
+/// The Monday market summary (Gemini-written), one per IST week.
+model MarketDigest {
+  id         String   @id @default(cuid())
+  weekKey    String   @unique // Monday, yyyy-mm-dd IST
+  text       String
+  recipients Int
+  ok         Boolean
+  error      String?
+  sentAt     DateTime @default(now())
+}

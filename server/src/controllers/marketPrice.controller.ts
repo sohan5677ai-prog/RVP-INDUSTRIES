@@ -18,6 +18,10 @@ import { templateId } from '../services/whatsapp.service.js';
 import { destinationLanes, pappuDestinations, saveDestinationQuote } from '../services/pappuDestination.service.js';
 import { freightDestinationKey } from '../lib/transportFreight.js';
 import { marketInsights } from '../services/marketInsights.service.js';
+import { DEFAULT_ALERT_IDS, describeRule } from '../services/marketAlert.service.js';
+import { forecastView } from '../services/marketForecast.service.js';
+import { composeDigest, runWeeklyDigest } from '../services/marketDigest.service.js';
+import { destinationRatesFor } from '../services/pappuDestination.service.js';
 
 async function actorName(req: Request): Promise<string | null> {
   if (!req.user?.userId) return null;
@@ -286,4 +290,107 @@ export async function remindNow(_req: Request, res: Response) {
 /** GET /market-prices/insights - crushing margin inputs, stock at market, hold-or-sell, contract exposure. */
 export async function getMarketInsights(_req: Request, res: Response) {
   res.json(await marketInsights());
+}
+
+// ── Phase 3: alerts, forecast, weekly summary, order-form hints ──────────────
+
+/** GET /market-prices/outlook - alert rules + recent alerts, forecasts with their scorecard, weekly summaries. */
+export async function getMarketOutlook(_req: Request, res: Response) {
+  const [alerts, events, forecasts, digests] = await Promise.all([
+    prisma.marketPriceAlert.findMany({ orderBy: [{ commodity: 'asc' }, { createdAt: 'asc' }] }),
+    prisma.marketPriceAlertEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+    forecastView(),
+    prisma.marketDigest.findMany({ orderBy: { weekKey: 'desc' }, take: 8 }),
+  ]);
+  res.json({
+    alerts: alerts.map((a) => ({ ...a, value: Number(a.value), label: describeRule(a.kind, Number(a.value)) })),
+    events,
+    forecasts,
+    digests,
+    cronEnabled: process.env.WHATSAPP_CRON_ENABLED === 'true',
+  });
+}
+
+const alertSchema = z.object({
+  commodity: z.enum(['BLACK_SEED', 'WHITE_PAPPU']),
+  kind: z.enum(['ABOVE', 'BELOW', 'MOVE_PCT']),
+  value: z.number().positive().max(100000),
+  note: z.string().trim().max(120).nullable().optional(),
+});
+
+/** POST /market-prices/alerts */
+export async function createPriceAlert(req: Request, res: Response) {
+  const body = alertSchema.parse(req.body);
+  if (body.kind === 'MOVE_PCT' && body.value > 50) throw new HttpError(400, 'A daily move alert should be a % under 50.');
+  const row = await prisma.marketPriceAlert.create({ data: { ...body, note: body.note || null, createdBy: await actorName(req) } });
+  res.status(201).json(row);
+}
+
+/** PUT /market-prices/alerts/:id { active } */
+export async function updatePriceAlert(req: Request, res: Response) {
+  const { active } = z.object({ active: z.boolean() }).parse(req.body);
+  await prisma.marketPriceAlert.updateMany({ where: { id: String(req.params.id) }, data: { active } });
+  res.json({ ok: true });
+}
+
+/** DELETE /market-prices/alerts/:id */
+export async function deletePriceAlert(req: Request, res: Response) {
+  const id = String(req.params.id);
+  // A built-in rule is paused, not deleted - deleting it would let the boot seed bring it back.
+  if (Object.values(DEFAULT_ALERT_IDS).includes(id)) {
+    await prisma.marketPriceAlert.updateMany({ where: { id }, data: { active: false } });
+    return res.json({ ok: true, paused: true });
+  }
+  await prisma.marketPriceAlert.deleteMany({ where: { id } });
+  res.json({ ok: true });
+}
+
+/** POST /market-prices/digest/preview - write this week's summary without sending it. */
+export async function previewDigest(_req: Request, res: Response) {
+  res.json(await composeDigest());
+}
+
+/** POST /market-prices/digest/send - write and send now (replaces this week's). */
+export async function sendDigestNow(_req: Request, res: Response) {
+  res.json(await runWeeklyDigest({ force: true }));
+}
+
+const referenceSchema = z.object({
+  kind: z.enum(['SALE', 'PO']),
+  destination: z.string().max(80).optional(),
+  priceType: z.enum(['BASE', 'DELIVERY']).optional(),
+});
+
+/**
+ * GET /market-prices/reference?kind=SALE|PO&destination=&priceType= - the
+ * market price an order is compared with: pappu (ex-factory, or delivered at
+ * the buyer's destination) for a sale; black seed (delivered at our mill) for
+ * a PO. Only prices from the last 7 days count; older is no reference.
+ */
+export async function getMarketReference(req: Request, res: Response) {
+  const q = referenceSchema.parse(req.query);
+  const since = new Date(Date.now() - 7 * 86_400_000 + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const commodity: MarketCommodity = q.kind === 'SALE' ? 'WHITE_PAPPU' : 'BLACK_SEED';
+  const latest = await prisma.marketPrice.findFirst({
+    where: { commodity, day: { gte: since, lte: todayIst() }, status: 'CONFIRMED', source: { not: 'ESTIMATED' } },
+    orderBy: { day: 'desc' },
+  });
+  if (!latest) return res.json({ rate: null });
+  if (q.kind === 'PO') {
+    return res.json({ rate: Number(latest.rate), day: latest.day, basis: 'black seed, delivered at our mill', comparable: q.priceType !== 'BASE' });
+  }
+  if (q.priceType === 'BASE') {
+    return res.json({ rate: Number(latest.rate), day: latest.day, basis: 'white pappu, ex-factory', comparable: true });
+  }
+  if (!q.destination) {
+    // A delivered price cannot be held against the ex-factory rate until we know where it is delivered.
+    return res.json({ rate: Number(latest.rate), day: latest.day, basis: 'white pappu, ex-factory - pick the buyer for their delivered rate', comparable: false });
+  }
+  const key = freightDestinationKey(q.destination);
+  const { rates } = await destinationRatesFor(latest.day);
+  const lane = rates.find((r) => freightDestinationKey(r.destination) === key);
+  if (!lane || lane.rate == null) {
+    return res.json({ rate: Number(latest.rate), day: latest.day, basis: 'white pappu, ex-factory (no freight lane for this destination)', comparable: false });
+  }
+  res.json({ rate: lane.rate, day: latest.day, basis: `white pappu, delivered ${lane.destination}${lane.kind === 'QUOTED' ? ' (quoted)' : ''}`, comparable: true });
 }

@@ -196,39 +196,63 @@ export const HUSK_INCOME_META: { key: keyof HuskIncome; label: string }[] = [
 // dispatched tonnage; the four standalone reports (gunny/electricity/maintenance/
 // drawings) are read from their own tables. Used by the dashboard recovery card
 // and by the P&L page's husk pool.
-async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: HuskExpenses; income: HuskIncome }> {
+/** Half-open [from, to) window on a row's own business date. Omitted = all time. */
+export interface DateRange { from?: Date; to?: Date }
+
+function dateWhere(range: DateRange | undefined, field: string): Record<string, any> {
+  if (!range || (!range.from && !range.to)) return {};
+  const cond: Record<string, Date> = {};
+  if (range.from) cond.gte = range.from;
+  if (range.to) cond.lt = range.to;
+  return { [field]: cond };
+}
+
+/**
+ * One round of DB reads for the husk pool over `range`, row-level and with each
+ * row's business date, so `assembleHuskPool` can slice the same rows into any
+ * number of sub-periods without another trip to the database (the pool has only
+ * a handful of connections - one ranged pool per trend bucket would starve it).
+ */
+async function fetchHuskPoolRows(range?: DateRange) {
+  // Every source is filtered on its own business date (dispatch, purchase,
+  // transfer, voucher date, ...) so a ranged pool books each line in the period
+  // it happened. With no range the filters vanish and this is the all-time pool.
+  const W = (field: string) => dateWhere(range, field);
+  // Always a `where` (possibly `{}`, which matches everything) so Prisma's
+  // inferred arg types stay a single shape.
+  const ranged = (field: string): { where: Record<string, any> } => ({ where: W(field) });
   const [
     byproductDispatches,
-    freightOutwardAccount,
-    hamaliIncomeAccount,
+    freightLines,
+    hamaliIncomeLines,
     saleDispatchesForHamali,
     purchasesForHamali,
     hamaliRoundedRows,
-    manualByType,
+    manualRows,
     gunnyByDir,
-    electricityAgg,
-    maintenanceAgg,
-    miscExpenseAgg,
-    subscriptionAgg,
-    storageByKind,
-    drawingsByOwner,
-    interestByType,
+    electricityRows,
+    maintenanceRows,
+    miscExpenseRows,
+    subscriptionRows,
+    storageRows,
+    drawingRows,
+    interestRows,
     pappuRate,
     huskRate,
     wasteRate,
     customRates,
     shellTransfers,
     huskTransfers,
-    termLoanPrincipalAgg,
-    interestCapitalisedAgg,
-    interestPaidAgg,
-    otherIncomeAgg,
-    gunnySalesAgg,
-    privateLoanInterestAgg,
+    termLoanPrincipalRows,
+    stockTransferInterestRows,
+    loanRepaymentRows,
+    otherIncomeRows,
+    gunnySaleRows,
+    privateLoanInterestRows,
     brokerageDispatches,
     lockedShortageReceipts,
     issuedCreditNotes,
-    purchaseKataAgg,
+    purchaseKataRows,
     dustPurchasesForKata,
     saleDispatchesForKata,
     stockTransfersForKata,
@@ -237,73 +261,93 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
     companyProfile,
   ] = await Promise.all([
       prisma.saleDispatch.findMany({
-        where: { saleOrder: { product: { in: POOL_REVENUE_COST_CENTERS as any } } },
+        where: { saleOrder: { product: { in: POOL_REVENUE_COST_CENTERS as any } }, ...W('dispatchDate') },
         select: {
+          dispatchDate: true,
           weightKg: true,
           saleOrder: { select: { ratePerKg: true } },
         },
       }),
-      prisma.account.findUnique({ where: { code: '50050' }, select: { id: true } }),
-      prisma.account.findUnique({ where: { code: '40030' }, select: { id: true } }),
+      // Outward freight (50050) on the pool cost centres - see saleFreight below.
+      prisma.journalLine.findMany({
+        where: {
+          account: { code: '50050' },
+          costCenter: { in: POOL_REVENUE_COST_CENTERS },
+          ...(range ? { journalEntry: W('date') } : {}),
+        },
+        select: { debit: true, credit: true, journalEntry: { select: { date: true } } },
+      }),
+      // Hamali Income (40030) - see hamaliCompanyProfit below.
+      prisma.journalLine.findMany({
+        where: { account: { code: '40030' }, ...(range ? { journalEntry: W('date') } : {}) },
+        select: { debit: true, credit: true, journalEntry: { select: { date: true } } },
+      }),
       prisma.saleDispatch.findMany({
+        ...ranged('dispatchDate'),
         select: {
           id: true,
+          dispatchDate: true,
           weightKg: true,
           saleOrder: { select: { product: true } },
         },
       }),
       prisma.purchase.findMany({
+        ...ranged('purchaseDate'),
         select: {
           id: true,
+          purchaseDate: true,
           hamaliCharge: true,
           stockIn: { select: { lorryNumber: true } },
         },
       }),
       prisma.hamaliRoundedValue.findMany(),
-      (prisma.manualHamaliCost.groupBy as any)({ by: ['type'], _sum: { amount: true } }),
+      prisma.manualHamaliCost.findMany({ ...ranged('date'), select: { date: true, type: true, amount: true } }),
       // Purchases (debit) vs sales (credit); PAYMENT rows don't affect husk cost.
       // Read rows, not an aggregate: legacy entries have debit/credit = 0 and carry
       // the value in the old `amount`/`direction` pair, exactly as the Feroz Ledger
       // page falls back. Aggregating `debit` alone silently drops them.
-      prisma.gunnyBagEntry.findMany({ select: { type: true, direction: true, debit: true, credit: true, amount: true } }),
-      prisma.electricityBill.aggregate({ _sum: { amount: true } }),
-      prisma.maintenanceExpense.aggregate({ _sum: { amount: true } }),
-      prisma.miscExpense.aggregate({ _sum: { amount: true } }),
-      prisma.subscriptionCharge.aggregate({ _sum: { amount: true } }),
-      (prisma.storageMaintenanceExpense.groupBy as any)({ by: ['kind'], _sum: { amount: true } }),
-      (prisma.drawing.groupBy as any)({ by: ['owner'], _sum: { amount: true } }),
-      (prisma.interestCharge.groupBy as any)({ by: ['type'], _sum: { amount: true } }),
+      prisma.gunnyBagEntry.findMany({ ...ranged('date'), select: { date: true, type: true, direction: true, debit: true, credit: true, amount: true } }),
+      prisma.electricityBill.findMany({ ...ranged('date'), select: { date: true, amount: true } }),
+      prisma.maintenanceExpense.findMany({ ...ranged('date'), select: { date: true, amount: true } }),
+      prisma.miscExpense.findMany({ ...ranged('date'), select: { date: true, amount: true } }),
+      prisma.subscriptionCharge.findMany({ ...ranged('date'), select: { date: true, amount: true } }),
+      prisma.storageMaintenanceExpense.findMany({ ...ranged('date'), select: { date: true, kind: true, amount: true } }),
+      prisma.drawing.findMany({ ...ranged('date'), select: { date: true, owner: true, amount: true } }),
+      prisma.interestCharge.findMany({ ...ranged('date'), select: { date: true, type: true, amount: true } }),
       getHamaliRateFull('PAPPU_LOADING'),
       getHamaliRateFull('HUSK_LOADING'),
       getHamaliRateFull('WASTE_LOADING'),
       getCustomHamaliRates(),
-      prisma.shellTransfer.findMany({ select: { id: true, transportCharge: true, hamaliCharge: true } }),
-      prisma.huskTransfer.findMany({ select: { id: true, transportCharge: true, hamaliCharge: true } }),
-      prisma.termLoanPrincipal.aggregate({ _sum: { amount: true } }),
+      prisma.shellTransfer.findMany({ ...ranged('transferDate'), select: { id: true, transferDate: true, transportCharge: true, hamaliCharge: true } }),
+      prisma.huskTransfer.findMany({ ...ranged('transferDate'), select: { id: true, transferDate: true, transportCharge: true, hamaliCharge: true } }),
+      prisma.termLoanPrincipal.findMany({ ...ranged('date'), select: { date: true, amount: true } }),
       // Storage-loan carrying interest: capitalised onto transferred seed vs
       // actually paid to the bank at repayment (see loan reconciliation).
-      prisma.stockTransfer.aggregate({ _sum: { interestCharge: true } }),
-      prisma.loanRepayment.aggregate({ _sum: { interest: true } }),
+      // Unranged on purpose: the unabsorbed-interest clamp works on RUNNING totals
+      // (see loanInterestUnabsorbed), so it needs history from day one.
+      prisma.stockTransfer.findMany({ where: { interestCharge: { gt: 0 } }, select: { transferDate: true, interestCharge: true } }),
+      prisma.loanRepayment.findMany({ where: { interest: { gt: 0 } }, select: { date: true, interest: true } }),
       // ── Income-tab sources (Kata Income / Hamali Company Profit / Other Income / Gunny Sales) ──
-      prisma.otherIncomeEntry.aggregate({ _sum: { amount: true } }),
-      prisma.gunnySaleEntry.aggregate({ _sum: { amount: true } }),
+      prisma.otherIncomeEntry.findMany({ ...ranged('date'), select: { date: true, amount: true } }),
+      prisma.gunnySaleEntry.findMany({ ...ranged('date'), select: { date: true, amount: true } }),
       // Interest actually received on private loans given out (booked to 40130
       // the moment a repayment is recorded - see LedgerService.postPrivateLoanRepayment).
-      prisma.privateLoanRepayment.aggregate({ _sum: { interest: true } }),
+      prisma.privateLoanRepayment.findMany({ ...ranged('date'), select: { date: true, interest: true } }),
       // Per-broker flat brokerage per dispatch, RVP (own orders) excluded - mirrors
       // the Brokerage Ledger/Dues reports exactly, so it only lands here once a
       // shipment actually dispatches (not at order-booking time).
       prisma.saleDispatch.findMany({
-        where: { saleOrder: { brokerId: { not: null } } },
-        select: { saleOrder: { select: { broker: { select: { name: true, brokerageAmount: true } } } } },
+        where: { saleOrder: { brokerId: { not: null } }, ...W('dispatchDate') },
+        select: { dispatchDate: true, saleOrder: { select: { broker: { select: { name: true, brokerageAmount: true } } } } },
       }),
       // LOCKED weight shortages. A buyer's kata slip at delivery only ESTIMATES a
       // shortage - we learn whether they actually cut it when the money arrives, so
       // the deduction booked on the receipt is the real cost. GST-inclusive on
       // purpose: no credit note goes to the department, so the 5% is lost too.
       prisma.receipt.findMany({
-        where: { type: 'BUYER', shortageAmount: { gt: 0 }, saleDispatchId: { not: null }, cancelledAt: null },
+        where: { type: 'BUYER', shortageAmount: { gt: 0 }, saleDispatchId: { not: null }, cancelledAt: null, ...W('date') },
         select: {
+          date: true,
           shortageAmount: true,
           saleDispatch: { select: { saleOrder: { select: { product: true } } } },
         },
@@ -312,9 +356,10 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
       // double-counting formal shortage credit notes whose dispatches already booked
       // receipt shortages.
       prisma.creditNote.findMany({
-        where: { status: 'ISSUED' },
+        where: { status: 'ISSUED', ...W('noteDate') },
         select: {
           id: true,
+          noteDate: true,
           taxableValue: true,
           totalAmount: true,
           saleDispatchId: true,
@@ -328,14 +373,66 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
           },
         },
       }),
-      prisma.purchase.aggregate({ _sum: { kataFee: true } }),
-      prisma.dustPurchase.findMany({ select: { weightKg: true, lorryNumber: true } }),
-      prisma.saleDispatch.findMany({ select: { weightKg: true, vehicleNumber: true } }),
-      prisma.stockTransfer.findMany({ select: { weightKg: true, lorryNumber: true } }),
-      prisma.shellTransfer.findMany({ select: { weightKg: true, lorryNumber: true } }),
-      prisma.huskTransfer.findMany({ select: { weightKg: true, lorryNumber: true } }),
+      prisma.purchase.findMany({ ...ranged('purchaseDate'), select: { purchaseDate: true, kataFee: true } }),
+      prisma.dustPurchase.findMany({ ...ranged('purchaseDate'), select: { purchaseDate: true, weightKg: true, lorryNumber: true } }),
+      prisma.saleDispatch.findMany({ ...ranged('dispatchDate'), select: { dispatchDate: true, weightKg: true, vehicleNumber: true } }),
+      prisma.stockTransfer.findMany({ ...ranged('transferDate'), select: { transferDate: true, weightKg: true, lorryNumber: true } }),
+      prisma.shellTransfer.findMany({ ...ranged('transferDate'), select: { transferDate: true, weightKg: true, lorryNumber: true } }),
+      prisma.huskTransfer.findMany({ ...ranged('transferDate'), select: { transferDate: true, weightKg: true, lorryNumber: true } }),
       prisma.companyProfile.findFirst({ select: { companyVehicles: true } }),
     ]);
+  return {
+    byproductDispatches, freightLines, hamaliIncomeLines, saleDispatchesForHamali, purchasesForHamali,
+    hamaliRoundedRows, manualRows, gunnyByDir, electricityRows, maintenanceRows, miscExpenseRows,
+    subscriptionRows, storageRows, drawingRows, interestRows, pappuRate, huskRate, wasteRate, customRates,
+    shellTransfers, huskTransfers, termLoanPrincipalRows, stockTransferInterestRows, loanRepaymentRows,
+    otherIncomeRows, gunnySaleRows, privateLoanInterestRows, brokerageDispatches, lockedShortageReceipts,
+    issuedCreditNotes, purchaseKataRows, dustPurchasesForKata, saleDispatchesForKata, stockTransfersForKata,
+    shellTransfersForKata, huskTransfersForKata, companyProfile,
+    range,
+  };
+}
+
+type HuskPoolRows = Awaited<ReturnType<typeof fetchHuskPoolRows>>;
+type HuskPoolResult = { revenue: number; expenses: HuskExpenses; income: HuskIncome };
+
+/**
+ * The husk pool from pre-fetched rows, optionally narrowed to `sub` (a slice of
+ * the fetched range). Pure - no DB access.
+ */
+function assembleHuskPool(all: HuskPoolRows, sub?: DateRange): HuskPoolResult {
+  const inSub = (d: Date | null | undefined) => {
+    if (!sub) return true;
+    if (!d) return false;
+    const t = d.getTime();
+    return (!sub.from || t >= sub.from.getTime()) && (!sub.to || t < sub.to.getTime());
+  };
+  const pick = <T,>(rows: T[], date: (r: T) => Date | null | undefined) => (sub ? rows.filter((r) => inSub(date(r))) : rows);
+  const sumOf = <T,>(rows: T[], v: (r: T) => unknown) => rows.reduce((s, r) => s + Number(v(r) ?? 0), 0);
+  const groupSum = <T,>(rows: T[], key: (r: T) => string, v: (r: T) => unknown) => {
+    const m: Record<string, number> = {};
+    for (const r of rows) m[key(r)] = (m[key(r)] ?? 0) + Number(v(r) ?? 0);
+    return m;
+  };
+
+  const byproductDispatches = pick(all.byproductDispatches, (r) => r.dispatchDate);
+  const freightLines = pick(all.freightLines, (r) => r.journalEntry.date);
+  const hamaliIncomeLines = pick(all.hamaliIncomeLines, (r) => r.journalEntry.date);
+  const saleDispatchesForHamali = pick(all.saleDispatchesForHamali, (r) => r.dispatchDate);
+  const purchasesForHamali = pick(all.purchasesForHamali, (r) => r.purchaseDate);
+  const { hamaliRoundedRows, pappuRate, huskRate, wasteRate, customRates, companyProfile } = all;
+  const manualTotals = groupSum(pick(all.manualRows, (r) => r.date), (r) => r.type, (r) => r.amount);
+  const gunnyByDir = pick(all.gunnyByDir, (r) => r.date);
+  const shellTransfers = pick(all.shellTransfers, (r) => r.transferDate);
+  const huskTransfers = pick(all.huskTransfers, (r) => r.transferDate);
+  const brokerageDispatches = pick(all.brokerageDispatches, (r) => r.dispatchDate);
+  const lockedShortageReceipts = pick(all.lockedShortageReceipts, (r) => r.date);
+  const issuedCreditNotes = pick(all.issuedCreditNotes, (r) => r.noteDate);
+  const dustPurchasesForKata = pick(all.dustPurchasesForKata, (r) => r.purchaseDate);
+  const saleDispatchesForKata = pick(all.saleDispatchesForKata, (r) => r.dispatchDate);
+  const stockTransfersForKata = pick(all.stockTransfersForKata, (r) => r.transferDate);
+  const shellTransfersForKata = pick(all.shellTransfersForKata, (r) => r.transferDate);
+  const huskTransfersForKata = pick(all.huskTransfersForKata, (r) => r.transferDate);
 
     // ── Revenue: pooled byproduct sales revenue (dispatched sales, excluding GST) ──
     const revenue = Math.round(
@@ -355,14 +452,7 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
     // Cost-centre filtered to the pool products on purpose: Pappu's freight also
     // lands on 50050 but is already deducted inside the Pappu P/L, so pulling the
     // whole account in would double-count it.
-    let saleFreight = 0;
-    if (freightOutwardAccount) {
-      const freightLines = await prisma.journalLine.aggregate({
-        _sum: { debit: true, credit: true },
-        where: { accountId: freightOutwardAccount.id, costCenter: { in: POOL_REVENUE_COST_CENTERS } },
-      });
-      saleFreight = Number(freightLines._sum.debit ?? 0) - Number(freightLines._sum.credit ?? 0);
-    }
+    const saleFreight = sumOf(freightLines, (l) => l.debit) - sumOf(freightLines, (l) => l.credit);
 
     const roundedHamaliMap = new Map<string, number>(
       hamaliRoundedRows.map((r) => [r.id, Number(r.amount)]),
@@ -403,9 +493,7 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
     tWasteLoading = Math.round(tWasteLoading * 100) / 100;
 
     // ── Manual hamali costs grouped by type ─────────────────────────────────────
-    const manual = Object.fromEntries(
-      (manualByType as any[]).map((r) => [r.type, Number(r._sum.amount ?? 0)]),
-    );
+    const manual = manualTotals;
     const bagCutting = (manual['BAG_CUTTING_NORMAL'] ?? 0) + (manual['BAG_CUTTING_DISTANCE'] ?? 0);
     const pappuNet = manual['PAPPU_NET'] ?? 0;
     const tpsBrokensPacking = manual['TPS_BROKENS_PACKING'] ?? 0;
@@ -450,22 +538,16 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
       if (debit === 0 && credit === 0 && r.direction === 'PURCHASE') return s + Number(r.amount ?? 0);
       return s + debit;
     }, 0);
-    const gunnySales = Number(gunnySalesAgg._sum.amount ?? 0);
-    const electricity = Number(electricityAgg._sum.amount ?? 0);
-    const maintenance = Number(maintenanceAgg._sum.amount ?? 0);
-    const miscExpense = Number(miscExpenseAgg._sum.amount ?? 0);
-    const subscription = Number(subscriptionAgg._sum.amount ?? 0);
-    const storage = Object.fromEntries(
-      (storageByKind as any[]).map((r) => [r.kind, Number(r._sum.amount ?? 0)]),
-    );
+    const gunnySales = sumOf(pick(all.gunnySaleRows, (r) => r.date), (r) => r.amount);
+    const electricity = sumOf(pick(all.electricityRows, (r) => r.date), (r) => r.amount);
+    const maintenance = sumOf(pick(all.maintenanceRows, (r) => r.date), (r) => r.amount);
+    const miscExpense = sumOf(pick(all.miscExpenseRows, (r) => r.date), (r) => r.amount);
+    const subscription = sumOf(pick(all.subscriptionRows, (r) => r.date), (r) => r.amount);
+    const storage = groupSum(pick(all.storageRows, (r) => r.date), (r) => r.kind, (r) => r.amount);
     const storageElectricity = storage['ELECTRICITY'] ?? 0;
     const storageSalaries = storage['SALARY'] ?? 0;
-    const drawings = Object.fromEntries(
-      (drawingsByOwner as any[]).map((r) => [r.owner, Number(r._sum.amount ?? 0)]),
-    );
-    const interest = Object.fromEntries(
-      (interestByType as any[]).map((r) => [r.type, Number(r._sum.amount ?? 0)]),
-    );
+    const drawings = groupSum(pick(all.drawingRows, (r) => r.date), (r) => r.owner, (r) => r.amount);
+    const interest = groupSum(pick(all.interestRows, (r) => r.date), (r) => r.type, (r) => r.amount);
 
     // Storage-loan interest sweep: interest actually PAID to the bank is the real
     // cash cost; the slice CAPITALISED onto transferred seed is already recovered
@@ -475,12 +557,21 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
     // Clamped at zero: once capitalised interest overtakes what we have paid the
     // bank, nothing is unabsorbed — the excess is a still-owed accrual sitting on
     // 20280, not husk-pool income, so it must never credit the pool.
-    const interestCapitalised = Number(interestCapitalisedAgg._sum.interestCharge ?? 0);
-    const interestPaidToBank = Number(interestPaidAgg._sum.interest ?? 0);
-    const loanInterestUnabsorbed = Math.max(
-      0,
-      Math.round((interestPaidToBank - interestCapitalised) * 100) / 100,
-    );
+    //
+    // For a period the clamp is applied to RUNNING totals - unabsorbed as of the
+    // period end minus unabsorbed as of its start - so months add up exactly to
+    // the year and the all-time figure is unchanged. A period can therefore show
+    // a negative here: capitalisation catching up reverses cost booked earlier.
+    const unabsorbedBefore = (t: Date | undefined) => {
+      const before = (d: Date) => !t || d.getTime() < t.getTime();
+      const paid = sumOf(all.loanRepaymentRows.filter((r) => before(r.date)), (r) => r.interest);
+      const cap = sumOf(all.stockTransferInterestRows.filter((r) => before(r.transferDate)), (r) => r.interestCharge);
+      return Math.max(0, paid - cap);
+    };
+    const win = sub ?? all.range;
+    const loanInterestUnabsorbed = Math.round(
+      (unabsorbedBefore(win?.to) - (win?.from ? unabsorbedBefore(win.from) : 0)) * 100,
+    ) / 100;
 
     // Brokerage: each broker's own flat rate per dispatched shipment whose
     // order has a real (non-RVP) broker - mirrors the Brokerage Ledger/Dues
@@ -557,7 +648,7 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
       ccInterest: interest['CC'] ?? 0,
       termLoanInterest: interest['TERM_LOAN'] ?? 0,
       loanInterestUnabsorbed,
-      termLoanPrincipal: Number(termLoanPrincipalAgg._sum.amount ?? 0),
+      termLoanPrincipal: sumOf(pick(all.termLoanPrincipalRows, (r) => r.date), (r) => r.amount),
       brokerage,
     };
 
@@ -565,14 +656,7 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
     // loading + stock-transfer legs) posts to GL 40030 "Hamali Income" at the
     // moment it's booked (see ledger.service.ts). Summing that account directly
     // is exact and avoids re-deriving the per-row margin split here.
-    let hamaliCompanyProfit = 0;
-    if (hamaliIncomeAccount) {
-      const hamaliLines = await prisma.journalLine.aggregate({
-        _sum: { credit: true, debit: true },
-        where: { accountId: hamaliIncomeAccount.id },
-      });
-      hamaliCompanyProfit = Number(hamaliLines._sum.credit ?? 0) - Number(hamaliLines._sum.debit ?? 0);
-    }
+    const hamaliCompanyProfit = sumOf(hamaliIncomeLines, (l) => l.credit) - sumOf(hamaliIncomeLines, (l) => l.debit);
 
     // ── Kata Income: the weighbridge fee collected across every lorry (purchase,
     // dust buy, sale freight, byproduct transfer) - mirrors the Kata Report ledger.
@@ -580,7 +664,7 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
     // rest are recomputed the same way the Kata Report does client-side.
     const companyVehicles = companyProfile?.companyVehicles;
     const exempt = (lorry: string | null | undefined) => isVehicleExempt(lorry, companyVehicles);
-    const purchaseKata = Number(purchaseKataAgg._sum.kataFee ?? 0);
+    const purchaseKata = sumOf(pick(all.purchaseKataRows, (r) => r.purchaseDate), (r) => r.kataFee);
     const dustKata = dustPurchasesForKata.reduce((s, d) => s + calcKataFee(d.weightKg, exempt(d.lorryNumber)), 0);
     const saleKata = saleDispatchesForKata.reduce((s, d) => s + calcKataFee(d.weightKg, exempt(d.vehicleNumber)), 0);
     const transferKata =
@@ -593,16 +677,31 @@ async function computeHuskPoolUncached(): Promise<{ revenue: number; expenses: H
       kataIncome,
       hamaliCompanyProfit,
       gunnySales,
-      otherIncome: Number(otherIncomeAgg._sum.amount ?? 0),
-      interestIncome: Number(privateLoanInterestAgg._sum.interest ?? 0),
+      otherIncome: sumOf(pick(all.otherIncomeRows, (r) => r.date), (r) => r.amount),
+      interestIncome: sumOf(pick(all.privateLoanInterestRows, (r) => r.date), (r) => r.interest),
     };
 
   return { revenue, expenses, income };
 }
 
 // Successful API writes invalidate this shared result through routes/index.ts.
-export function computeHuskPool() {
-  return withCache('husk_pool', 60, computeHuskPoolUncached);
+async function computeHuskPoolUncached(range?: DateRange): Promise<HuskPoolResult> {
+  return assembleHuskPool(await fetchHuskPoolRows(range));
+}
+
+/**
+ * The husk pool for each bucket from ONE fetch over `range` (buckets must lie
+ * inside it). Used by the P&L trend series.
+ */
+export async function computeHuskPoolBuckets(range: DateRange, buckets: DateRange[]): Promise<HuskPoolResult[]> {
+  const rows = await fetchHuskPoolRows(range);
+  return buckets.map((b) => assembleHuskPool(rows, b));
+}
+
+export function computeHuskPool(range?: DateRange) {
+  if (!range || (!range.from && !range.to)) return withCache('husk_pool', 60, () => computeHuskPoolUncached());
+  const key = `husk_pool:${range.from?.toISOString() ?? ''}:${range.to?.toISOString() ?? ''}`;
+  return withCache(key, 60, () => computeHuskPoolUncached(range));
 }
 
 // Dashboard husk-recovery card: full itemized pool (includes pappu-flagged costs).

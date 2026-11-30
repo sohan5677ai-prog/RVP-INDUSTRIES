@@ -14,6 +14,7 @@ import {
   COMMODITY_LABEL,
   SANITY_LIMIT_PCT,
   fmtRate,
+  isSameAsYesterday,
   isYes,
   missingCommodities,
   parsePriceReply,
@@ -106,30 +107,39 @@ export async function runMarketPriceReminder(slot: number, opts: { force?: boole
   const attempt = opts.force ? 'Manual reminder' : `Reminder ${scheduledIndex + 1} of ${REMINDER_SLOTS.length}`;
   const missingText = missingLabels.join(' & ');
   const useOwn = Boolean(templateId('MARKET_PRICE_REMINDER'));
+  const [lastBs, lastWp] = await Promise.all([previousPrice('BLACK_SEED', day), previousPrice('WHITE_PAPPU', day)]);
+  const lastText = (p: { day: string; rate: number } | null) => (p ? `${fmtRate(p.rate)} on ${fmtDayKey(p.day).slice(0, 6)}` : 'not recorded yet');
+  const nextSlot = opts.force ? REMINDER_SLOTS.find((h) => h > istHour24(new Date())) : REMINDER_SLOTS.find((h) => h > slot);
+  const nextText = nextSlot != null ? `${slotLabel(nextSlot)} if still pending` : 'none today - this is the last one';
   // Template variables cannot carry line breaks, so the fallback is one line.
   const fallbackText =
     `${attempt}: today's (${fmtDayKey(day)}) market price for ${missingText} is not entered yet. ` +
-    `Reply with e.g. BS 38.50 WP 48 (rupees per kg; pappu is the ex-factory rate, add e.g. BARSHI 50 to quote a destination) or enter it in the ERP under Market Prices.` +
-    (slot >= LAST_SLOT && !opts.force ? ' This is the last reminder for today.' : '');
+    `Last: black seed ${lastText(lastBs)}, white pappu ex-factory ${lastText(lastWp)}. ` +
+    `Reply with e.g. BS 28.50 WP 46.25 (rupees per kg; add e.g. BARSHI 47.50 to quote a destination), reply SAME if nothing changed, or enter it in the ERP under Market Prices. ` +
+    `Next reminder: ${nextText}.`;
 
+  const viaAlertTemplate = (to: string) =>
+    sendWhatsAppTemplate({
+      templateKey: 'INBOUND_MESSAGE',
+      to,
+      variables: ['RVP Market Price Reminder', fmtDateTime(new Date()), fallbackText],
+      relatedType: 'MARKET_PRICE_REMINDER',
+      relatedId: claim.id,
+    });
   const results = await Promise.all(
-    recipients.map((to) =>
-      useOwn
-        ? sendWhatsAppTemplate({
-            templateKey: 'MARKET_PRICE_REMINDER',
-            to,
-            variables: [fmtDayKey(day), missingText, attempt],
-            relatedType: 'MARKET_PRICE_REMINDER',
-            relatedId: claim.id,
-          })
-        : sendWhatsAppTemplate({
-            templateKey: 'INBOUND_MESSAGE',
-            to,
-            variables: ['RVP Market Price Reminder', fmtDateTime(new Date()), fallbackText],
-            relatedType: 'MARKET_PRICE_REMINDER',
-            relatedId: claim.id,
-          })
-    )
+    recipients.map(async (to) => {
+      if (!useOwn) return viaAlertTemplate(to);
+      const own = await sendWhatsAppTemplate({
+        templateKey: 'MARKET_PRICE_REMINDER',
+        to,
+        // Order must match the `mpprice` template (docs/whatsapp-market-price-template.md).
+        variables: [fmtDayKey(day), attempt, missingText, lastText(lastBs), lastText(lastWp), nextText],
+        relatedType: 'MARKET_PRICE_REMINDER',
+        relatedId: claim.id,
+      });
+      // Not approved yet (or rejected/paused by Meta): the reminder still goes out.
+      return own.ok || own.skipped ? own : viaAlertTemplate(to);
+    })
   );
   const ok = results.some((r) => r.ok);
   const error = ok ? undefined : results.find((r) => r.error)?.error ?? 'Send failed';
@@ -200,6 +210,29 @@ export async function processMarketPriceReply(log: { id: string; from: string | 
     }
     const lines = pending.map((p) => `${COMMODITY_LABEL[p.commodity]}: ${fmtRate(Number(p.rate))}`).join('\n');
     await reply(from, `✅ Confirmed today's price:\n${lines}${await stillMissingLine(day)}`);
+    return true;
+  }
+
+  // "Same as yesterday" quick-reply button (or typing SAME): carry the last
+  // recorded rate forward for whatever is still missing today.
+  if (isSameAsYesterday(text)) {
+    if (!(await isInternalSender(from))) return false;
+    const missing = await missingCommodities(day);
+    if (!missing.length) {
+      await reply(from, `✅ Both of today's prices are already in - nothing to copy.`);
+      return true;
+    }
+    const lines: string[] = [];
+    for (const commodity of missing) {
+      const prev = await previousPrice(commodity, day);
+      if (!prev) {
+        lines.push(`${COMMODITY_LABEL[commodity]}: no earlier rate to copy - please send it, e.g. ${commodity === 'BLACK_SEED' ? 'BS 28.50' : 'WP 46.25'}`);
+        continue;
+      }
+      await saveMarketPrice({ commodity, day, rate: prev.rate, source: 'WHATSAPP', by: from.slice(-10), phone: from, note: `Same as ${prev.day}` });
+      lines.push(`${COMMODITY_LABEL[commodity]}: ${fmtRate(prev.rate)} (same as ${fmtDayKey(prev.day).slice(0, 6)})`);
+    }
+    await reply(from, `✅ Saved today's market price:\n${lines.join('\n')}${await stillMissingLine(day)}`);
     return true;
   }
 

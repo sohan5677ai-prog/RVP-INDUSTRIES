@@ -238,6 +238,11 @@ const DEFAULT_TEMPLATE_IDS: Partial<Record<WaTemplateKey, string>> = {
   // Inbound message forward to internal team members (Utility template inbound_erp_alert, 3 vars: customer, time, query details).
   // Approved under name `inbound_erp_alert` on +917207146094 with Fast2SMS message_id 33710 (Meta template ID 1637095604616926).
   INBOUND_MESSAGE: '33710',
+  // Daily market-price reminder (Utility template `mpprice` on +917207146094, Fast2SMS
+  // message_id 48983, 6 vars: date, reminder no., missing, last black seed, last
+  // pappu, next reminder - see docs/whatsapp-market-price-template.md). Submitted
+  // 2026-11-30; until Meta approves it, a failed send falls back to INBOUND_MESSAGE.
+  MARKET_PRICE_REMINDER: '48983',
   // Internal weighbridge Kata alert to internal members (Utility template rvp_kata_alert, IMAGE header, 6 vars: vehicle, date, time, party, commodity, net weight).
   // Created on +917207146094 with Fast2SMS message_id 33711 (Meta template ID 1094782289801137).
   INTERNAL_KATA_ALERT: '33711',

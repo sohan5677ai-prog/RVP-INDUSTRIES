@@ -126,6 +126,15 @@ function extractInbound(body: unknown): ExtractedInbound {
         text = ((v as Record<string, unknown>).body as string).trim();
       }
     }
+    // A tapped quick-reply button arrives as { button: { text } } (template
+    // buttons) or { interactive: { button_reply: { title } } } - its label is
+    // the message, e.g. "Same as yesterday" on the market-price reminder.
+    if (!text) {
+      const btn = c.button as Record<string, unknown> | undefined;
+      const inter = (c.interactive as Record<string, unknown> | undefined)?.button_reply as Record<string, unknown> | undefined;
+      const label = typeof btn?.text === 'string' ? btn.text : typeof inter?.title === 'string' ? inter.title : null;
+      if (label?.trim()) text = label.trim();
+    }
 
     // Direct media URL fields
     for (const key of ['media_url', 'mediaUrl', 'url', 'image_url', 'file_url']) {

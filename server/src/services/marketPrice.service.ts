@@ -250,4 +250,9 @@ export function isYes(raw: string): boolean {
   return /^\s*(?:yes|y|ok|okay|confirm|confirmed|correct|haan|ha|avunu)\s*[.!]?\s*$/i.test(raw.replace(/[*_~]/g, ''));
 }
 
-export const fmtRate = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+/** The reminder's "Same as yesterday" quick-reply button, or the word SAME typed alone. */
+export function isSameAsYesterday(raw: string): boolean {
+  return /^\s*(?:same(?:\s+as\s+yesterday)?|same\s+rate|no\s+change)\s*[.!]?\s*$/i.test(raw.replace(/[*_~]/g, ''));
+}
+
+export const fmtRate =(n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;

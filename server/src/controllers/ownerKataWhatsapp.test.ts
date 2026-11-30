@@ -90,7 +90,7 @@ describe('Owner WhatsApp Kata Approval Workflow', () => {
     mockWaService.resolveAlertRecipients.mockResolvedValue(['9902953300']);
   });
 
-  it('handles "APPROVE <lorry>" from owner, calls confirmDelivery, and notifies driver and owner', async () => {
+  it('handles "APPROVE <lorry>" from owner, calls confirmDelivery, and notifies only the driver', async () => {
     const mockSubmission = {
       id: 'sub_123',
       status: 'PENDING',
@@ -137,17 +137,16 @@ describe('Owner WhatsApp Kata Approval Workflow', () => {
       150, // 25000 - 24850
       expect.objectContaining({
         imageUrl: 'https://example.com/slip.jpg',
-        grossWeightKg: 25000,
+        // no OCR gross/tare stored → shown as "-", never our dispatch weight
+        grossWeightKg: null,
+        tareWeightKg: null,
         netWeightKg: 24850,
       })
     );
 
-    // Verify owner received confirmation reply
-    expect(mockWaService.sendSessionTextMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: '919902953300',
-        text: expect.stringContaining('Delivery Confirmed & Recorded!'),
-      })
+    // Approver gets no confirmation reply after a successful approve
+    expect(mockWaService.sendSessionTextMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ to: '919902953300' })
     );
   });
 
@@ -416,5 +415,17 @@ describe('Owner WhatsApp Kata Approval Workflow', () => {
     expect(res.statusCode).toBe(200);
     expect(mockDelivery.confirmDelivery).not.toHaveBeenCalled();
     expect(mockWaService.notifyDriverKataConfirmed).not.toHaveBeenCalled();
+  });
+});
+
+describe('slipGrossTare', () => {
+  it('uses the buyer slip gross/tare when they match the approved net', async () => {
+    const { slipGrossTare } = await import('./whatsapp.controller.js');
+    expect(slipGrossTare({ grossWeightKg: 36825, tareWeightKg: 12005 }, 24820)).toEqual({ grossKg: 36825, tareKg: 12005 });
+  });
+  it('blanks them when the net was overridden or OCR is missing', async () => {
+    const { slipGrossTare } = await import('./whatsapp.controller.js');
+    expect(slipGrossTare({ grossWeightKg: 36825, tareWeightKg: 12005 }, 24900)).toEqual({ grossKg: null, tareKg: null });
+    expect(slipGrossTare(null, 24820)).toEqual({ grossKg: null, tareKg: null });
   });
 });

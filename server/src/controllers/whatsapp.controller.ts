@@ -393,6 +393,26 @@ async function processDriverKataInbound(logRow: InboundLogRow): Promise<boolean>
   return true;
 }
 
+/**
+ * Gross / tare as printed on the BUYER's weighbridge slip (from the stored OCR
+ * result), for the driver's delivery-confirmed message. Only returned when they
+ * agree with the approved net (gross − tare = net); otherwise — no OCR, or the
+ * owner overrode the weight — both are null so the message shows "-" instead
+ * of numbers that don't add up. Never falls back to our own dispatch weight.
+ */
+export function slipGrossTare(
+  rawOcr: unknown,
+  netKg: number
+): { grossKg: number | null; tareKg: number | null } {
+  const r = (rawOcr && typeof rawOcr === 'object' ? rawOcr : {}) as Record<string, unknown>;
+  const gross = typeof r.grossWeightKg === 'number' ? Math.round(r.grossWeightKg) : null;
+  const tare = typeof r.tareWeightKg === 'number' ? Math.round(r.tareWeightKg) : null;
+  if (gross && tare && gross > tare && gross - tare === Math.round(netKg)) {
+    return { grossKg: gross, tareKg: tare };
+  }
+  return { grossKg: null, tareKg: null };
+}
+
 type KataDispatch = Prisma.SaleDispatchGetPayload<{
   include: { saleOrder: { include: { buyer: true } } };
 }>;
@@ -1160,12 +1180,13 @@ async function processOwnerKataCommand(logRow: InboundLogRow): Promise<boolean> 
       const lorryNo = dispatch.vehicleNumber || rawLorry;
       const buyerName = dispatch.saleOrder.buyer.name;
       const shortageKg = Math.max(0, dispatch.weightKg - finalWeightKg);
+      const { grossKg: slipGrossKg, tareKg: slipTareKg } = slipGrossTare(sub?.rawOcrResult, finalWeightKg);
 
       if (driverPhone) {
         notifyDriverKataConfirmed(driverPhone, lorryNo, buyerName, shortageKg, {
           driverName: dispatch.driverName,
-          grossWeightKg: dispatch.weightKg,
-          tareWeightKg: Math.max(0, dispatch.weightKg - finalWeightKg),
+          grossWeightKg: slipGrossKg,
+          tareWeightKg: slipTareKg,
           netWeightKg: finalWeightKg,
           imageUrl: sub?.imageUrl || dispatch.buyerKataFileUrl,
           language: (dispatch.saleOrder.buyer as any)?.waLanguage || 'EN',
@@ -1174,22 +1195,8 @@ async function processOwnerKataCommand(logRow: InboundLogRow): Promise<boolean> 
         });
       }
 
-      // Reply back to the Owner on WhatsApp
-      const shortageMsg = shortageKg > 0
-        ? `📉 Transit Shortage: *${shortageKg.toLocaleString('en-IN')} kg* (${((shortageKg / dispatch.weightKg) * 100).toFixed(2)}%)`
-        : '📉 Shortage: *0 kg (No shortage)*';
-
-      const replyMsg =
-        `✅ *Delivery Confirmed & Recorded!*\n\n` +
-        `🚛 *Lorry:* *${lorryNo}*\n` +
-        `🏢 *Buyer:* ${buyerName}\n` +
-        `⚖️ *Dispatched Wt:* ${dispatch.weightKg.toLocaleString('en-IN')} kg\n` +
-        `⚖️ *Confirmed Kata Wt:* ${finalWeightKg.toLocaleString('en-IN')} kg\n` +
-        `${shortageMsg}\n\n` +
-        (driverPhone ? `Driver (+${driverPhone}) notified on WhatsApp. 🚛\n` : '') +
-        `ERP status updated to *DELIVERED*. 👍`;
-
-      await sendSessionTextMessage({ to: from, text: replyMsg, relatedType: 'KATA_CONFIRMED_OWNER' });
+      // No confirmation reply to the approver — only the driver is notified.
+      // Errors (below) are still reported back so a failed approve is not silent.
       return true;
     } catch (err: any) {
       logger.error('[whatsapp] owner kata approve error', err);

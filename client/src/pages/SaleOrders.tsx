@@ -34,6 +34,7 @@ import { PaginationBar } from '@/components/ui/pagination-bar';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
 import { usePagedRows } from '@/lib/usePagedRows';
+import { MarketPriceHint } from '@/components/MarketPriceHint';
 
 const GST_RATE = 0.05;
 
@@ -668,7 +669,12 @@ export default function SaleOrders() {
               )} />
               <div className="grid grid-cols-2 gap-4">
                 <FormField control={form.control} name="ratePerKg" render={({ field }) => (
-                  <FormItem><FormLabel>Price per kg (₹) <span className="text-destructive">*</span></FormLabel><FormControl><Input type="number" step="0.01" {...field} /></FormControl><FormMessage /></FormItem>
+                  <FormItem>
+                    <FormLabel>Price per kg (₹) <span className="text-destructive">*</span></FormLabel>
+                    <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
+                    {watchedProduct === 'PAPPU' && <MarketPriceHint kind="SALE" rate={rate} destination={buyerDestination} priceType={priceType} />}
+                    <FormMessage />
+                  </FormItem>
                 )} />
                 <FormField control={form.control} name="tonnes" render={({ field }) => (
                   <FormItem><FormLabel>Tonnage (tonnes) <span className="text-destructive">*</span></FormLabel><FormControl><Input type="number" step="0.001" placeholder="e.g. 25" {...field} /></FormControl><FormMessage /></FormItem>

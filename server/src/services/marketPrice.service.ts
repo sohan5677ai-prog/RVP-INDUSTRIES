@@ -85,6 +85,13 @@ export async function saveMarketPrice(a: SavePriceArgs) {
   if (a.commodity === 'BLACK_SEED' && status === 'CONFIRMED' && a.source !== 'ESTIMATED') {
     await mirrorBlackSeedToUnfixed(a.day, a.rate, a.by ?? null);
   }
+  // Today's real price may trip a price alert. Fire-and-forget: an alert send
+  // must never fail or slow the save. Loaded lazily (the alert module imports this one).
+  if (status === 'CONFIRMED' && (a.source === 'MANUAL' || a.source === 'WHATSAPP') && a.day === todayIst()) {
+    void import('./marketAlert.service.js')
+      .then((m) => m.evaluateAlerts(a.commodity, a.day, a.rate))
+      .catch((err) => logger.error('[market-alert] evaluation failed', err));
+  }
   return row;
 }
 

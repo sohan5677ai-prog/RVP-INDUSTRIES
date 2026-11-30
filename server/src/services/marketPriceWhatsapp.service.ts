@@ -138,6 +138,31 @@ export async function runMarketPriceReminder(slot: number, opts: { force?: boole
   return { day, slot, status: ok ? 'sent' : 'failed', missing: missingLabels, recipients: recipients.length, error };
 }
 
+/**
+ * Send one internal message (alert, weekly summary) to every alert member on
+ * the approved inbound-alert template. Template variables cannot carry line
+ * breaks, so the text is flattened to one line and capped at 900 characters.
+ */
+export async function sendInternalNotice(args: { title: string; text: string; relatedType: string; relatedId?: string }) {
+  const recipients = await resolveAlertRecipients();
+  if (!recipients.length) return { ok: false, sent: 0, error: 'No alert recipients configured' };
+  let body = args.text.replace(/\s*\n+\s*/g, ' · ').replace(/\s{2,}/g, ' ').trim();
+  if (body.length > 900) body = `${body.slice(0, 897)}...`;
+  const results = await Promise.all(
+    recipients.map((to) =>
+      sendWhatsAppTemplate({
+        templateKey: 'INBOUND_MESSAGE',
+        to,
+        variables: [args.title, fmtDateTime(new Date()), body],
+        relatedType: args.relatedType,
+        relatedId: args.relatedId,
+      })
+    )
+  );
+  const sent = results.filter((r) => r.ok).length;
+  return { ok: sent > 0, sent, error: sent ? undefined : results.find((r) => r.error)?.error ?? 'Send failed' };
+}
+
 /** The scheduled slot "now" falls in, or null outside the reminder window. */
 export function currentSlot(now = new Date()): number | null {
   const h = istHour24(now);

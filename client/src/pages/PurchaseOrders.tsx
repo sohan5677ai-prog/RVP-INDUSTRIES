@@ -63,6 +63,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import { MarketPriceHint } from '@/components/MarketPriceHint';
 
 const statusVariant: Record<POStatus, 'soft' | 'success' | 'warning' | 'outline' | 'destructive'> = {
   PENDING: 'warning',
@@ -630,6 +631,7 @@ export default function PurchaseOrders() {
                     <FormItem>
                       <FormLabel>Price per kg (₹) <span className="text-destructive">*</span></FormLabel>
                       <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
+                      <MarketPriceHint kind="PO" rate={Number(field.value) || 0} priceType={form.watch('priceType')} />
                       <FormMessage />
                     </FormItem>
                   )}

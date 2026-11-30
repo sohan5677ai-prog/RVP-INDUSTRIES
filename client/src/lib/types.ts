@@ -982,7 +982,33 @@ export type ProfitLossSeriesPoint = ProfitLossKpis & {
   to: string;
   /** Overheads per husk-expense key for the bucket (zero lines omitted). */
   overheadsByLedger: Record<string, number>;
+  pappuSeedCost: number;
+  pappuFreight: number;
+  pappuSeedKg: number;
+  /** Storage-loan interest capitalised / paid, plus the overhead interest lines. */
+  interest: { capitalised: number; paidToBank: number; unabsorbed: number; cc: number; termLoan: number };
+  /** Average confirmed market quote (₹/kg) over the bucket; null = no quotes. */
+  marketBlackSeed: number | null;
+  marketWhitePappu: number | null;
 };
+
+/** One locked Pappu order in a P&L window (GET /reports/profit-loss/orders). */
+export interface ProfitLossOrder {
+  orderId: string;
+  orderNumber: string | null;
+  buyer: string;
+  destination: string;
+  saleDate: string;
+  lockedAt: string;
+  kg: number;
+  revenue: number;
+  seedCost: number;
+  freight: number;
+  margin: number;
+  marginPct: number;
+  marginPerKg: number;
+  excessOutKg: number;
+}
 
 export interface ProfitLossSeries {
   granularity: 'week' | 'month';

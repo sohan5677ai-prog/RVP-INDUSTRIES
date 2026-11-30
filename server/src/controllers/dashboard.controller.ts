@@ -394,7 +394,13 @@ async function fetchHuskPoolRows(range?: DateRange) {
 }
 
 type HuskPoolRows = Awaited<ReturnType<typeof fetchHuskPoolRows>>;
-type HuskPoolResult = { revenue: number; expenses: HuskExpenses; income: HuskIncome };
+type HuskPoolResult = {
+  revenue: number;
+  expenses: HuskExpenses;
+  income: HuskIncome;
+  /** Storage-loan interest moved in the window: capitalised onto transferred seed vs paid to the bank. */
+  interest: { capitalised: number; paidToBank: number };
+};
 
 /**
  * The husk pool from pre-fetched rows, optionally narrowed to `sub` (a slice of
@@ -681,7 +687,16 @@ function assembleHuskPool(all: HuskPoolRows, sub?: DateRange): HuskPoolResult {
       interestIncome: sumOf(pick(all.privateLoanInterestRows, (r) => r.date), (r) => r.interest),
     };
 
-  return { revenue, expenses, income };
+  // The interest rows are fetched unranged (running totals for the clamp
+  // above), so narrow them to this window explicitly.
+  const iw = sub ?? all.range;
+  const inWin = (d: Date) => !iw || ((!iw.from || d >= iw.from) && (!iw.to || d < iw.to));
+  const interestWindow = {
+    capitalised: Math.round(sumOf(all.stockTransferInterestRows.filter((r) => inWin(r.transferDate)), (r) => r.interestCharge) * 100) / 100,
+    paidToBank: Math.round(sumOf(all.loanRepaymentRows.filter((r) => inWin(r.date)), (r) => r.interest) * 100) / 100,
+  };
+
+  return { revenue, expenses, income, interest: interestWindow };
 }
 
 // Successful API writes invalidate this shared result through routes/index.ts.

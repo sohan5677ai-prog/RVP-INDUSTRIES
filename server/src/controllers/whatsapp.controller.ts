@@ -298,54 +298,56 @@ async function processDriverKataInbound(logRow: InboundLogRow): Promise<boolean>
   logger.info(`[whatsapp] running Gemini OCR on media from ${from}...`);
   const parsed = await parseBuyerKataImage(downloaded.buffer, downloaded.mimeType);
 
-  // 4. Secondary: if the phone didn't match, go by the lorry number on the slip.
-  //    No longer gated on isBuyerKataSlip - the model reads a registration
-  //    number off a photo it is unsure about often enough, and a number that
-  //    matches a live dispatch is evidence enough on its own. Most slips reach
-  //    us forwarded from the office or the transporter, not from the number in
-  //    driverPhone, so this is the path that actually carries the traffic.
-  if (!dispatch && parsed?.lorryNumber) {
+  // 3b. Only a weighbridge slip is a kata: it prints gross, tare and net.
+  //     Transporters send invoices / e-way bills / LRs in the same burst, and
+  //     those carry a lorry number and a weight too - they used to be filed as
+  //     a kata against the trip. When the model read the image and it is not a
+  //     slip, let it fall through to the generic photo forward instead.
+  if (parsed && !isKataSlip(parsed)) {
+    logger.info(
+      `[whatsapp] media from ${from} is ${parsed.documentType ?? 'not a kata'} (lorry ${parsed.lorryNumber ?? '-'}) - not filed as a kata`
+    );
+    return false;
+  }
+
+  // 4. The lorry number printed on the slip is the strongest evidence of which
+  //    trip it belongs to - stronger than who sent it. One transporter (or an
+  //    owner forwarding) sends slips for many lorries from one phone, and that
+  //    phone can sit in driverPhone on some other trip; matching on the phone
+  //    first filed GJ18BW5075's slip against AP03TC9744. So: if a lorry was
+  //    read, find the trip by lorry; keep the phone match only when it is the
+  //    same lorry (or nothing was read off the slip).
+  if (parsed?.lorryNumber) {
     const cleanLorry = parsed.lorryNumber.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    const lorrySuffix = cleanLorry.slice(-4);
-    logger.info(`[whatsapp] matching active dispatch for lorry ${cleanLorry} (suffix ${lorrySuffix})...`);
+    logger.info(`[whatsapp] matching dispatch for lorry ${cleanLorry}...`);
 
-    const activeDispatches = await prisma.saleDispatch.findMany({
-      where: { status: 'DISPATCHED' },
-      orderBy: { dispatchDate: 'desc' },
-      take: 20,
-      include: {
-        saleOrder: { include: { buyer: true } },
-      },
-    });
-
-    dispatch =
-      activeDispatches.find((cand) => {
-        const v = (cand.vehicleNumber || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-        return (
-          v.includes(cleanLorry) ||
-          cleanLorry.includes(v) ||
-          (lorrySuffix.length === 4 && v.endsWith(lorrySuffix))
-        );
-      }) || null;
-
-    // Tertiary: If still no active DISPATCHED trip, fall back to recent dispatches (e.g. testing or already delivered)
-    if (!dispatch) {
-      const recentDispatches = await prisma.saleDispatch.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 30,
-        include: {
-          saleOrder: { include: { buyer: true } },
-        },
+    const phoneDispatch = dispatch;
+    if (phoneDispatch && vehicleMatches(phoneDispatch.vehicleNumber, cleanLorry)) {
+      dispatch = phoneDispatch;
+    } else {
+      const activeDispatches = await prisma.saleDispatch.findMany({
+        where: { status: 'DISPATCHED' },
+        orderBy: { dispatchDate: 'desc' },
+        take: 50,
+        include: { saleOrder: { include: { buyer: true } } },
       });
-      dispatch =
-        recentDispatches.find((cand) => {
-          const v = (cand.vehicleNumber || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-          return (
-            v.includes(cleanLorry) ||
-            cleanLorry.includes(v) ||
-            (lorrySuffix.length === 4 && v.endsWith(lorrySuffix))
-          );
-        }) || null;
+      dispatch = bestVehicleMatch(activeDispatches, cleanLorry);
+
+      // Fall back to recent dispatches (e.g. already delivered / testing).
+      if (!dispatch) {
+        const recentDispatches = await prisma.saleDispatch.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+          include: { saleOrder: { include: { buyer: true } } },
+        });
+        dispatch = bestVehicleMatch(recentDispatches, cleanLorry);
+      }
+
+      if (!dispatch && phoneDispatch) {
+        logger.warn(
+          `[whatsapp] slip lorry ${cleanLorry} does not match sender's trip ${phoneDispatch.vehicleNumber} - not filing against it`
+        );
+      }
     }
   }
 
@@ -378,6 +380,27 @@ async function processDriverKataInbound(logRow: InboundLogRow): Promise<boolean>
     return false;
   }
 
+  // 4b. Resends. The same slip arrives more than once: Madhupuri's lorries are
+  //     reported by the transporter AND the driver, and drivers resend after a
+  //     trip is closed. If the weight on this slip is the one already recorded
+  //     (delivered at it, or already waiting for approval), there is nothing to
+  //     decide - drop it quietly. Only a DIFFERENT weight goes to approval.
+  const slipKg = parsed?.buyerKataKg;
+  if (slipKg) {
+    if (dispatch.status === 'DELIVERED' && dispatch.buyerKataKg === slipKg) {
+      logger.info(`[whatsapp] kata resend for delivered ${dispatch.vehicleNumber} at the same ${slipKg} kg - ignored`);
+      return true;
+    }
+    const samePending = await prisma.driverKataSubmission.findFirst({
+      where: { saleDispatchId: dispatch.id, status: 'PENDING', ocrBuyerKataKg: slipKg },
+      select: { id: true },
+    });
+    if (samePending) {
+      logger.info(`[whatsapp] kata for ${dispatch.vehicleNumber} at ${slipKg} kg already pending (${samePending.id}) - ignored`);
+      return true;
+    }
+  }
+
   // 5. Keep our own copy of the image, then file it. A failed upload is not a
   //    reason to lose the slip - fall back to the sender's own link, which is
   //    at least readable while someone looks at the row.
@@ -391,6 +414,36 @@ async function processDriverKataInbound(logRow: InboundLogRow): Promise<boolean>
 
   await fileKataSubmission({ dispatch, from, parsed, imageUrl });
   return true;
+}
+
+/** A weighbridge slip: classified as one by the model, or carrying gross +
+ *  tare (net = gross − tare). An invoice / e-way bill / LR is never a kata. */
+export function isKataSlip(p: ParsedBuyerKata): boolean {
+  if (p.documentType && p.documentType !== 'WEIGHBRIDGE_SLIP') return false;
+  return p.hasThreeWeights || p.isBuyerKataSlip;
+}
+
+function normVehicle(v: string | null | undefined): string {
+  return (v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+}
+
+/** Same lorry? Exact, or the last 4 digits agree and the state code (first 2
+ *  letters) does not contradict. An empty vehicle number never matches - it
+ *  used to, because ''.includes / x.includes('') is always true. */
+export function vehicleMatches(vehicle: string | null | undefined, slipLorry: string): boolean {
+  const v = normVehicle(vehicle);
+  const s = normVehicle(slipLorry);
+  if (v.length < 4 || s.length < 4) return false;
+  if (v === s) return true;
+  if (v.slice(-4) !== s.slice(-4) || !/^\d{4}$/.test(v.slice(-4))) return false;
+  const vState = /^[A-Z]{2}/.test(v) ? v.slice(0, 2) : '';
+  const sState = /^[A-Z]{2}/.test(s) ? s.slice(0, 2) : '';
+  return !vState || !sState || vState === sState;
+}
+
+function bestVehicleMatch<T extends { vehicleNumber: string | null }>(rows: T[], slipLorry: string): T | null {
+  const s = normVehicle(slipLorry);
+  return rows.find((r) => normVehicle(r.vehicleNumber) === s) ?? rows.find((r) => vehicleMatches(r.vehicleNumber, s)) ?? null;
 }
 
 /**
@@ -456,6 +509,17 @@ async function fileKataSubmission(args: {
   const kataKg = parsed?.buyerKataKg ?? 0;
   const shortageKg = kataKg > 0 ? Math.max(0, dispatchedKg - kataKg) : 0;
   const shortagePct = dispatchedKg > 0 && shortageKg > 0 ? ((shortageKg / dispatchedKg) * 100).toFixed(2) : '0';
+  // A slip that is wildly off the dispatched weight is almost always the wrong
+  // trip (or a misread), not a real gain/loss - say so instead of "No shortage".
+  const slipLorry = parsed?.lorryNumber;
+  let warning: string | undefined;
+  if (dispatch.status === 'DELIVERED' && dispatch.buyerKataKg && kataKg > 0 && dispatch.buyerKataKg !== kataKg) {
+    warning = `Already delivered at ${dispatch.buyerKataKg.toLocaleString('en-IN')} kg - new slip says ${kataKg.toLocaleString('en-IN')} kg`;
+  } else if (slipLorry && dispatch.vehicleNumber && !vehicleMatches(dispatch.vehicleNumber, slipLorry)) {
+    warning = `CHECK: slip lorry ${slipLorry} is not ${dispatch.vehicleNumber}`;
+  } else if (kataKg > 0 && dispatchedKg > 0 && Math.abs(kataKg - dispatchedKg) / dispatchedKg > 0.1) {
+    warning = `CHECK: kata ${kataKg.toLocaleString('en-IN')} kg is ${Math.round((kataKg / dispatchedKg) * 100)}% of dispatched - wrong trip or misread?`;
+  }
 
   notifyOwnersKataReceived({
     submissionId: submission.id,
@@ -467,6 +531,7 @@ async function fileKataSubmission(args: {
     buyerKataKg: parsed?.buyerKataKg ?? null,
     shortageKg,
     shortagePct,
+    warning,
     imageUrl: publicUrl,
   }).catch((err) => {
     logger.error('[whatsapp] failed to notify owners of driver kata', err);

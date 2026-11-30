@@ -17,6 +17,7 @@ const logCreate = vi.fn();
 const dispatchFindFirst = vi.fn();
 const dispatchFindMany = vi.fn();
 const submissionCreate = vi.fn();
+const submissionFindFirst = vi.fn();
 const submissionUpdate = vi.fn();
 const parseKata = vi.fn();
 const download = vi.fn();
@@ -37,6 +38,7 @@ vi.mock('../lib/prisma.js', () => ({
     },
     driverKataSubmission: {
       create: (...a: unknown[]) => submissionCreate(...a),
+      findFirst: (...a: unknown[]) => submissionFindFirst(...a),
       update: (...a: unknown[]) => submissionUpdate(...a),
     },
     transportConfirmation: { create: vi.fn() },
@@ -112,6 +114,7 @@ beforeEach(() => {
   dispatchFindFirst.mockResolvedValue(null);
   dispatchFindMany.mockResolvedValue([]);
   submissionCreate.mockResolvedValue({ id: 'sub1' });
+  submissionFindFirst.mockResolvedValue(null);
   uploadBuffer.mockResolvedValue('https://storage.example/slip.jpg');
   download.mockResolvedValue({ buffer: Buffer.from('jpegbytes'), mimeType: 'image/jpeg' });
 });
@@ -123,8 +126,12 @@ describe('inbound buyer kata slip', () => {
     // and the model routinely reads a registration off a photo it has flagged
     // isBuyerKataSlip:false. Gating the fallback on that flag threw the match
     // away and the slip with it.
+    // The gross + tare it did read are what make it a kata, not the flag.
     parseKata.mockResolvedValue({
       isBuyerKataSlip: false,
+      hasThreeWeights: true,
+      grossWeightKg: 48670,
+      tareWeightKg: 13810,
       lorryNumber: 'GJ18BV5741',
       buyerKataKg: 34860,
       rawResponse: { isBuyerKataSlip: false },
@@ -163,7 +170,7 @@ describe('inbound buyer kata slip', () => {
   });
 
   it('keeps the sender link when the storage upload fails', async () => {
-    parseKata.mockResolvedValue({ isBuyerKataSlip: true, lorryNumber: 'GJ18BV5741', buyerKataKg: 34860 });
+    parseKata.mockResolvedValue({ isBuyerKataSlip: true, hasThreeWeights: true, lorryNumber: 'GJ18BV5741', buyerKataKg: 34860 });
     dispatchFindFirst.mockResolvedValue(dispatchRow());
     uploadBuffer.mockRejectedValue(new Error('bucket is private'));
 
@@ -182,5 +189,107 @@ describe('inbound buyer kata slip', () => {
 
     expect(submissionCreate).not.toHaveBeenCalled();
     expect(notifyMembers).toHaveBeenCalledOnce();
+  });
+
+  it('files by the lorry on the slip, not the trip the sender is driver on', async () => {
+    // 30 Nov 2026: GJ18BW5075's slip was forwarded from a phone that sat in
+    // driverPhone on AP03TC9744 (900 kg), and was filed against that trip with
+    // "No shortage". The registration printed on the slip wins.
+    parseKata.mockResolvedValue({
+      isBuyerKataSlip: true,
+      documentType: 'WEIGHBRIDGE_SLIP',
+      hasThreeWeights: true,
+      grossWeightKg: 48730,
+      tareWeightKg: 13810,
+      buyerKataKg: 34920,
+      lorryNumber: 'GJ18BW5075',
+    });
+    dispatchFindFirst.mockResolvedValue(dispatchRow({ id: 'wrong', vehicleNumber: 'AP03TC9744', weightKg: 900 }));
+    dispatchFindMany.mockResolvedValue([
+      dispatchRow({ id: 'blank', vehicleNumber: '' }),
+      dispatchRow({ id: 'wrong', vehicleNumber: 'AP03TC9744', weightKg: 900 }),
+      dispatchRow({ id: 'right', vehicleNumber: 'GJ18BW5075', weightKg: 35000 }),
+    ]);
+
+    await postPhoto('919902953300');
+
+    expect(submissionCreate).toHaveBeenCalledOnce();
+    expect(submissionCreate.mock.calls[0][0].data).toMatchObject({ saleDispatchId: 'right', ocrBuyerKataKg: 34920 });
+  });
+
+  it('does not file the slip on the sender trip when its lorry matches nothing', async () => {
+    parseKata.mockResolvedValue({
+      isBuyerKataSlip: true, documentType: 'WEIGHBRIDGE_SLIP', hasThreeWeights: true,
+      grossWeightKg: 48730, tareWeightKg: 13810, buyerKataKg: 34920, lorryNumber: 'GJ18BW5075',
+    });
+    dispatchFindFirst.mockResolvedValue(dispatchRow({ id: 'wrong', vehicleNumber: 'AP03TC9744', weightKg: 900 }));
+    dispatchFindMany.mockResolvedValue([dispatchRow({ id: 'wrong', vehicleNumber: 'AP03TC9744', weightKg: 900 })]);
+
+    await postPhoto('919902953300');
+
+    expect(submissionCreate).not.toHaveBeenCalled();
+  });
+
+  it('does not file an invoice photo as a kata', async () => {
+    // Transporters send the tax invoice in the same burst as the slips. It has
+    // a lorry number and a weight, but no gross / tare - it is not a kata.
+    parseKata.mockResolvedValue({
+      isBuyerKataSlip: false,
+      documentType: 'INVOICE',
+      hasThreeWeights: false,
+      lorryNumber: 'GJ18BV5741',
+      buyerKataKg: 35000,
+    });
+    dispatchFindFirst.mockResolvedValue(dispatchRow());
+    dispatchFindMany.mockResolvedValue([dispatchRow()]);
+
+    await postPhoto('919050306685');
+
+    expect(submissionCreate).not.toHaveBeenCalled();
+    expect(notifyOwners).not.toHaveBeenCalled();
+    expect(notifyMembers).toHaveBeenCalledOnce();
+  });
+
+  const SLIP_5075 = {
+    isBuyerKataSlip: true, documentType: 'WEIGHBRIDGE_SLIP', hasThreeWeights: true,
+    grossWeightKg: 48730, tareWeightKg: 13810, buyerKataKg: 34920, lorryNumber: 'GJ18BW5075',
+  };
+
+  it('ignores a resend for a delivered lorry at the weight already recorded', async () => {
+    parseKata.mockResolvedValue(SLIP_5075);
+    dispatchFindMany.mockResolvedValue([
+      dispatchRow({ id: 'd5075', vehicleNumber: 'GJ18BW5075', status: 'DELIVERED', buyerKataKg: 34920 }),
+    ]);
+
+    await postPhoto('919876543210');
+
+    expect(submissionCreate).not.toHaveBeenCalled();
+    expect(notifyOwners).not.toHaveBeenCalled();
+    expect(notifyMembers).not.toHaveBeenCalled();
+  });
+
+  it('asks for approval when a delivered lorry is resent at a different weight', async () => {
+    parseKata.mockResolvedValue(SLIP_5075);
+    dispatchFindMany.mockResolvedValue([
+      dispatchRow({ id: 'd5075', vehicleNumber: 'GJ18BW5075', status: 'DELIVERED', buyerKataKg: 34800 }),
+    ]);
+
+    await postPhoto('919876543210');
+
+    expect(submissionCreate).toHaveBeenCalledOnce();
+    expect(notifyOwners).toHaveBeenCalledOnce();
+    expect(notifyOwners.mock.calls[0][0].warning).toMatch(/Already delivered at 34,800 kg/);
+  });
+
+  it('ignores the same slip sent by both transporter and driver', async () => {
+    // Madhupuri: the transporter forwards it, then the driver sends it too.
+    parseKata.mockResolvedValue(SLIP_5075);
+    dispatchFindMany.mockResolvedValue([dispatchRow({ id: 'd5075', vehicleNumber: 'GJ18BW5075' })]);
+    submissionFindFirst.mockResolvedValue({ id: 'already' });
+
+    await postPhoto('919876543210');
+
+    expect(submissionCreate).not.toHaveBeenCalled();
+    expect(notifyOwners).not.toHaveBeenCalled();
   });
 });

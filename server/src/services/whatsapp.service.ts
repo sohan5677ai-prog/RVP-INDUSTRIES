@@ -2689,6 +2689,9 @@ export async function notifyOwnersKataReceived(args: {
   buyerKataKg: number | null;
   shortageKg: number;
   shortagePct: string;
+  /** Sanity-check note (lorry mismatch / weight far off dispatched). Replaces
+   *  the shortage line so it shows in the approved template too. */
+  warning?: string;
   imageUrl?: string | null;
 }): Promise<{ ok: boolean; error?: string }> {
   const recipients = await resolveAlertRecipients();
@@ -2708,9 +2711,11 @@ export async function notifyOwnersKataReceived(args: {
         : (templateId('BUYER_KATA_ALERT') ? 'BUYER_KATA_ALERT' : null));
 
   const weightClean = args.buyerKataKg ? `${args.buyerKataKg.toLocaleString('en-IN')} kg` : 'OCR pending';
-  const shortageClean = args.shortageKg > 0
-    ? `${args.shortageKg.toLocaleString('en-IN')} kg (${args.shortagePct}%)`
-    : 'No shortage (0 kg)';
+  const shortageClean = args.warning
+    ? `⚠️ ${args.warning}`
+    : args.shortageKg > 0
+      ? `${args.shortageKg.toLocaleString('en-IN')} kg (${args.shortagePct}%)`
+      : 'No shortage (0 kg)';
 
   // 1. If an approved template is configured on Fast2SMS, use it!
   // This bypasses Meta's 24-hour window restriction completely and sends 24/7 unconditionally.

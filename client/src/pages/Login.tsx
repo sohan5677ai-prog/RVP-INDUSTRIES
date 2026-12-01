@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { api, ApiError } from '@/lib/api';
 import type { MaintenanceStatus } from '@/lib/types';
@@ -9,9 +9,23 @@ import { Label } from '@/components/ui/label';
 import { Lock, Mail, Loader2, ArrowRight, Eye, EyeOff, Wrench, Clock, ShieldAlert } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
 
+/**
+ * Where to go after signing in: the page ProtectedRoute bounced us from, if it
+ * is one of ours. Only a same-site path is accepted ("/x", never "//host",
+ * "/\host" or a full URL), so a crafted link cannot turn login into an open
+ * redirect.
+ */
+function returnTo(state: unknown): string {
+  const from = (state as { from?: unknown } | null)?.from;
+  if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//') || from.startsWith('/\\')) return '/';
+  if (from.startsWith('/login')) return '/';
+  return from;
+}
+
 export default function Login() {
   const { login, completeMfa } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -72,7 +86,7 @@ export default function Login() {
         setChallenge(result.challenge);
         return;
       }
-      navigate('/', { replace: true });
+      navigate(returnTo(location.state), { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Invalid credentials. Please try again.');
     } finally {
@@ -91,7 +105,7 @@ export default function Login() {
         useRecoveryCode ? { recoveryCode: code } : { code },
         remember
       );
-      navigate('/', { replace: true });
+      navigate(returnTo(location.state), { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'That code was not correct.');
       // A spent or mistyped code leaves the challenge usable for another go,

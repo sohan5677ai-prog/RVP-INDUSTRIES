@@ -49,9 +49,17 @@ export function inspectorLink(token: string, base = publicAppUrl()): string {
 
 // ── tokens ──────────────────────────────────────────────────────────────────
 
-export function newToken(): { token: string; tokenHash: string; tokenExpiresAt: Date } {
+export function newToken(ttlMs = LINK_TTL_MS): { token: string; tokenHash: string; tokenExpiresAt: Date } {
   const token = randomBytes(24).toString('base64url');
-  return { token, tokenHash: hashToken(token), tokenExpiresAt: new Date(Date.now() + LINK_TTL_MS) };
+  return { token, tokenHash: hashToken(token), tokenExpiresAt: new Date(Date.now() + ttlMs) };
+}
+
+/** The party gallery link lives longer: a supplier may open it days later to argue a deduction. */
+export const REPORT_LINK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Where the party gallery is served. */
+export function reportLink(token: string, base = publicAppUrl()): string {
+  return `${base}/qr/${token}`;
 }
 
 export function hashToken(token: string): string {
@@ -147,6 +155,20 @@ export async function signedUrls(paths: string[], ttl = VIEW_URL_TTL_SECONDS): P
   }
   for (const d of data) if (d.path && d.signedUrl) out.set(d.path, d.signedUrl);
   return out;
+}
+
+/** Server-side upload (the report card). */
+export async function uploadObject(path: string, body: Buffer, contentType: string): Promise<void> {
+  await ensureQualityBucket();
+  const { error } = await getSupabase().storage.from(qualityBucket()).upload(path, body, { contentType, upsert: true });
+  if (error) throw new HttpError(502, `Could not store ${path}: ${error.message}`);
+}
+
+/** Read a stored object (photos for the report card; ~250 KB each, inbound to Render). */
+export async function downloadObject(path: string): Promise<Buffer | null> {
+  const { data, error } = await getSupabase().storage.from(qualityBucket()).download(path);
+  if (error || !data) return null;
+  return Buffer.from(await data.arrayBuffer());
 }
 
 export async function removeObjects(paths: string[]): Promise<void> {

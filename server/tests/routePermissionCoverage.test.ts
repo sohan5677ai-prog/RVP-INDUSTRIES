@@ -56,6 +56,9 @@ const KNOWN_PUBLIC = new Set([
   'POST /api/public/quality/:token/uploads/:mediaId/complete',
   'DELETE /api/public/quality/:token/uploads/:mediaId',
   'POST /api/public/quality/:token/submit',
+  // The party's read-only quality report: 30-day hashed link token, only media
+  // the owner ticked, retired when the report is re-sent.
+  'GET /api/public/quality-report/:token',
   'GET /api/webhooks/whatsapp',
   'POST /api/webhooks/whatsapp',
   'POST /api/webhooks/whatsapp/jobs/:job',

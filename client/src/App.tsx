@@ -49,6 +49,7 @@ function lazyWithPreload(paths: string | string[], importFn: () => Promise<any>)
 const Login = lazyWithPreload('/login', () => import('@/pages/Login'));
 const KataCabin = lazyWithPreload('/kata-cabin', () => import('@/pages/KataCabin'));
 const QualityInspect = lazy(() => import('@/pages/QualityInspect'));
+const QualityReport = lazy(() => import('@/pages/QualityReport'));
 const QualityInspections = lazyWithPreload('/quality-inspections', () => import('@/pages/QualityInspections'));
 const ForgotPassword = lazyWithPreload('/forgot-password', () => import('@/pages/ForgotPassword'));
 const ResetPassword = lazyWithPreload('/reset-password', () => import('@/pages/ResetPassword'));
@@ -165,6 +166,7 @@ export default function App() {
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/kata-cabin" element={<KataCabin />} />
                 <Route path="/qc/:token" element={<QualityInspect />} />
+                <Route path="/qr/:token" element={<QualityReport />} />
                 <Route element={<ProtectedRoute />}>
                   <Route element={<PasswordChangeBoundary />}>
                   <Route element={<MaintenanceBoundary />}>

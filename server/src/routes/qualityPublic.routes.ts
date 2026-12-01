@@ -6,6 +6,7 @@ import {
   createInspectorUpload,
   deleteInspectorUpload,
   getInspectorView,
+  getPartyReport,
   submitInspection,
 } from '../controllers/qualityInspection.controller.js';
 
@@ -26,5 +27,14 @@ router.post('/:token/uploads', asyncHandler(createInspectorUpload));
 router.post('/:token/uploads/:mediaId/complete', asyncHandler(completeInspectorUpload));
 router.delete('/:token/uploads/:mediaId', asyncHandler(deleteInspectorUpload));
 router.post('/:token/submit', asyncHandler(submitInspection));
+
+/**
+ * The party gallery (/qr/:token on the client). Same limiter and the same
+ * rewrite opt-out, on its own router so its path cannot collide with /:token.
+ */
+export const qualityReportRouter = Router();
+qualityReportRouter.use(qualityPublicLimiter);
+qualityReportRouter.use((_req, res, next) => { res.locals.skipFileUrlRewrite = true; next(); });
+qualityReportRouter.get('/:token', asyncHandler(getPartyReport));
 
 export default router;

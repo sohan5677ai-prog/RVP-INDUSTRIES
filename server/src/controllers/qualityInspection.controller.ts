@@ -21,6 +21,7 @@ import {
 } from '../lib/qualityRules.js';
 import {
   createUploadUrl,
+  hashToken,
   headObject,
   inspectionForToken,
   inspectorLink,
@@ -33,11 +34,31 @@ import {
   signedUrls,
   sweepStaleUploads,
 } from '../services/qualityInspection.service.js';
+import {
+  RELATED_TYPE,
+  alertOwnersSubmitted,
+  buildReportCard,
+  sendReportToParty,
+  sendUploadLink,
+  type SendOutcome,
+} from '../services/qualityNotify.service.js';
+import { logger } from '../lib/logger.js';
 
 async function actorName(req: Request): Promise<string | null> {
   if (!req.user?.userId) return null;
   const u = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { name: true } });
   return u?.name ?? null;
+}
+
+/** Sends the hamali team the link unless the caller opted out ({ notify: false }). */
+async function maybeNotify(req: Request, args: { inspectionId: string; lorryNumber: string; poNumber: string | null; token: string }): Promise<SendOutcome | null> {
+  if (req.body && typeof req.body === 'object' && (req.body as { notify?: unknown }).notify === false) return null;
+  return sendUploadLink(args);
+}
+
+async function poNumberOf(purchaseOrderId: string): Promise<string | null> {
+  const po = await prisma.purchaseOrder.findUnique({ where: { id: purchaseOrderId }, select: { poNumber: true } });
+  return po?.poNumber ?? null;
 }
 
 const STATUSES: QualityInspectionStatus[] = ['AWAITING_UPLOAD', 'RESHOOT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'SENT_TO_PARTY'];
@@ -247,6 +268,11 @@ export async function submitInspection(req: Request, res: Response) {
   });
   await sweepStaleUploads(row.id);
   res.json({ ok: true, score, grade });
+  // After the response: building the card downloads photos and renders, which
+  // the inspector should not wait on. Logged, never thrown.
+  void alertOwnersSubmitted(row.id).then((r) => {
+    if (!r.ok && !r.skipped) logger.warn(`[quality] owner alert for ${row.id}: ${r.error}`);
+  });
 }
 
 // ═════════════════════════════ owners (authenticated) ════════════════════════
@@ -373,7 +399,8 @@ export async function createQualityInspection(req: Request, res: Response) {
       createdBy: await actorName(req),
     },
   });
-  res.status(201).json({ id: row.id, token: t.token, link: inspectorLink(t.token), tokenExpiresAt: t.tokenExpiresAt });
+  const notified = await maybeNotify(req, { inspectionId: row.id, lorryNumber, poNumber: await poNumberOf(po.id), token: t.token });
+  res.status(201).json({ id: row.id, token: t.token, link: inspectorLink(t.token), tokenExpiresAt: t.tokenExpiresAt, notified });
 }
 
 async function loadOwned(id: string) {
@@ -398,9 +425,21 @@ export async function getQualityInspection(req: Request, res: Response) {
   if (!row) throw new HttpError(404, 'Inspection not found.');
   if (!row.stockInId) await linkStockIns([row]);
   const params = await listParameters();
-  const { tokenHash: _tokenHash, ...safe } = row;
+  const { tokenHash: _tokenHash, reportTokenHash: _reportTokenHash, ...safe } = row;
+  const [cardUrls, sends] = await Promise.all([
+    row.reportCardPath ? signedUrls([row.reportCardPath]) : Promise.resolve(new Map<string, string>()),
+    prisma.whatsAppLog.findMany({
+      where: { relatedType: RELATED_TYPE, relatedId: row.id },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      select: { id: true, template: true, phone: true, status: true, errorMessage: true, createdAt: true },
+    }),
+  ]);
   res.json({
     ...safe,
+    reportCardUrl: row.reportCardPath ? cardUrls.get(row.reportCardPath) ?? null : null,
+    reportLinkActive: !!row.reportTokenExpiresAt && row.reportTokenExpiresAt.getTime() > Date.now(),
+    sends,
     deductionAmount: row.deductionAmount === null ? null : Number(row.deductionAmount),
     purchaseOrder: { ...row.purchaseOrder, pricePerKg: Number(row.purchaseOrder.pricePerKg) },
     media: await mediaDtos(row.media, { full: true }),
@@ -457,7 +496,8 @@ export async function renewQualityLink(req: Request, res: Response) {
   if (!isEditable(row.status)) throw new HttpError(409, 'This inspection is already submitted. Use "Ask for re-shoot" to reopen it.');
   const t = newToken();
   await prisma.qualityInspection.update({ where: { id: row.id }, data: { tokenHash: t.tokenHash, tokenExpiresAt: t.tokenExpiresAt } });
-  res.json({ token: t.token, link: inspectorLink(t.token), tokenExpiresAt: t.tokenExpiresAt });
+  const notified = await maybeNotify(req, { inspectionId: row.id, lorryNumber: row.lorryNumber, poNumber: await poNumberOf(row.purchaseOrderId), token: t.token });
+  res.json({ token: t.token, link: inspectorLink(t.token), tokenExpiresAt: t.tokenExpiresAt, notified });
 }
 
 const reasonSchema = z.object({ reason: z.string().trim().min(2).max(500) });
@@ -472,7 +512,24 @@ export async function requestReshoot(req: Request, res: Response) {
     where: { id: row.id },
     data: { status: 'RESHOOT', reshootReason: reason, tokenHash: t.tokenHash, tokenExpiresAt: t.tokenExpiresAt, approvedAt: null },
   });
-  res.json({ token: t.token, link: inspectorLink(t.token), tokenExpiresAt: t.tokenExpiresAt });
+  const notified = await maybeNotify(req, { inspectionId: row.id, lorryNumber: row.lorryNumber, poNumber: await poNumberOf(row.purchaseOrderId), token: t.token });
+  res.json({ token: t.token, link: inspectorLink(t.token), tokenExpiresAt: t.tokenExpiresAt, notified });
+}
+
+/** POST /quality-inspections/:id/card - (re)build the report card and return it, to preview before sending. */
+export async function previewReportCard(req: Request, res: Response) {
+  const row = await loadOwned(String(req.params.id));
+  if (row.score === null) throw new HttpError(400, 'Every parameter needs a rating first.');
+  const draft = row.status !== 'APPROVED' && row.status !== 'SENT_TO_PARTY';
+  const path = await buildReportCard(row.id, { draft });
+  const urls = await signedUrls([path]);
+  res.json({ url: urls.get(path) ?? null, draft });
+}
+
+/** POST /quality-inspections/:id/send-to-party - report card + gallery link, then the video. */
+export async function sendToParty(req: Request, res: Response) {
+  const result = await sendReportToParty(String(req.params.id), await actorName(req));
+  res.json(result);
 }
 
 /** POST /quality-inspections/:id/approve */
@@ -548,4 +605,56 @@ export async function saveQualityParameters(req: Request, res: Response) {
   );
   await prisma.qualityParameter.updateMany({ where: { key: { notIn: list.map((p) => p.key) } }, data: { active: false } });
   res.json({ ok: true });
+}
+
+// ═════════════════════════════ party gallery (public, token) ═════════════════
+
+/**
+ * GET /public/quality-report/:token - what the party sees from the WhatsApp
+ * button: the grade, ratings, bags, deduction, remarks and only the photos and
+ * videos the owner ticked. Read-only; the link lasts 30 days and a re-send
+ * replaces it.
+ */
+export async function getPartyReport(req: Request, res: Response) {
+  const token = String(req.params.token);
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) throw new HttpError(404, 'This link is not valid.');
+  const row = await prisma.qualityInspection.findFirst({
+    where: { reportTokenHash: hashToken(token), status: 'SENT_TO_PARTY' },
+    include: {
+      party: { select: { name: true } },
+      purchaseOrder: { select: { poNumber: true } },
+      media: { where: { uploaded: true, purgedAt: null, includeInReport: true }, orderBy: { createdAt: 'asc' } },
+    },
+  });
+  if (!row) throw new HttpError(404, 'This link is not valid.');
+  if (!row.reportTokenExpiresAt || row.reportTokenExpiresAt.getTime() < Date.now()) {
+    throw new HttpError(410, 'This report link has expired. Ask RVP Industries for a new one.');
+  }
+  const [params, company, cardUrls] = await Promise.all([
+    listParameters(),
+    prisma.companyProfile.findUnique({ where: { id: 'default' }, select: { name: true } }),
+    row.reportCardPath ? signedUrls([row.reportCardPath]) : Promise.resolve(new Map<string, string>()),
+  ]);
+  const ratings = row.ratings as Record<string, number>;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    companyName: company?.name ?? 'RVP INDUSTRIES',
+    partyName: row.party.name,
+    lorryNumber: row.lorryNumber,
+    poNumber: row.purchaseOrder.poNumber,
+    inspectedAt: row.submittedAt ?? row.createdAt,
+    grade: row.grade,
+    score: row.score,
+    ratings: params.filter((p) => ratings[p.key] !== undefined).map((p) => ({ label: p.label, value: ratings[p.key] })),
+    totalBags: row.totalBags,
+    damagedBags: row.damagedBags,
+    wetBags: row.wetBags,
+    deductionKg: row.deductionKg,
+    deductionAmount: row.deductionAmount === null ? null : Number(row.deductionAmount),
+    remarks: row.ownerRemarks,
+    cardUrl: row.reportCardPath ? cardUrls.get(row.reportCardPath) ?? null : null,
+    slots: SHOT_SLOTS.map((s) => ({ key: s.key, label: s.label })),
+    media: await mediaDtos(row.media, { full: true }),
+    expiresAt: row.reportTokenExpiresAt,
+  });
 }

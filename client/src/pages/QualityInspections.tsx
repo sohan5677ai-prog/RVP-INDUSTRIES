@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  CheckCircle2, ClipboardCheck, Copy, HardDrive, Link2, Loader2, MessageCircle, Plus, RotateCcw, Settings2, ShieldCheck, Trash2, Video, XCircle,
+  CheckCircle2, ClipboardCheck, Copy, HardDrive, Image as ImageIcon, Link2, Loader2, MessageCircle, Plus, RotateCcw, Send, Settings2, ShieldCheck, Trash2, Video, XCircle,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { PageHeader } from '@/components/PageHeader';
@@ -59,12 +60,32 @@ interface Detail {
   party: { name: string; phone: string | null };
   stockIn: { id: string; arrivalDate: string; rvpKataKg: number } | null;
   media: Media[]; parameters: Param[]; slots: Slot[];
+  reportCardUrl: string | null; reportLinkActive: boolean; sentToPartyAt: string | null; sentBy: string | null; sends: SendLog[];
 }
 interface Options {
   purchaseOrders: Array<{ id: string; poNumber: string | null; poDate: string; tonnageKg: number; party: { id: string; name: string } }>;
   hamaliTeams: Array<{ id: string; name: string; phone: string | null }>;
 }
-interface LinkResult { token: string; link: string; tokenExpiresAt: string }
+interface SendOutcome { ok: boolean; skipped?: boolean; error?: string }
+interface LinkResult { token: string; link: string; tokenExpiresAt: string; notified?: SendOutcome | null }
+interface SendLog { id: string; template: string; phone: string | null; status: string; errorMessage: string | null; createdAt: string }
+interface PartySendResult { photo: SendOutcome; video: SendOutcome | null; videoNote?: string; link: string }
+
+const TEMPLATE_LABEL: Record<string, string> = {
+  QC_UPLOAD_LINK: 'Link to hamali team',
+  QC_OWNER_REVIEW: 'Owner review alert',
+  QC_REPORT_PHOTO: 'Report card to party',
+  QC_REPORT_VIDEO: 'Video to party',
+};
+
+function outcomeText(o: SendOutcome | null | undefined): { text: string; tone: 'ok' | 'warn' | 'bad' } | null {
+  if (!o) return null;
+  if (o.ok) return { text: 'Sent on WhatsApp', tone: 'ok' };
+  if (o.skipped) return { text: `Not sent automatically (${o.error ?? 'WhatsApp template not set up'})`, tone: 'warn' };
+  return { text: `WhatsApp failed: ${o.error ?? 'unknown error'}`, tone: 'bad' };
+}
+
+const TONE_CLS = { ok: 'text-emerald-700', warn: 'text-amber-700', bad: 'text-red-700' } as const;
 
 const STATUS_META: Record<Status, { label: string; variant: 'warning' | 'soft' | 'success' | 'destructive' | 'secondary' | 'outline' }> = {
   AWAITING_UPLOAD: { label: 'Awaiting upload', variant: 'secondary' },
@@ -104,6 +125,16 @@ export default function QualityInspections() {
   const [paramsOpen, setParamsOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [shareLink, setShareLink] = useState<{ lorry: string; result: LinkResult } | null>(null);
+  // ?open=<id> - the owners' WhatsApp review alert links straight to an inspection.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const id = params.get('open');
+    if (id) {
+      setOpenId(id);
+      params.delete('open');
+      setParams(params, { replace: true });
+    }
+  }, [params, setParams]);
 
   const list = useQuery({
     queryKey: ['quality-inspections', status],
@@ -169,6 +200,7 @@ export default function QualityInspections() {
           { value: 'AWAITING_UPLOAD', label: 'Awaiting', count: c?.AWAITING_UPLOAD },
           { value: 'RESHOOT', label: 'Re-shoot', count: c?.RESHOOT },
           { value: 'APPROVED', label: 'Approved', count: c?.APPROVED },
+          { value: 'SENT_TO_PARTY', label: 'Sent', count: c?.SENT_TO_PARTY },
           { value: 'REJECTED', label: 'Rejected', count: c?.REJECTED },
         ]}
       />
@@ -255,7 +287,8 @@ function CreateDialog({ open, onOpenChange, options, onCreated }: {
 }) {
   const [poId, setPoId] = useState('');
   const [lorry, setLorry] = useState('');
-  useEffect(() => { if (open) { setPoId(''); setLorry(''); } }, [open]);
+  const [notify, setNotify] = useState(true);
+  useEffect(() => { if (open) { setPoId(''); setLorry(''); setNotify(true); } }, [open]);
 
   const poOptions = useMemo(() => (options?.purchaseOrders ?? []).map((p) => ({
     value: p.id,
@@ -264,7 +297,7 @@ function CreateDialog({ open, onOpenChange, options, onCreated }: {
   })), [options]);
 
   const create = useMutation({
-    mutationFn: () => api<LinkResult>('/quality-inspections', { method: 'POST', body: { purchaseOrderId: poId, lorryNumber: lorry } }),
+    mutationFn: () => api<LinkResult>('/quality-inspections', { method: 'POST', body: { purchaseOrderId: poId, lorryNumber: lorry, notify } }),
     onSuccess: (r) => onCreated(lorry.toUpperCase(), r),
     onError: (e) => toast.error(getErrorMessage(e)),
   });
@@ -285,6 +318,10 @@ function CreateDialog({ open, onOpenChange, options, onCreated }: {
             <Label>Lorry number</Label>
             <Input value={lorry} onChange={(e) => setLorry(e.target.value.toUpperCase())} placeholder="AP03 TX 1234" />
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
+            Send the link to the hamali team on WhatsApp
+          </label>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -308,6 +345,10 @@ function ShareLinkDialog({ value, phone, onClose }: { value: { lorry: string; re
           <DialogTitle>Send the link to the hamali team</DialogTitle>
           <DialogDescription>Lorry {value.lorry} · valid until {fmtDate(value.result.tokenExpiresAt)}. Anyone with this link can upload for this lorry, so send it only to the team.</DialogDescription>
         </DialogHeader>
+        {(() => {
+          const o = outcomeText(value.result.notified);
+          return o ? <p className={`text-sm font-medium ${TONE_CLS[o.tone]}`}>{o.tone === 'ok' ? '✓ ' : ''}{o.text}{o.tone === 'ok' ? ' to the hamali team.' : ' - send it with the buttons below.'}</p> : null;
+        })()}
         <div className="break-all rounded-lg border bg-muted/40 p-3 font-mono text-xs">{link}</div>
         <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="outline" onClick={() => { void navigator.clipboard.writeText(link).then(() => toast.success('Link copied')); }}>
@@ -390,6 +431,28 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
   const del = useMutation({
     mutationFn: () => api(`/quality-inspections/${id}`, { method: 'DELETE' }),
     onSuccess: () => { toast.success('Deleted'); onChanged(); onClose(); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const card = useMutation({
+    mutationFn: async () => {
+      // Save first so the card shows what is on screen.
+      if (d && d.status !== 'SENT_TO_PARTY') await api(`/quality-inspections/${id}`, { method: 'PATCH', body: saveBody() });
+      return api<{ url: string | null; draft: boolean }>(`/quality-inspections/${id}/card`, { method: 'POST' });
+    },
+    onSuccess: (r) => { void detail.refetch(); if (r.url) window.open(r.url, '_blank', 'noopener'); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+  const [sendResult, setSendResult] = useState<PartySendResult | null>(null);
+  const send = useMutation({
+    mutationFn: () => api<PartySendResult>(`/quality-inspections/${id}/send-to-party`, { method: 'POST', timeoutMs: 120_000 }),
+    onSuccess: (r) => {
+      setSendResult(r);
+      if (r.photo.ok) toast.success('Report sent to the party');
+      else toast.error(outcomeText(r.photo)?.text ?? 'Not sent');
+      onChanged();
+      void detail.refetch();
+    },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
@@ -550,6 +613,55 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                 {d.reviewedBy && <p className="text-xs text-muted-foreground">Last reviewed by {d.reviewedBy}{d.approvedAt ? ` · approved ${fmtDate(d.approvedAt)}` : ''}</p>}
               </section>
             </div>
+
+            {(d.status === 'APPROVED' || d.status === 'SENT_TO_PARTY' || d.reportCardUrl || d.sends.length > 0) && (
+              <section className="space-y-3 rounded-lg border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Report card &amp; WhatsApp</h3>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" disabled={card.isPending || d.score === null} onClick={() => card.mutate()}>
+                      {card.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ImageIcon className="mr-1.5 h-4 w-4" />}Preview card
+                    </Button>
+                    <Button size="sm" disabled={send.isPending || !(d.status === 'APPROVED' || d.status === 'SENT_TO_PARTY')}
+                      onClick={() => {
+                        const again = d.status === 'SENT_TO_PARTY';
+                        if (window.confirm(`${again ? 'Send again' : 'Send'} the quality report to ${d.party.name}${d.party.phone ? ` (${d.party.phone})` : ''} on WhatsApp?${again ? ' The earlier gallery link will stop working.' : ''}`)) send.mutate();
+                      }}>
+                      {send.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
+                      {d.status === 'SENT_TO_PARTY' ? 'Send again' : 'Send to party'}
+                    </Button>
+                  </div>
+                </div>
+                {d.status === 'SUBMITTED' && <p className="text-xs text-muted-foreground">Approve first; then the report can go to the party.</p>}
+                {d.sentToPartyAt && <p className="text-sm text-emerald-700">Sent to the party {fmtDate(d.sentToPartyAt)}{d.sentBy ? ` by ${d.sentBy}` : ''}{d.reportLinkActive ? ' · gallery link active' : ''}</p>}
+                {sendResult && (
+                  <div className="space-y-1 rounded-md bg-muted/40 p-2 text-sm">
+                    {(() => { const o = outcomeText(sendResult.photo); return o ? <p className={TONE_CLS[o.tone]}>Report card: {o.text}</p> : null; })()}
+                    {sendResult.video ? (() => { const o = outcomeText(sendResult.video); return o ? <p className={TONE_CLS[o.tone]}>Video: {o.text}</p> : null; })() : sendResult.videoNote && <p className="text-amber-700">Video: {sendResult.videoNote}</p>}
+                    <p className="text-xs text-muted-foreground">Gallery link: <a className="underline" href={sendResult.link.replace(/^https?:\/\/[^/]+/, window.location.origin)} target="_blank" rel="noreferrer">open</a></p>
+                  </div>
+                )}
+                <div className="flex gap-3">
+                  {d.reportCardUrl && (
+                    <a href={d.reportCardUrl} target="_blank" rel="noreferrer" className="shrink-0">
+                      <img src={d.reportCardUrl} alt="Report card" className="h-36 rounded border object-cover" />
+                    </a>
+                  )}
+                  {d.sends.length > 0 && (
+                    <ul className="min-w-0 flex-1 space-y-1 text-xs">
+                      {d.sends.map((s) => (
+                        <li key={s.id} className="flex flex-wrap gap-x-2">
+                          <span className={s.status === 'SENT' ? 'text-emerald-700' : s.status === 'SKIPPED' ? 'text-amber-700' : 'text-red-700'}>{s.status}</span>
+                          <span>{TEMPLATE_LABEL[s.template] ?? s.template}</span>
+                          <span className="text-muted-foreground">{s.phone ?? ''} · {fmtDate(s.createdAt)}</span>
+                          {s.errorMessage && s.status !== 'SENT' && <span className="w-full truncate text-muted-foreground" title={s.errorMessage}>{s.errorMessage}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
+            )}
 
             {reason && (
               <div className="space-y-2 rounded-lg border p-3">

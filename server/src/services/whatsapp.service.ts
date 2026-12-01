@@ -139,6 +139,13 @@ export type WaTemplateKey =
   // commodities, reminder no.). Until its message_id is set, the reminder goes
   // out on INBOUND_MESSAGE instead. See docs/whatsapp-market-price-template.md.
   | 'MARKET_PRICE_REMINDER'
+  // Black-seed quality inspection (docs/whatsapp-quality-inspection-templates.md).
+  // All but the video end in a dynamic URL button; its value goes LAST in
+  // variables_values (Fast2SMS order: header, body, then button variables).
+  | 'QC_UPLOAD_LINK' // rvp_qc_upload_link: lorry, PO; button = inspector token
+  | 'QC_OWNER_REVIEW' // rvp_qc_owner_review (image): lorry, party, grade, score, bags, damaged, wet; button = inspection id
+  | 'QC_REPORT_PHOTO' // rvp_qc_report_photo (image): party, lorry, PO, date, grade, score, bags, damaged, wet, deduction, remarks; button = report token
+  | 'QC_REPORT_VIDEO' // rvp_qc_report_video (video): lorry, PO, date
   // saleorder_directmsg (Utility, en, no header, 7 vars: buyer, order date, order
   // no, quantity MT, rate /KG, dispatch date, reference). The buyer's copy of a
   // sale order the moment it is booked. Note the template's STATIC labels - the

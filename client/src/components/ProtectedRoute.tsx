@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 
 export default function ProtectedRoute() {
   const { user, loading, paused } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Loading…</div>;
@@ -12,7 +13,9 @@ export default function ProtectedRoute() {
     if (localStorage.getItem('rvp_kata_cabin_installation_key')) {
       return <Navigate to="/kata-cabin" replace />;
     }
-    return <Navigate to="/login" replace />;
+    // Remember where they were going (e.g. a WhatsApp "Review" link to
+    // /quality-inspections?open=...) so login lands them there, not on Home.
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   }
   // Rendering this instead of the app unmounts every page, poll and heartbeat,
   // so a remembered device left idle sends the server nothing at all.

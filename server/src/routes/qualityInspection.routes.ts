@@ -14,6 +14,8 @@ import {
   requestReshoot,
   reviewQualityInspection,
   saveQualityParameters,
+  previewReportCard,
+  sendToParty,
 } from '../controllers/qualityInspection.controller.js';
 
 const router = Router();
@@ -31,6 +33,8 @@ router.get('/quality-inspections/:id', asyncHandler(getQualityInspection));
 router.patch('/quality-inspections/:id', asyncHandler(reviewQualityInspection));
 router.post('/quality-inspections/:id/link', asyncHandler(renewQualityLink));
 router.post('/quality-inspections/:id/reshoot', asyncHandler(requestReshoot));
+router.post('/quality-inspections/:id/card', asyncHandler(previewReportCard));
+router.post('/quality-inspections/:id/send-to-party', asyncHandler(sendToParty));
 router.post('/quality-inspections/:id/approve', asyncHandler(approveQualityInspection));
 router.post('/quality-inspections/:id/reject', asyncHandler(rejectQualityInspection));
 router.delete('/quality-inspections/:id', asyncHandler(deleteQualityInspection));

@@ -70,6 +70,7 @@ const T: Record<string, Record<Lang, string>> = {
   required: { en: 'Required', hi: 'ज़रूरी', bn: 'আবশ্যক' },
   atLeast: { en: 'At least {n}', hi: 'कम से कम {n}', bn: 'কমপক্ষে {n}' },
   optional: { en: 'Optional', hi: 'ज़रूरी नहीं', bn: 'ঐচ্ছিক' },
+  backToBay: { en: 'Back to lorry list', hi: 'गाड़ियों की सूची पर वापस', bn: 'লরির তালিকায় ফিরুন' },
   takePhoto: { en: 'Take photo', hi: 'फ़ोटो लें', bn: 'ছবি তুলুন' },
   record: { en: 'Record video', hi: 'वीडियो बनाएं', bn: 'ভিডিও করুন' },
   pickVideo: { en: 'Choose from phone', hi: 'फ़ोन से चुनें', bn: 'ফোন থেকে বাছুন' },
@@ -162,6 +163,8 @@ export default function QualityInspect() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const draftKey = `qc-draft-${token}`;
+  // Opened from the unloading-bay QR (bay links start "b."): offer the way back to the list.
+  const bayKey = token.startsWith('b.') ? readLS('qc-bay-key') : null;
   const [form, setForm] = useState<{
     ratings: Record<string, number>; totalBags: string; damagedBags: string; wetBags: string; name: string; remarks: string;
   }>(() => {
@@ -379,6 +382,11 @@ export default function QualityInspect() {
         <p className="text-xl font-bold">{submitted ? t('thanks') : t('done')}</p>
         <p className="mt-1 text-slate-600">{t('thanksSub')}</p>
         <p className="mt-4 text-sm text-slate-500">{view.lorryNumber}</p>
+        {bayKey && (
+          <a href={`/qc/bay/${bayKey}`} className="mt-5 inline-flex h-12 items-center justify-center rounded-xl bg-slate-900 px-5 font-semibold text-white">
+            {t('backToBay')}
+          </a>
+        )}
       </div>,
     );
   }

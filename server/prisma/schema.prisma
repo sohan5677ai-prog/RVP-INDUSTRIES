@@ -3935,6 +3935,12 @@ model QualityInspection {
   aiAssessment         Json?
   aiAssessedAt         DateTime?
   aiError              String?
+  // How it started: MANUAL (owner page) or FIRST_WEIGHT (auto, loaded lorry weighed in).
+  origin               String                  @default("MANUAL")
+  // The weighbridge ticket that started it (plain id, no relation).
+  weighbridgeTicketId  String?
+  // Times the 24 h link was re-sent automatically because nobody submitted.
+  linkRenewals         Int                     @default(0)
   createdBy            String?
   createdAt            DateTime                @default(now())
   updatedAt            DateTime                @updatedAt

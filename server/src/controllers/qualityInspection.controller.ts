@@ -26,6 +26,7 @@ import {
   headObject,
   inspectionForToken,
   inspectorLink,
+  publicAppUrl,
   isEditable,
   linkStockIns,
   listParameters,
@@ -48,6 +49,9 @@ import { lastRetentionRun, maybeRunQualityRetention, retentionDays, RETENTION_EN
 import { supplierSummary, supplierTable } from '../services/qualitySuppliers.service.js';
 import { flagCount, runAiCheck } from '../services/qualityAi.service.js';
 import { lorryCandidates } from '../lib/qualityLorry.js';
+import QRCode from 'qrcode';
+import { bayKey, bayKeyMatches, mintBayToken } from '../lib/qualityBay.js';
+import { maybeRenewLinks } from '../services/qualityAuto.service.js';
 
 async function actorName(req: Request): Promise<string | null> {
   if (!req.user?.userId) return null;
@@ -378,6 +382,8 @@ export async function listQualityInspections(req: Request, res: Response) {
     photos: r.media.filter((m) => m.kind === 'PHOTO').length,
     videos: r.media.filter((m) => m.kind === 'VIDEO').length,
     coverUrl: covers[i] ? urls.get(covers[i]!) ?? null : null,
+    origin: r.origin,
+    linkRenewals: r.linkRenewals,
     aiFlags: flagCount(r.aiAssessment),
     aiChecked: !!r.aiAssessedAt,
     tokenExpiresAt: r.tokenExpiresAt,
@@ -407,6 +413,7 @@ export async function getQualitySummary(_req: Request, res: Response) {
   }
   // Free Render sleeps through the 03:55 cron; opening this page catches up (at most once per ~day).
   maybeRunQualityRetention();
+  maybeRenewLinks();
   const lastRun = await lastRetentionRun();
   res.json({
     counts,
@@ -504,6 +511,8 @@ const reviewSchema = z.object({
   deductionKg: z.number().int().min(0).nullable().optional(),
   deductionAmount: z.number().min(0).nullable().optional(),
   includeMediaIds: z.array(z.string()).optional(),
+  // Move to another PO (e.g. auto-start picked the wrong one of a party's POs).
+  purchaseOrderId: z.string().min(1).optional(),
 });
 
 /** PATCH /quality-inspections/:id - owner adjustments (ratings, counts, deduction, media selection). */
@@ -521,6 +530,14 @@ export async function reviewQualityInspection(req: Request, res: Response) {
   }
   for (const k of ['totalBags', 'damagedBags', 'wetBags', 'ownerRemarks', 'deductionKg', 'deductionAmount'] as const) {
     if (body[k] !== undefined) (data as Record<string, unknown>)[k] = body[k];
+  }
+  if (body.purchaseOrderId && body.purchaseOrderId !== row.purchaseOrderId) {
+    const po = await prisma.purchaseOrder.findUnique({ where: { id: body.purchaseOrderId }, select: { id: true, partyId: true } });
+    if (!po) throw new HttpError(404, 'Purchase order not found.');
+    data.purchaseOrder = { connect: { id: po.id } };
+    data.party = { connect: { id: po.partyId } };
+    // Re-linked to the right stock-in lazily (by PO + lorry) on the next read.
+    data.stockIn = { disconnect: true };
   }
   data.reviewedBy = await actorName(req);
 
@@ -736,4 +753,61 @@ export async function getPartyReport(req: Request, res: Response) {
     media: await mediaDtos(row.media, { full: true }),
     expiresAt: row.reportTokenExpiresAt,
   });
+}
+
+// ═════════════════════════════ unloading-bay QR ══════════════════════════════
+
+/**
+ * GET /public/quality-bay/:key - the page behind the printed bay QR: lorries
+ * waiting to be checked (last 3 days), plus the last 12 h of submitted ones so
+ * the team can see their work landed. Lorry, party and time only.
+ */
+export async function getBayList(req: Request, res: Response) {
+  if (!bayKeyMatches(String(req.params.key))) throw new HttpError(404, 'This QR code is not valid any more.');
+  maybeRenewLinks();
+  const now = Date.now();
+  const rows = await prisma.qualityInspection.findMany({
+    where: {
+      OR: [
+        { status: { in: ['AWAITING_UPLOAD', 'RESHOOT'] }, createdAt: { gte: new Date(now - 3 * 24 * 60 * 60 * 1000) } },
+        { status: { in: ['SUBMITTED', 'APPROVED', 'SENT_TO_PARTY'] }, submittedAt: { gte: new Date(now - 12 * 60 * 60 * 1000) } },
+      ],
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 30,
+    select: {
+      id: true, lorryNumber: true, status: true, createdAt: true, submittedAt: true, reshootReason: true,
+      party: { select: { name: true } },
+      _count: { select: { media: { where: { uploaded: true } } } },
+    },
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(rows.map((r) => ({
+    id: r.id,
+    lorryNumber: r.lorryNumber,
+    partyName: r.party.name,
+    status: r.status,
+    open: r.status === 'AWAITING_UPLOAD' || r.status === 'RESHOOT',
+    reshootReason: r.reshootReason,
+    media: r._count.media,
+    createdAt: r.createdAt,
+    submittedAt: r.submittedAt,
+  })));
+}
+
+/** POST /public/quality-bay/:key/open/:id - a 12 h link for one waiting lorry. */
+export async function openFromBay(req: Request, res: Response) {
+  if (!bayKeyMatches(String(req.params.key))) throw new HttpError(404, 'This QR code is not valid any more.');
+  const row = await prisma.qualityInspection.findUnique({ where: { id: String(req.params.id) }, select: { id: true, status: true } });
+  if (!row) throw new HttpError(404, 'Lorry not found.');
+  if (!isEditable(row.status)) throw new HttpError(409, 'This lorry is already submitted.');
+  res.json({ token: mintBayToken(row.id) });
+}
+
+/** GET /quality-inspections/bay-qr - the printable QR for the unloading bay (owners only). */
+export async function getBayQr(_req: Request, res: Response) {
+  const key = bayKey();
+  const url = `${publicAppUrl()}/qc/bay/${key}`;
+  const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  res.json({ key, url, svg, rotatable: !process.env.QUALITY_BAY_KEY });
 }

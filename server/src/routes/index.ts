@@ -51,7 +51,7 @@ import userNoteRoutes from './userNote.routes.js';
 import roleRoutes from './role.routes.js';
 import auditRoutes from './audit.routes.js';
 import qualityInspectionRoutes from './qualityInspection.routes.js';
-import qualityPublicRoutes, { qualityReportRouter } from './qualityPublic.routes.js';
+import qualityPublicRoutes, { qualityBayRouter, qualityReportRouter } from './qualityPublic.routes.js';
 import { verifyWhatsAppWebhook, handleWhatsAppWebhook, runWhatsAppJob } from '../controllers/whatsapp.controller.js';
 import { handleResendWebhook } from '../controllers/resendWebhook.controller.js';
 import { verifyGpsWebhook, handleGpsPush } from '../controllers/gps.controller.js';
@@ -154,6 +154,8 @@ router.post('/webhooks/whatsapp/jobs/:job', webhookLimiter, asyncHandler(runWhat
 router.use('/public/quality', qualityPublicRoutes);
 // The party's read-only quality report (30-day link from the WhatsApp button).
 router.use('/public/quality-report', qualityReportRouter);
+// The unloading-bay QR: lists waiting lorries, opens one with a 12 h link.
+router.use('/public/quality-bay', qualityBayRouter);
 
 // Subscription/licensing endpoints. Mounted BEFORE the global requireAuth and
 // the subscription gate: its Razorpay webhook is public (no JWT), and its

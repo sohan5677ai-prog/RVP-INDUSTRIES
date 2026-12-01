@@ -4,6 +4,7 @@ import { timingSafeEqual } from 'crypto';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
 import { logger } from '../lib/logger.js';
+import { autoStartFromTicket, maybeRenewLinks } from '../services/qualityAuto.service.js';
 import { getCameraPreview } from '../lib/cctvPreview.js';
 import { isTrustedCameraBridge } from '../lib/cameraBridgeKey.js';
 import {
@@ -765,6 +766,15 @@ export async function createTicketHandler(req: Request, res: Response) {
   }
 
   res.status(201).json(ticket);
+
+  // Quality inspection: a loaded black-seed lorry just weighed in for a
+  // supplier with an open PO -> open the inspection and WhatsApp the hamali
+  // team the link. After the response; never affects the ticket. Also a
+  // catch-up for expired links while the server is awake.
+  if (ticket.status === 'PENDING_SECOND') {
+    void autoStartFromTicket(ticket);
+  }
+  maybeRenewLinks();
 
   // Auto-queue print job for the cabin printer (fire-and-forget)
   prisma.printJob.create({

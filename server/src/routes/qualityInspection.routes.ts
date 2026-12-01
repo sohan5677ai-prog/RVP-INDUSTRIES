@@ -18,6 +18,7 @@ import {
   sendToParty,
   setKeepMedia,
   rerunAiCheck,
+  getBayQr,
   getSupplierQuality,
   getSupplierQualityOne,
 } from '../controllers/qualityInspection.controller.js';
@@ -32,6 +33,7 @@ router.use('/quality-inspections', ownUrls);
 router.get('/quality-inspections', asyncHandler(listQualityInspections));
 router.get('/quality-inspections/options', asyncHandler(getQualityOptions));
 router.get('/quality-inspections/summary', asyncHandler(getQualitySummary));
+router.get('/quality-inspections/bay-qr', asyncHandler(getBayQr));
 router.get('/quality-inspections/suppliers', asyncHandler(getSupplierQuality));
 router.get('/quality-inspections/suppliers/:partyId', asyncHandler(getSupplierQualityOne));
 router.post('/quality-inspections', asyncHandler(createQualityInspection));

@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  CheckCircle2, ClipboardCheck, Copy, HardDrive, Image as ImageIcon, Link2, Loader2, MessageCircle, Plus, RotateCcw, Send, Settings2, ShieldCheck, Trash2, Video, XCircle,
+  CheckCircle2, ClipboardCheck, Copy, HardDrive, Image as ImageIcon, Link2, Loader2, MessageCircle, Plus, QrCode, RotateCcw, Send, Settings2, ShieldCheck, Trash2, Video, XCircle,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { PageHeader } from '@/components/PageHeader';
@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { usePagedRows } from '@/lib/usePagedRows';
 import QualitySuppliers from './QualitySuppliers';
+import { BayQrDialog } from './QualityBayQr';
 import { QualityAiPanel, type AiAssessment } from './QualityAiPanel';
 
 /**
@@ -36,6 +37,7 @@ interface Row {
   totalBags: number | null; damagedBags: number | null; wetBags: number | null;
   photos: number; videos: number; coverUrl: string | null; tokenExpiresAt: string | null;
   aiFlags: number; aiChecked: boolean;
+  origin: 'MANUAL' | 'FIRST_WEIGHT'; linkRenewals: number;
   submittedAt: string | null; approvedAt: string | null; createdAt: string;
 }
 
@@ -60,11 +62,13 @@ interface Detail {
   ownerRemarks: string | null; reshootReason: string | null; rejectReason: string | null;
   deductionKg: number | null; deductionAmount: number | null; submittedAt: string | null; approvedAt: string | null;
   reviewedBy: string | null; createdBy: string | null; createdAt: string; tokenExpiresAt: string | null;
+  purchaseOrderId: string;
   purchaseOrder: { poNumber: string | null; poDate: string; pricePerKg: number };
   party: { name: string; phone: string | null };
   stockIn: { id: string; arrivalDate: string; rvpKataKg: number } | null;
   media: Media[]; parameters: Param[]; slots: Slot[];
   keepMedia: boolean;
+  origin: 'MANUAL' | 'FIRST_WEIGHT'; linkRenewals: number;
   aiAssessment: AiAssessment | null; aiAssessedAt: string | null; aiError: string | null;
   reportCardUrl: string | null; reportLinkActive: boolean; sentToPartyAt: string | null; sentBy: string | null; sends: SendLog[];
 }
@@ -147,6 +151,7 @@ export default function QualityInspections() {
   const [view, setView] = useState<'INSPECTIONS' | 'SUPPLIERS'>('INSPECTIONS');
   const [createOpen, setCreateOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
+  const [bayOpen, setBayOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [shareLink, setShareLink] = useState<{ lorry: string; result: LinkResult } | null>(null);
   // ?open=<id> - the owners' WhatsApp review alert links straight to an inspection.
@@ -188,6 +193,7 @@ export default function QualityInspections() {
         description="Unloading checks by Bikash & team: photos, videos and ratings for owner approval."
         actions={
           <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setBayOpen(true)}><QrCode className="mr-1.5 h-4 w-4" />Bay QR</Button>
             <Button variant="outline" onClick={() => setParamsOpen(true)}><Settings2 className="mr-1.5 h-4 w-4" />Parameters</Button>
             <Button onClick={() => setCreateOpen(true)}><Plus className="mr-1.5 h-4 w-4" />New inspection</Button>
           </div>
@@ -271,7 +277,15 @@ export default function QualityInspections() {
                     ? <img src={r.coverUrl} alt="" loading="lazy" className="h-10 w-10 rounded object-cover" />
                     : <div className="h-10 w-10 rounded bg-muted" />}
                 </TableCell>
-                <TableCell className="font-medium">{r.lorryNumber}</TableCell>
+                <TableCell className="font-medium">
+                  {r.lorryNumber}
+                  {r.origin === 'FIRST_WEIGHT' && (
+                    <span className="ml-1.5 rounded bg-sky-100 px-1 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-950/40 dark:text-sky-300" title="Started automatically when the loaded lorry was weighed in">AUTO</span>
+                  )}
+                  {r.linkRenewals > 0 && (r.status === 'AWAITING_UPLOAD' || r.status === 'RESHOOT') && (
+                    <span className="ml-1 text-[10px] text-muted-foreground" title="Link re-sent automatically because nobody submitted in 24 h">↻{r.linkRenewals}</span>
+                  )}
+                </TableCell>
                 <TableCell>
                   <div>{r.partyName}</div>
                   <div className="text-xs text-muted-foreground">{r.poNumber ?? '-'}{r.stockInId ? ' · stocked in' : ''}</div>
@@ -315,6 +329,7 @@ export default function QualityInspections() {
       />
       <ShareLinkDialog value={shareLink} phone={hamaliPhone} onClose={() => setShareLink(null)} />
       <ParametersDialog open={paramsOpen} onOpenChange={setParamsOpen} />
+      <BayQrDialog open={bayOpen} onOpenChange={setBayOpen} />
       {openId && (
         <DetailDialog
           id={openId}
@@ -455,6 +470,19 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
   onLink: (lorry: string, r: LinkResult) => void;
 }) {
   const detail = useQuery({ queryKey: ['quality-inspection', id], queryFn: () => api<Detail>(`/quality-inspections/${id}`) });
+  const poOptions = useQuery({ queryKey: ['quality-options'], queryFn: () => api<Options>('/quality-inspections/options'), staleTime: 60_000 });
+  const poChoices = useMemo(() => {
+    const list = (poOptions.data?.purchaseOrders ?? []).map((p) => ({ value: p.id, label: `${p.poNumber ?? 'PO'} · ${p.party.name}` }));
+    // Keep the current PO selectable even if it has dropped off the open list.
+    const cur = detail.data;
+    if (cur && !list.some((o) => o.value === cur.purchaseOrderId)) list.unshift({ value: cur.purchaseOrderId, label: `${cur.purchaseOrder.poNumber ?? 'PO'} · ${cur.party.name}` });
+    return list;
+  }, [poOptions.data, detail.data]);
+  const changePo = useMutation({
+    mutationFn: (purchaseOrderId: string) => api(`/quality-inspections/${id}`, { method: 'PATCH', body: { purchaseOrderId } }),
+    onSuccess: () => { toast.success('PO changed'); void detail.refetch(); onChanged(); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
   const d = detail.data;
   const [ratings, setRatings] = useState<Record<string, number>>({});
   const [counts, setCounts] = useState({ totalBags: '', damagedBags: '', wetBags: '' });
@@ -593,11 +621,30 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
               </DialogDescription>
             </DialogHeader>
 
+            {!locked && (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-muted-foreground">PO:</span>
+                <div className="min-w-64 flex-1">
+                  <Combobox
+                    options={poChoices}
+                    value={d.purchaseOrderId}
+                    onChange={(v) => { if (v && v !== d.purchaseOrderId) changePo.mutate(v); }}
+                    placeholder={d.purchaseOrder.poNumber ?? 'Pick the PO'}
+                    searchPlaceholder="Search PO or party"
+                    disabled={changePo.isPending}
+                  />
+                </div>
+                {d.origin === 'FIRST_WEIGHT' && <span className="text-xs text-muted-foreground">Picked automatically - change it if this lorry is for another PO.</span>}
+              </div>
+            )}
+
             {waiting && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                 <span>
                   Waiting for the hamali team{d.tokenExpiresAt ? ` · link valid until ${fmtDate(d.tokenExpiresAt)}` : ''}.
                   {d.reshootReason ? ` Re-shoot reason: ${d.reshootReason}` : ''}
+                  {d.origin === 'FIRST_WEIGHT' ? ' Started automatically at the first weight.' : ''}
+                  {d.linkRenewals > 0 ? ` Link re-sent automatically ${d.linkRenewals}× (no submission within 24 h).` : ''}
                 </span>
                 <Button size="sm" variant="outline" disabled={renew.isPending} onClick={() => renew.mutate()}>
                   <Link2 className="mr-1.5 h-4 w-4" />New link

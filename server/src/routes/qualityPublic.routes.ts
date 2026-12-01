@@ -7,6 +7,8 @@ import {
   deleteInspectorUpload,
   getInspectorView,
   getPartyReport,
+  getBayList,
+  openFromBay,
   submitInspection,
 } from '../controllers/qualityInspection.controller.js';
 
@@ -36,5 +38,15 @@ export const qualityReportRouter = Router();
 qualityReportRouter.use(qualityPublicLimiter);
 qualityReportRouter.use((_req, res, next) => { res.locals.skipFileUrlRewrite = true; next(); });
 qualityReportRouter.get('/:token', asyncHandler(getPartyReport));
+
+/**
+ * The unloading-bay QR page (/qc/bay/:key on the client). The bay key in the
+ * printed QR is the access; it lists waiting lorries and opens one with a 12 h
+ * signed link.
+ */
+export const qualityBayRouter = Router();
+qualityBayRouter.use(qualityPublicLimiter);
+qualityBayRouter.get('/:key', asyncHandler(getBayList));
+qualityBayRouter.post('/:key/open/:id', asyncHandler(openFromBay));
 
 export default router;

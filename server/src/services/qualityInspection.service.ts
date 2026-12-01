@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma.js';
 import { getSupabase } from '../lib/supabase.js';
 import { HttpError } from '../lib/httpError.js';
 import { logger } from '../lib/logger.js';
+import { verifyBayToken } from '../lib/qualityBay.js';
 import {
   DEFAULT_PARAMETERS,
   MAX_VIDEO_BYTES,
@@ -68,18 +69,31 @@ export function hashToken(token: string): string {
 
 /** Resolve an inspector link. 404 for unknown, 410 for expired. */
 export async function inspectionForToken(token: string) {
+  const include = {
+    purchaseOrder: { select: { poNumber: true } },
+    party: { select: { name: true } },
+    media: { where: { uploaded: true, purgedAt: null }, orderBy: { createdAt: 'asc' as const } },
+  };
+
+  // A link opened from the unloading-bay QR: signed, carries its own 12 h
+  // expiry, and works alongside the WhatsApp link (which it does not replace).
+  if (token.startsWith('b.')) {
+    const v = verifyBayToken(token);
+    if (!v.ok) {
+      throw v.reason === 'expired'
+        ? new HttpError(410, 'This link has expired. Scan the QR at the unloading bay again.')
+        : new HttpError(404, 'This link is not valid.');
+    }
+    const row = await prisma.qualityInspection.findUnique({ where: { id: v.inspectionId }, include });
+    if (!row) throw new HttpError(404, 'This link is not valid.');
+    return row;
+  }
+
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) throw new HttpError(404, 'This link is not valid.');
-  const row = await prisma.qualityInspection.findUnique({
-    where: { tokenHash: hashToken(token) },
-    include: {
-      purchaseOrder: { select: { poNumber: true } },
-      party: { select: { name: true } },
-      media: { where: { uploaded: true, purgedAt: null }, orderBy: { createdAt: 'asc' } },
-    },
-  });
+  const row = await prisma.qualityInspection.findUnique({ where: { tokenHash: hashToken(token) }, include });
   if (!row) throw new HttpError(404, 'This link is not valid. Ask the office for a new one.');
   if (row.tokenExpiresAt && row.tokenExpiresAt.getTime() < Date.now()) {
-    throw new HttpError(410, 'This link has expired. Ask the office for a new one.');
+    throw new HttpError(410, 'This link has expired. A new one is sent automatically, or scan the QR at the unloading bay.');
   }
   return row;
 }

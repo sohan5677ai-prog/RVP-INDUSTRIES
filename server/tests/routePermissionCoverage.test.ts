@@ -59,6 +59,11 @@ const KNOWN_PUBLIC = new Set([
   // The party's read-only quality report: 30-day hashed link token, only media
   // the owner ticked, retired when the report is re-sent.
   'GET /api/public/quality-report/:token',
+  // Unloading-bay QR: the secret bay key printed in the QR is the access
+  // (QUALITY_BAY_KEY to rotate). Lists waiting lorries (lorry, party, time) and
+  // opens one with a 12 h HMAC-signed link for that inspection only.
+  'GET /api/public/quality-bay/:key',
+  'POST /api/public/quality-bay/:key/open/:id',
   'GET /api/webhooks/whatsapp',
   'POST /api/webhooks/whatsapp',
   'POST /api/webhooks/whatsapp/jobs/:job',

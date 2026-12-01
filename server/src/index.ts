@@ -445,6 +445,11 @@ app.listen(port, "0.0.0.0", () => {
     .then(({ registerStoragePruneCron }) => registerStoragePruneCron())
     .catch((err) => logger.error("[storage-prune] failed to register:", err));
 
+  // Re-send unused quality-inspection links every 30 min (24 h each, 3 times max).
+  import("./jobs/qualityLinkJob.js")
+    .then(({ registerQualityLinkCron }) => registerQualityLinkCron())
+    .catch((err) => logger.error("[quality-auto] failed to register:", err));
+
   // Nightly quality-inspection media retention (videos 30 d, full photos 90 d).
   import("./jobs/qualityRetentionJob.js")
     .then(({ registerQualityRetentionCron }) => registerQualityRetentionCron())

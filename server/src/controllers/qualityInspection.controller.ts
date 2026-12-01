@@ -45,6 +45,7 @@ import {
 import { logger } from '../lib/logger.js';
 import { lastRetentionRun, maybeRunQualityRetention, retentionDays, RETENTION_ENABLED } from '../services/qualityRetention.service.js';
 import { supplierSummary, supplierTable } from '../services/qualitySuppliers.service.js';
+import { flagCount, runAiCheck } from '../services/qualityAi.service.js';
 
 async function actorName(req: Request): Promise<string | null> {
   if (!req.user?.userId) return null;
@@ -280,6 +281,8 @@ export async function submitInspection(req: Request, res: Response) {
   res.json({ ok: true, score, grade });
   // After the response: building the card downloads photos and renders, which
   // the inspector should not wait on. Logged, never thrown.
+  // Gemini pre-check, also after the response; advisory, stored on the row.
+  void runAiCheck(row.id);
   void alertOwnersSubmitted(row.id).then((r) => {
     if (!r.ok && !r.skipped) logger.warn(`[quality] owner alert for ${row.id}: ${r.error}`);
   });
@@ -347,6 +350,8 @@ export async function listQualityInspections(req: Request, res: Response) {
     photos: r.media.filter((m) => m.kind === 'PHOTO').length,
     videos: r.media.filter((m) => m.kind === 'VIDEO').length,
     coverUrl: covers[i] ? urls.get(covers[i]!) ?? null : null,
+    aiFlags: flagCount(r.aiAssessment),
+    aiChecked: !!r.aiAssessedAt,
     tokenExpiresAt: r.tokenExpiresAt,
     submittedAt: r.submittedAt,
     approvedAt: r.approvedAt,
@@ -548,6 +553,18 @@ export async function getSupplierQuality(_req: Request, res: Response) {
 /** GET /quality-inspections/suppliers/:partyId - one supplier (null when never inspected). */
 export async function getSupplierQualityOne(req: Request, res: Response) {
   res.json(await supplierSummary(String(req.params.partyId)));
+}
+
+/** POST /quality-inspections/:id/ai-check - (re)run the Gemini pre-check now and return it. */
+export async function rerunAiCheck(req: Request, res: Response) {
+  const row = await loadOwned(String(req.params.id));
+  if (row.status === 'AWAITING_UPLOAD' || row.status === 'RESHOOT') throw new HttpError(409, 'Wait for the inspector to submit first.');
+  const result = await runAiCheck(row.id);
+  if (!result) {
+    const after = await prisma.qualityInspection.findUnique({ where: { id: row.id }, select: { aiError: true } });
+    throw new HttpError(502, after?.aiError ?? 'The AI check failed.');
+  }
+  res.json(result);
 }
 
 /** POST /quality-inspections/:id/card - (re)build the report card and return it, to preview before sending. */

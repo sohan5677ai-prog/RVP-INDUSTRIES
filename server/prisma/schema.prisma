@@ -3931,6 +3931,10 @@ model QualityInspection {
   sentBy               String?
   // Dispute hold: the nightly retention job leaves this inspection's media alone.
   keepMedia            Boolean                 @default(false)
+  // Gemini pre-check (phase 4): suggested ratings, plate read, flags. Advisory only.
+  aiAssessment         Json?
+  aiAssessedAt         DateTime?
+  aiError              String?
   createdBy            String?
   createdAt            DateTime                @default(now())
   updatedAt            DateTime                @updatedAt

@@ -17,6 +17,7 @@ import {
   previewReportCard,
   sendToParty,
   setKeepMedia,
+  rerunAiCheck,
   getSupplierQuality,
   getSupplierQualityOne,
 } from '../controllers/qualityInspection.controller.js';
@@ -38,6 +39,7 @@ router.get('/quality-inspections/:id', asyncHandler(getQualityInspection));
 router.patch('/quality-inspections/:id', asyncHandler(reviewQualityInspection));
 router.post('/quality-inspections/:id/link', asyncHandler(renewQualityLink));
 router.post('/quality-inspections/:id/reshoot', asyncHandler(requestReshoot));
+router.post('/quality-inspections/:id/ai-check', asyncHandler(rerunAiCheck));
 router.post('/quality-inspections/:id/keep', asyncHandler(setKeepMedia));
 router.post('/quality-inspections/:id/card', asyncHandler(previewReportCard));
 router.post('/quality-inspections/:id/send-to-party', asyncHandler(sendToParty));

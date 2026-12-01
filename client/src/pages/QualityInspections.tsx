@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { usePagedRows } from '@/lib/usePagedRows';
 import QualitySuppliers from './QualitySuppliers';
+import { QualityAiPanel, type AiAssessment } from './QualityAiPanel';
 
 /**
  * Quality Inspections: black-seed lorries checked at unloading by the hamali
@@ -34,6 +35,7 @@ interface Row {
   stockInId: string | null; status: Status; score: number | null; grade: string | null;
   totalBags: number | null; damagedBags: number | null; wetBags: number | null;
   photos: number; videos: number; coverUrl: string | null; tokenExpiresAt: string | null;
+  aiFlags: number; aiChecked: boolean;
   submittedAt: string | null; approvedAt: string | null; createdAt: string;
 }
 
@@ -63,6 +65,7 @@ interface Detail {
   stockIn: { id: string; arrivalDate: string; rvpKataKg: number } | null;
   media: Media[]; parameters: Param[]; slots: Slot[];
   keepMedia: boolean;
+  aiAssessment: AiAssessment | null; aiAssessedAt: string | null; aiError: string | null;
   reportCardUrl: string | null; reportLinkActive: boolean; sentToPartyAt: string | null; sentBy: string | null; sends: SendLog[];
 }
 interface Options {
@@ -256,7 +259,16 @@ export default function QualityInspections() {
                   <div>{r.partyName}</div>
                   <div className="text-xs text-muted-foreground">{r.poNumber ?? '-'}{r.stockInId ? ' · stocked in' : ''}</div>
                 </TableCell>
-                <TableCell><Badge variant={STATUS_META[r.status].variant}>{STATUS_META[r.status].label}</Badge></TableCell>
+                <TableCell>
+                  <span className="inline-flex flex-wrap items-center gap-1">
+                    <Badge variant={STATUS_META[r.status].variant}>{STATUS_META[r.status].label}</Badge>
+                    {r.aiFlags > 0 && (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300" title="The AI check disagrees with the inspector or found a problem">
+                        AI ⚠ {r.aiFlags}
+                      </span>
+                    )}
+                  </span>
+                </TableCell>
                 <TableCell className="text-right">
                   {r.grade ? (
                     <span className="inline-flex items-center gap-1.5">
@@ -447,6 +459,11 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     onSuccess: (r) => { if (d) onLink(d.lorryNumber, r); onChanged(); },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
+  const aiCheck = useMutation({
+    mutationFn: () => api<AiAssessment>(`/quality-inspections/${id}/ai-check`, { method: 'POST', timeoutMs: 120_000 }),
+    onSuccess: (r) => { toast.success(r.flags.length ? `AI check: ${r.flags.length} thing(s) to look at` : 'AI check: no disagreements'); void detail.refetch(); onChanged(); },
+    onError: (e) => { toast.error(getErrorMessage(e)); void detail.refetch(); },
+  });
   const keep = useMutation({
     mutationFn: (v: boolean) => api(`/quality-inspections/${id}/keep`, { method: 'POST', body: { keep: v } }),
     onSuccess: (_r, v) => { toast.success(v ? 'Photos and videos will be kept' : 'Auto-cleanup applies again'); void detail.refetch(); },
@@ -572,6 +589,21 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                 </div>
               )}
             </section>
+
+            {!waiting && (
+              <QualityAiPanel
+                assessment={d.aiAssessment}
+                assessedAt={d.aiAssessedAt}
+                error={d.aiError}
+                parameters={d.parameters}
+                ratings={ratings}
+                locked={locked}
+                rerunning={aiCheck.isPending}
+                canRun={!waiting && d.media.some((m) => m.kind === 'PHOTO' && !m.purged)}
+                onUse={(key, value) => setRatings((r) => ({ ...r, [key]: value }))}
+                onRerun={() => aiCheck.mutate()}
+              />
+            )}
 
             <div className="grid gap-6 lg:grid-cols-2">
               <section>

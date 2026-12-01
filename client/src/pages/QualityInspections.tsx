@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { usePagedRows } from '@/lib/usePagedRows';
+import QualitySuppliers from './QualitySuppliers';
 
 /**
  * Quality Inspections: black-seed lorries checked at unloading by the hamali
@@ -39,6 +40,7 @@ interface Row {
 interface Summary {
   counts: Record<Status, number>;
   storage: { photoBytes: number; videoBytes: number; photos: number; videos: number; limitBytes: number };
+  retention: { enabled: boolean; videoDays: number; photoDays: number; lastRunAt: string | null };
   avgScore30d: number | null;
   scored30d: number;
 }
@@ -47,7 +49,7 @@ interface Param { id?: string; key: string; label: string; labelHi: string | nul
 interface Slot { key: string; kind: 'PHOTO' | 'VIDEO'; label: string; required: boolean; max: number }
 interface Media {
   id: string; kind: 'PHOTO' | 'VIDEO'; slot: string; mime: string; bytes: number; durationSec: number | null;
-  includeInReport: boolean; thumbUrl: string | null; url: string | null;
+  includeInReport: boolean; thumbUrl: string | null; url: string | null; purged?: boolean;
 }
 interface Detail {
   id: string; lorryNumber: string; status: Status; ratings: Record<string, number>; inspectorRatings: Record<string, number> | null;
@@ -60,6 +62,7 @@ interface Detail {
   party: { name: string; phone: string | null };
   stockIn: { id: string; arrivalDate: string; rvpKataKg: number } | null;
   media: Media[]; parameters: Param[]; slots: Slot[];
+  keepMedia: boolean;
   reportCardUrl: string | null; reportLinkActive: boolean; sentToPartyAt: string | null; sentBy: string | null; sends: SendLog[];
 }
 interface Options {
@@ -121,6 +124,7 @@ function linkMessage(lorry: string, link: string) {
 export default function QualityInspections() {
   const qc = useQueryClient();
   const [status, setStatus] = useState<'ALL' | Status>('ALL');
+  const [view, setView] = useState<'INSPECTIONS' | 'SUPPLIERS'>('INSPECTIONS');
   const [createOpen, setCreateOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -186,11 +190,25 @@ export default function QualityInspections() {
                 <span className={`block h-full ${usedPct >= 80 ? 'bg-rose-500' : 'bg-emerald-600'}`} style={{ width: `${usedPct}%` }} />
               </span>
               <span className="mt-1 block">{usedPct}% of {fmtMB(st.limitBytes)} budget · {st.photos} photos, {st.videos} videos</span>
+              {summary.data?.retention && (
+                <span className="mt-0.5 block">
+                  {summary.data.retention.enabled
+                    ? `Auto-cleanup: videos ${summary.data.retention.videoDays}d, photos ${summary.data.retention.photoDays}d${summary.data.retention.lastRunAt ? ` · last ${fmtDate(summary.data.retention.lastRunAt)}` : ''}`
+                    : 'Auto-cleanup is off'}
+                </span>
+              )}
             </span>
           ) : undefined}
         />
       </div>
 
+      <Segmented<'INSPECTIONS' | 'SUPPLIERS'>
+        value={view}
+        onValueChange={setView}
+        options={[{ value: 'INSPECTIONS', label: 'Inspections' }, { value: 'SUPPLIERS', label: 'Suppliers' }]}
+      />
+
+      {view === 'SUPPLIERS' ? <QualitySuppliers /> : (<>
       <Segmented<'ALL' | Status>
         value={status}
         onValueChange={setStatus}
@@ -258,6 +276,7 @@ export default function QualityInspections() {
         </Table>
         <PaginationBar {...paged} />
       </div>
+      </>)}
 
       <CreateDialog
         open={createOpen}
@@ -428,6 +447,11 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     onSuccess: (r) => { if (d) onLink(d.lorryNumber, r); onChanged(); },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
+  const keep = useMutation({
+    mutationFn: (v: boolean) => api(`/quality-inspections/${id}/keep`, { method: 'POST', body: { keep: v } }),
+    onSuccess: (_r, v) => { toast.success(v ? 'Photos and videos will be kept' : 'Auto-cleanup applies again'); void detail.refetch(); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
   const del = useMutation({
     mutationFn: () => api(`/quality-inspections/${id}`, { method: 'DELETE' }),
     onSuccess: () => { toast.success('Deleted'); onChanged(); onClose(); },
@@ -534,6 +558,9 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                         {m.kind === 'VIDEO' && (
                           <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white">▶ {m.durationSec ? `${Math.round(m.durationSec)}s` : ''}</span>
                         )}
+                        {m.purged && (
+                          <span className="absolute bottom-6 left-1 rounded bg-amber-500/90 px-1 text-[10px] font-semibold text-white" title="Full-size file removed by auto-cleanup; thumbnail kept">thumb only</span>
+                        )}
                         <label className="absolute right-1 top-1 flex h-6 w-6 cursor-pointer items-center justify-center rounded bg-white/90 shadow">
                           <input type="checkbox" checked={on} disabled={locked}
                             onChange={() => setIncluded((s) => { const x = new Set(s); if (x.has(m.id)) x.delete(m.id); else x.add(m.id); return x; })} />
@@ -610,6 +637,10 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                   <textarea disabled={locked} value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={3}
                     className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
                 </div>
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-0.5" checked={d.keepMedia} disabled={keep.isPending} onChange={(e) => keep.mutate(e.target.checked)} />
+                  <span>Keep photos &amp; videos (dispute hold)<span className="block text-xs text-muted-foreground">Skips auto-cleanup for this lorry until unticked.</span></span>
+                </label>
                 {d.reviewedBy && <p className="text-xs text-muted-foreground">Last reviewed by {d.reviewedBy}{d.approvedAt ? ` · approved ${fmtDate(d.approvedAt)}` : ''}</p>}
               </section>
             </div>
@@ -700,7 +731,10 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
 
         {viewer && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4" onClick={() => setViewer(null)}>
-            {viewer.kind === 'VIDEO' ? (
+            {viewer.purged && (
+              <p className="absolute left-1/2 top-4 -translate-x-1/2 rounded bg-black/70 px-3 py-1 text-sm text-white">Full-size file removed by auto-cleanup; thumbnail kept.</p>
+            )}
+            {viewer.kind === 'VIDEO' && viewer.url ? (
               <video src={viewer.url ?? undefined} controls autoPlay playsInline className="max-h-full max-w-full" onClick={(e) => e.stopPropagation()} />
             ) : (
               <img src={viewer.url ?? viewer.thumbUrl ?? undefined} alt="" className="max-h-full max-w-full object-contain" />

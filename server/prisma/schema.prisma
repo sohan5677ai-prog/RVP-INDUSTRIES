@@ -3929,6 +3929,8 @@ model QualityInspection {
   reportCardPath       String?
   sentToPartyAt        DateTime?
   sentBy               String?
+  // Dispute hold: the nightly retention job leaves this inspection's media alone.
+  keepMedia            Boolean                 @default(false)
   createdBy            String?
   createdAt            DateTime                @default(now())
   updatedAt            DateTime                @updatedAt

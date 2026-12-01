@@ -66,7 +66,7 @@ export async function buildReportCard(inspectionId: string, opts: { draft: boole
       party: { select: { name: true } },
       purchaseOrder: { select: { poNumber: true } },
       media: {
-        where: { uploaded: true, purgedAt: null, kind: 'PHOTO', ...(opts.draft ? {} : { includeInReport: true }) },
+        where: { uploaded: true, kind: 'PHOTO', ...(opts.draft ? {} : { includeInReport: true }) },
         orderBy: { createdAt: 'asc' },
       },
     },
@@ -85,7 +85,9 @@ export async function buildReportCard(inspectionId: string, opts: { draft: boole
 
   const photos = (
     await Promise.all(picked.map(async (m) => {
-      const buffer = await downloadObject(m.storagePath);
+      // A photo past retention only has its thumbnail left; use that rather than a hole.
+      const path = m.purgedAt ? m.thumbPath : m.storagePath;
+      const buffer = path ? await downloadObject(path) : null;
       return buffer ? { buffer, label: slotLabel(m.slot) } : null;
     }))
   ).filter((p): p is { buffer: Buffer; label: string } => !!p);

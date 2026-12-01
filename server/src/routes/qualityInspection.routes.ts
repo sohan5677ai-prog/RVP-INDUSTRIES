@@ -16,6 +16,9 @@ import {
   saveQualityParameters,
   previewReportCard,
   sendToParty,
+  setKeepMedia,
+  getSupplierQuality,
+  getSupplierQualityOne,
 } from '../controllers/qualityInspection.controller.js';
 
 const router = Router();
@@ -28,11 +31,14 @@ router.use('/quality-inspections', ownUrls);
 router.get('/quality-inspections', asyncHandler(listQualityInspections));
 router.get('/quality-inspections/options', asyncHandler(getQualityOptions));
 router.get('/quality-inspections/summary', asyncHandler(getQualitySummary));
+router.get('/quality-inspections/suppliers', asyncHandler(getSupplierQuality));
+router.get('/quality-inspections/suppliers/:partyId', asyncHandler(getSupplierQualityOne));
 router.post('/quality-inspections', asyncHandler(createQualityInspection));
 router.get('/quality-inspections/:id', asyncHandler(getQualityInspection));
 router.patch('/quality-inspections/:id', asyncHandler(reviewQualityInspection));
 router.post('/quality-inspections/:id/link', asyncHandler(renewQualityLink));
 router.post('/quality-inspections/:id/reshoot', asyncHandler(requestReshoot));
+router.post('/quality-inspections/:id/keep', asyncHandler(setKeepMedia));
 router.post('/quality-inspections/:id/card', asyncHandler(previewReportCard));
 router.post('/quality-inspections/:id/send-to-party', asyncHandler(sendToParty));
 router.post('/quality-inspections/:id/approve', asyncHandler(approveQualityInspection));

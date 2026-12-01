@@ -43,6 +43,8 @@ import {
   type SendOutcome,
 } from '../services/qualityNotify.service.js';
 import { logger } from '../lib/logger.js';
+import { lastRetentionRun, maybeRunQualityRetention, retentionDays, RETENTION_ENABLED } from '../services/qualityRetention.service.js';
+import { supplierSummary, supplierTable } from '../services/qualitySuppliers.service.js';
 
 async function actorName(req: Request): Promise<string | null> {
   if (!req.user?.userId) return null;
@@ -70,10 +72,17 @@ function paramDto(p: { key: string; label: string; labelHi: string | null; label
 type MediaRow = {
   id: string; kind: 'PHOTO' | 'VIDEO'; slot: string; storagePath: string; thumbPath: string | null;
   mime: string; bytes: number; durationSec: number | null; includeInReport: boolean; capturedAt: Date | null;
+  purgedAt?: Date | null;
 };
 
+/**
+ * Signed URLs for display. A purged file (retention removed the full-size
+ * photo/video) keeps its thumbnail: `url` is null and `purged` says why.
+ */
 async function mediaDtos(media: MediaRow[], opts: { full: boolean }) {
-  const paths = media.flatMap((m) => [m.thumbPath ?? '', opts.full ? m.storagePath : (m.thumbPath ? '' : m.storagePath)]);
+  const paths = media.flatMap((m) => m.purgedAt
+    ? [m.thumbPath ?? '']
+    : [m.thumbPath ?? '', opts.full ? m.storagePath : (m.thumbPath ? '' : m.storagePath)]);
   const urls = await signedUrls(paths);
   return media.map((m) => ({
     id: m.id,
@@ -84,8 +93,9 @@ async function mediaDtos(media: MediaRow[], opts: { full: boolean }) {
     durationSec: m.durationSec,
     includeInReport: m.includeInReport,
     capturedAt: m.capturedAt,
-    thumbUrl: (m.thumbPath && urls.get(m.thumbPath)) || (m.kind === 'PHOTO' ? urls.get(m.storagePath) ?? null : null),
-    url: opts.full ? urls.get(m.storagePath) ?? null : null,
+    purged: !!m.purgedAt,
+    thumbUrl: (m.thumbPath && urls.get(m.thumbPath)) || (m.kind === 'PHOTO' && !m.purgedAt ? urls.get(m.storagePath) ?? null : null),
+    url: opts.full && !m.purgedAt ? urls.get(m.storagePath) ?? null : null,
   }));
 }
 
@@ -306,8 +316,8 @@ export async function listQualityInspections(req: Request, res: Response) {
       purchaseOrder: { select: { poNumber: true } },
       party: { select: { name: true } },
       media: {
-        where: { uploaded: true, purgedAt: null },
-        select: { kind: true, thumbPath: true, storagePath: true, slot: true },
+        where: { uploaded: true },
+        select: { kind: true, thumbPath: true, storagePath: true, slot: true, purgedAt: true },
         orderBy: { createdAt: 'asc' },
       },
     },
@@ -317,7 +327,7 @@ export async function listQualityInspections(req: Request, res: Response) {
   // One cover thumbnail per row, signed in a single storage call.
   const covers = rows.map((r) => {
     const m = r.media.find((x) => x.slot === 'load_top') ?? r.media.find((x) => x.kind === 'PHOTO');
-    return m ? (m.thumbPath ?? m.storagePath) : null;
+    return m ? (m.thumbPath ?? (m.purgedAt ? null : m.storagePath)) : null;
   });
   const urls = await signedUrls(covers.filter((c): c is string => !!c));
 
@@ -362,8 +372,12 @@ export async function getQualitySummary(_req: Request, res: Response) {
     if (b.kind === 'PHOTO') { storage.photoBytes = b._sum.bytes ?? 0; storage.photos = b._count._all; }
     else { storage.videoBytes = b._sum.bytes ?? 0; storage.videos = b._count._all; }
   }
+  // Free Render sleeps through the 03:55 cron; opening this page catches up (at most once per ~day).
+  maybeRunQualityRetention();
+  const lastRun = await lastRetentionRun();
   res.json({
     counts,
+    retention: { enabled: RETENTION_ENABLED, ...retentionDays(), lastRunAt: lastRun },
     storage: { ...storage, limitBytes: Number(process.env.QUALITY_STORAGE_BUDGET_BYTES) || 700 * 1024 * 1024 },
     avgScore30d: avg._avg.score === null ? null : Math.round(avg._avg.score),
     scored30d: avg._count._all,
@@ -419,7 +433,7 @@ export async function getQualityInspection(req: Request, res: Response) {
       purchaseOrder: { select: { poNumber: true, poDate: true, pricePerKg: true } },
       party: { select: { name: true, phone: true } },
       stockIn: { select: { id: true, arrivalDate: true, rvpKataKg: true } },
-      media: { where: { uploaded: true, purgedAt: null }, orderBy: { createdAt: 'asc' } },
+      media: { where: { uploaded: true }, orderBy: { createdAt: 'asc' } },
     },
   });
   if (!row) throw new HttpError(404, 'Inspection not found.');
@@ -514,6 +528,26 @@ export async function requestReshoot(req: Request, res: Response) {
   });
   const notified = await maybeNotify(req, { inspectionId: row.id, lorryNumber: row.lorryNumber, poNumber: await poNumberOf(row.purchaseOrderId), token: t.token });
   res.json({ token: t.token, link: inspectorLink(t.token), tokenExpiresAt: t.tokenExpiresAt, notified });
+}
+
+const keepSchema = z.object({ keep: z.boolean() });
+
+/** POST /quality-inspections/:id/keep - dispute hold: retention leaves this inspection's media alone. */
+export async function setKeepMedia(req: Request, res: Response) {
+  const row = await loadOwned(String(req.params.id));
+  const { keep } = keepSchema.parse(req.body);
+  await prisma.qualityInspection.update({ where: { id: row.id }, data: { keepMedia: keep } });
+  res.json({ ok: true, keepMedia: keep });
+}
+
+/** GET /quality-inspections/suppliers - every supplier's quality track record, worst first. */
+export async function getSupplierQuality(_req: Request, res: Response) {
+  res.json(await supplierTable());
+}
+
+/** GET /quality-inspections/suppliers/:partyId - one supplier (null when never inspected). */
+export async function getSupplierQualityOne(req: Request, res: Response) {
+  res.json(await supplierSummary(String(req.params.partyId)));
 }
 
 /** POST /quality-inspections/:id/card - (re)build the report card and return it, to preview before sending. */
@@ -623,7 +657,7 @@ export async function getPartyReport(req: Request, res: Response) {
     include: {
       party: { select: { name: true } },
       purchaseOrder: { select: { poNumber: true } },
-      media: { where: { uploaded: true, purgedAt: null, includeInReport: true }, orderBy: { createdAt: 'asc' } },
+      media: { where: { uploaded: true, includeInReport: true }, orderBy: { createdAt: 'asc' } },
     },
   });
   if (!row) throw new HttpError(404, 'This link is not valid.');

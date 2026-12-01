@@ -445,6 +445,11 @@ app.listen(port, "0.0.0.0", () => {
     .then(({ registerStoragePruneCron }) => registerStoragePruneCron())
     .catch((err) => logger.error("[storage-prune] failed to register:", err));
 
+  // Nightly quality-inspection media retention (videos 30 d, full photos 90 d).
+  import("./jobs/qualityRetentionJob.js")
+    .then(({ registerQualityRetentionCron }) => registerQualityRetentionCron())
+    .catch((err) => logger.error("[quality-retention] failed to register:", err));
+
   // Hourly security monitor: failed-login bursts, privilege changes, large
   // exports, a broken audit chain, a backup that has stopped running. Three
   // times something was quietly wrong here and was found only because someone

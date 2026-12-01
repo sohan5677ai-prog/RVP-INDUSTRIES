@@ -64,6 +64,7 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { MarketPriceHint } from '@/components/MarketPriceHint';
+import { QualityHint } from '@/components/QualityHint';
 
 const statusVariant: Record<POStatus, 'soft' | 'success' | 'warning' | 'outline' | 'destructive'> = {
   PENDING: 'warning',
@@ -584,6 +585,7 @@ export default function PurchaseOrders() {
                         className="w-full"
                       />
                     </FormControl>
+                    <QualityHint partyId={field.value} />
                     <FormMessage />
                   </FormItem>
                 )}

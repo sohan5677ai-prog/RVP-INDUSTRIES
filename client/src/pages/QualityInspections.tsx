@@ -69,9 +69,16 @@ interface Detail {
   reportCardUrl: string | null; reportLinkActive: boolean; sentToPartyAt: string | null; sentBy: string | null; sends: SendLog[];
 }
 interface Options {
-  purchaseOrders: Array<{ id: string; poNumber: string | null; poDate: string; tonnageKg: number; party: { id: string; name: string } }>;
+  purchaseOrders: Array<{
+    id: string; poNumber: string | null; poDate: string; tonnageKg: number; party: { id: string; name: string };
+    /** Likely lorries for this PO, best first (on the scale now, booked, stocked in); already-inspected ones left out. */
+    lorries: Array<{ lorryNumber: string; source: LorrySource; at: string | null }>;
+  }>;
   hamaliTeams: Array<{ id: string; name: string; phone: string | null }>;
 }
+type LorrySource = 'ON_SCALE' | 'BOOKED' | 'STOCKED_IN';
+const LORRY_SOURCE_LABEL: Record<LorrySource, string> = { ON_SCALE: 'on scale now', BOOKED: 'booked', STOCKED_IN: 'stocked in' };
+
 interface SendOutcome { ok: boolean; skipped?: boolean; error?: string }
 interface LinkResult { token: string; link: string; tokenExpiresAt: string; notified?: SendOutcome | null }
 interface SendLog { id: string; template: string; phone: string | null; status: string; errorMessage: string | null; createdAt: string }
@@ -318,14 +325,32 @@ function CreateDialog({ open, onOpenChange, options, onCreated }: {
 }) {
   const [poId, setPoId] = useState('');
   const [lorry, setLorry] = useState('');
+  // True while the lorry box holds our suggestion rather than something typed,
+  // so picking another PO replaces a suggestion but never what the user typed.
+  const [lorryAuto, setLorryAuto] = useState(true);
   const [notify, setNotify] = useState(true);
-  useEffect(() => { if (open) { setPoId(''); setLorry(''); setNotify(true); } }, [open]);
+  useEffect(() => { if (open) { setPoId(''); setLorry(''); setLorryAuto(true); setNotify(true); } }, [open]);
 
-  const poOptions = useMemo(() => (options?.purchaseOrders ?? []).map((p) => ({
-    value: p.id,
-    label: `${p.poNumber ?? 'PO'} · ${p.party.name}`,
-    hint: `${new Date(p.poDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} · ${(p.tonnageKg / 1000).toFixed(1)} t`,
-  })), [options]);
+  const selectedPo = options?.purchaseOrders.find((p) => p.id === poId);
+  const candidates = selectedPo?.lorries ?? [];
+
+  const pickPo = (id: string) => {
+    setPoId(id);
+    const first = options?.purchaseOrders.find((p) => p.id === id)?.lorries[0];
+    if (lorryAuto || lorry.trim() === '') {
+      setLorry(first?.lorryNumber ?? '');
+      setLorryAuto(true);
+    }
+  };
+
+  const poOptions = useMemo(() => (options?.purchaseOrders ?? []).map((p) => {
+    const onScale = p.lorries.find((l) => l.source === 'ON_SCALE');
+    return {
+      value: p.id,
+      label: `${p.poNumber ?? 'PO'} · ${p.party.name}`,
+      hint: `${new Date(p.poDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} · ${(p.tonnageKg / 1000).toFixed(1)} t${onScale ? ` · on scale: ${onScale.lorryNumber}` : ''}`,
+    };
+  }), [options]);
 
   const create = useMutation({
     mutationFn: () => api<LinkResult>('/quality-inspections', { method: 'POST', body: { purchaseOrderId: poId, lorryNumber: lorry, notify } }),
@@ -343,11 +368,28 @@ function CreateDialog({ open, onOpenChange, options, onCreated }: {
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label>Purchase order</Label>
-            <Combobox options={poOptions} value={poId} onChange={setPoId} placeholder="Pick the PO" searchPlaceholder="Search PO or party" />
+            <Combobox options={poOptions} value={poId} onChange={pickPo} placeholder="Pick the PO" searchPlaceholder="Search PO or party" />
           </div>
           <div className="space-y-1.5">
             <Label>Lorry number</Label>
-            <Input value={lorry} onChange={(e) => setLorry(e.target.value.toUpperCase())} placeholder="AP03 TX 1234" />
+            <Input value={lorry} onChange={(e) => { setLorry(e.target.value.toUpperCase()); setLorryAuto(false); }} placeholder="AP03 TX 1234" />
+            {poId && candidates.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {candidates.map((c) => {
+                  const on = c.lorryNumber.replace(/\s+/g, '') === lorry.replace(/\s+/g, '');
+                  return (
+                    <button key={c.lorryNumber} type="button"
+                      onClick={() => { setLorry(c.lorryNumber); setLorryAuto(true); }}
+                      className={`rounded-full border px-2.5 py-0.5 text-xs ${on ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-border text-muted-foreground hover:bg-muted'}`}>
+                      {c.lorryNumber} <span className="opacity-70">· {LORRY_SOURCE_LABEL[c.source]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {poId && candidates.length === 0 && (
+              <p className="text-xs text-muted-foreground">No lorry found for this PO yet (not on the scale, booked or stocked in) - type it in.</p>
+            )}
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />

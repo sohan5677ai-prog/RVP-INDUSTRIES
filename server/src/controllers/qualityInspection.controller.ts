@@ -46,6 +46,7 @@ import { logger } from '../lib/logger.js';
 import { lastRetentionRun, maybeRunQualityRetention, retentionDays, RETENTION_ENABLED } from '../services/qualityRetention.service.js';
 import { supplierSummary, supplierTable } from '../services/qualitySuppliers.service.js';
 import { flagCount, runAiCheck } from '../services/qualityAi.service.js';
+import { lorryCandidates } from '../lib/qualityLorry.js';
 
 async function actorName(req: Request): Promise<string | null> {
   if (!req.user?.userId) return null;
@@ -293,16 +294,42 @@ export async function submitInspection(req: Request, res: Response) {
 /** GET /quality-inspections/options - POs a new inspection can be opened against, and the hamali team. */
 export async function getQualityOptions(_req: Request, res: Response) {
   const since = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000);
-  const [pos, hamali] = await Promise.all([
+  const [pos, hamali, pendingTickets] = await Promise.all([
     prisma.purchaseOrder.findMany({
       where: { status: { in: ['PENDING', 'ARRIVED'] }, poDate: { gte: since } },
-      select: { id: true, poNumber: true, poDate: true, tonnageKg: true, party: { select: { id: true, name: true } } },
+      select: {
+        id: true, poNumber: true, poDate: true, tonnageKg: true, party: { select: { id: true, name: true } },
+        inboundBookings: { select: { lorryNumber: true, status: true, createdAt: true } },
+        stockIns: { select: { lorryNumber: true, arrivalDate: true } },
+      },
       orderBy: { poDate: 'desc' },
       take: 300,
     }),
     prisma.party.findMany({ where: { type: 'HAMALI_TEAM' }, select: { id: true, name: true, phone: true } }),
+    // Loaded lorries weighed in and waiting for their second weight: the ones being unloaded now.
+    prisma.weighbridgeTicket.findMany({
+      where: { status: 'PENDING_SECOND', loadType: 'LOAD', createdAt: { gte: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) } },
+      select: { vehicleNumber: true, partyName: true, createdAt: true },
+      take: 100,
+    }),
   ]);
-  res.json({ purchaseOrders: pos, hamaliTeams: hamali });
+  const inspected = await prisma.qualityInspection.findMany({
+    where: { purchaseOrderId: { in: pos.map((p) => p.id) } },
+    select: { purchaseOrderId: true, lorryNumber: true },
+  });
+  res.json({
+    purchaseOrders: pos.map(({ inboundBookings, stockIns, ...p }) => ({
+      ...p,
+      lorries: lorryCandidates({
+        partyName: p.party.name,
+        pendingTickets,
+        bookings: inboundBookings,
+        stockIns,
+        inspected: inspected.filter((i) => i.purchaseOrderId === p.id).map((i) => i.lorryNumber),
+      }),
+    })),
+    hamaliTeams: hamali,
+  });
 }
 
 /** GET /quality-inspections?status=&take= */

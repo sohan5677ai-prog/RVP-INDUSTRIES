@@ -88,12 +88,12 @@ export function QualityAiPanel({
               return (
                 <div key={r.key} className={`flex flex-wrap items-start gap-x-3 gap-y-0.5 rounded px-1.5 py-1 text-sm ${gap ? 'bg-amber-100/70 dark:bg-amber-950/30' : ''}`}>
                   <span className="w-40 shrink-0 font-medium">{label(r.key)}</span>
-                  <span className="w-24 shrink-0 tabular-nums">
-                    AI {r.rating ?? '–'} · now {current ?? '–'}{gap && <AlertTriangle className="ml-1 inline h-3.5 w-3.5 text-amber-600" />}
+                  <span className="w-32 shrink-0 tabular-nums">
+                    AI {r.rating === null ? '–' : `${r.rating}%`} · now {current === undefined ? '–' : `${current}%`}{gap && <AlertTriangle className="ml-1 inline h-3.5 w-3.5 text-amber-600" />}
                   </span>
                   <span className="min-w-0 flex-1 text-xs text-muted-foreground">{r.reason}</span>
                   {r.rating !== null && r.rating !== current && !locked && (
-                    <button type="button" className="text-xs font-medium text-violet-700 underline dark:text-violet-400" onClick={() => onUse(r.key, r.rating!)}>Use {r.rating}</button>
+                    <button type="button" className="text-xs font-medium text-violet-700 underline dark:text-violet-400" onClick={() => onUse(r.key, r.rating!)}>Use {r.rating}%</button>
                   )}
                 </div>
               );
@@ -102,7 +102,7 @@ export function QualityAiPanel({
 
           {(assessment.damagedBagsVisible !== null || assessment.wetBagsVisible !== null) && (
             <p className="text-xs text-muted-foreground">
-              Visible in photos (a minimum, not the whole lorry): {assessment.damagedBagsVisible ?? '–'} damaged, {assessment.wetBagsVisible ?? '–'} wet bags.
+              Visible in photos (a minimum, not the whole lorry): {assessment.damagedBagsVisible ?? '–'} bags with damage or holes.
             </p>
           )}
           {assessment.issues.length > 0 && (

@@ -22,9 +22,8 @@ export interface SupplierSummary {
   lorries: number;
   avgScore: number;
   grade: string;
-  /** Damaged / wet bags as a % of counted bags (only lorries with a bag count). */
-  damagedPct: number | null;
-  wetPct: number | null;
+  /** Mean bags with damage / holes per lorry (lorries where it was recorded); bags are not counted in total. */
+  avgDamagedBags: number | null;
   deductionKg: number;
   deductionAmount: number;
   /** Newest first, up to 5. */
@@ -41,10 +40,10 @@ export function summariseSupplier(points: InspectionPoint[]): SupplierSummary | 
   if (points.length === 0) return null;
   const sorted = [...points].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   const avg = Math.round(mean(sorted.map((p) => p.score)));
-  const counted = sorted.filter((p) => p.totalBags && p.totalBags > 0);
-  const bags = counted.reduce((a, p) => a + (p.totalBags ?? 0), 0);
-  const pct = (key: 'damagedBags' | 'wetBags') =>
-    bags > 0 ? Math.round((counted.reduce((a, p) => a + (p[key] ?? 0), 0) / bags) * 1000) / 10 : null;
+  const withDamage = sorted.filter((p) => p.damagedBags !== null && p.damagedBags !== undefined);
+  const avgDamagedBags = withDamage.length
+    ? Math.round(mean(withDamage.map((p) => p.damagedBags as number)) * 10) / 10
+    : null;
   const trend = sorted.length >= 6
     ? Math.round(mean(sorted.slice(0, 3).map((p) => p.score)) - mean(sorted.slice(3, 6).map((p) => p.score)))
     : null;
@@ -52,8 +51,7 @@ export function summariseSupplier(points: InspectionPoint[]): SupplierSummary | 
     lorries: sorted.length,
     avgScore: avg,
     grade: gradeFor(avg) ?? '-',
-    damagedPct: pct('damagedBags'),
-    wetPct: pct('wetBags'),
+    avgDamagedBags,
     deductionKg: sorted.reduce((a, p) => a + (p.deductionKg ?? 0), 0),
     deductionAmount: Math.round(sorted.reduce((a, p) => a + (p.deductionAmount ?? 0), 0)),
     recentGrades: sorted.slice(0, 5).map((p) => gradeFor(p.score) ?? '-'),

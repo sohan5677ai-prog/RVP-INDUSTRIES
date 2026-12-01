@@ -16,7 +16,8 @@ import {
   cleanRatings,
   extForMime,
   missingRequiredSlots,
-  slotByKey,
+  activeSlotByKey,
+  ACTIVE_SLOTS,
   sniffMatches,
 } from '../lib/qualityRules.js';
 import {
@@ -122,7 +123,7 @@ export async function getInspectorView(req: Request, res: Response) {
     inspectorName: row.inspectorName,
     inspectorRemarks: row.inspectorRemarks,
     parameters: params.map(paramDto),
-    slots: SHOT_SLOTS,
+    slots: ACTIVE_SLOTS,
     limits: { photoBytes: MAX_PHOTO_BYTES, videoBytes: MAX_VIDEO_BYTES, videoSeconds: MAX_VIDEO_SECONDS },
     media: await mediaDtos(row.media, { full: false }),
   });
@@ -140,7 +141,7 @@ export async function createInspectorUpload(req: Request, res: Response) {
   const row = await inspectionForToken(String(req.params.token));
   if (!isEditable(row.status)) throw new HttpError(409, 'This inspection is already submitted.');
   const body = uploadSchema.parse(req.body);
-  const slot = slotByKey(body.slot);
+  const slot = activeSlotByKey(body.slot);
   if (!slot) throw new HttpError(400, 'Unknown photo slot.');
   const mime = baseMime(body.mime);
   const allowed: readonly string[] = slot.kind === 'PHOTO' ? PHOTO_MIMES : VIDEO_MIMES;

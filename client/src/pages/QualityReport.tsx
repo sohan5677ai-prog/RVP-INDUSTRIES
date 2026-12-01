@@ -19,7 +19,8 @@ interface Report {
 }
 
 const GRADE_BG: Record<string, string> = { A: 'bg-emerald-600', B: 'bg-lime-600', C: 'bg-amber-500', D: 'bg-red-600' };
-const BAR = ['', 'bg-red-600', 'bg-orange-500', 'bg-amber-400', 'bg-lime-500', 'bg-emerald-600'];
+/** Ratings are 0-100 %, higher is better; colour banded like the grade. */
+const barColor = (v: number) => (v >= 85 ? '#059669' : v >= 70 ? '#65a30d' : v >= 50 ? '#d97706' : v >= 30 ? '#ea580c' : '#dc2626');
 
 function deduction(r: Report): string {
   const kg = r.deductionKg ? `${r.deductionKg.toLocaleString('en-IN')} kg` : '';
@@ -100,11 +101,9 @@ export default function QualityReport() {
         </div>
       </header>
 
-      <section className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <section className="mt-4 grid grid-cols-2 gap-3">
         {[
-          ['Total bags', data.totalBags ?? '-', ''],
-          ['Damaged / holed', data.damagedBags ?? 0, (data.damagedBags ?? 0) > 0 ? 'text-red-600' : ''],
-          ['Wet', data.wetBags ?? 0, (data.wetBags ?? 0) > 0 ? 'text-amber-600' : ''],
+          ['Bags with damage / holes', data.damagedBags ?? 0, (data.damagedBags ?? 0) > 0 ? 'text-red-600' : ''],
           ['Deduction', deduction(data), ''],
         ].map(([label, value, cls]) => (
           <div key={String(label)} className="rounded-2xl bg-white p-4 shadow-sm">
@@ -122,9 +121,9 @@ export default function QualityReport() {
               <div key={r.label} className="flex items-center gap-3">
                 <span className="w-40 shrink-0 text-sm">{r.label}</span>
                 <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-200">
-                  <span className={`block h-full rounded-full ${BAR[r.value] ?? 'bg-slate-400'}`} style={{ width: `${(r.value / 5) * 100}%` }} />
+                  <span className="block h-full rounded-full" style={{ width: `${r.value}%`, backgroundColor: barColor(r.value) }} />
                 </span>
-                <span className="w-10 text-right text-sm font-bold tabular-nums">{r.value}/5</span>
+                <span className="w-12 text-right text-sm font-bold tabular-nums">{r.value}%</span>
               </div>
             ))}
           </div>

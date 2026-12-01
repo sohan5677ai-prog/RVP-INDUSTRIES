@@ -6,7 +6,7 @@
 
 export interface AiRating {
   key: string;
-  rating: number | null; // 1-5, null = cannot judge from the photos
+  rating: number | null; // 0-100 %, higher is better; null = cannot judge from the photos
   reason: string;
 }
 
@@ -28,8 +28,8 @@ export type AiFlag =
   | { type: 'PLATE_MISMATCH'; photo: string; expected: string }
   | { type: 'PHOTO_PROBLEM'; detail: string };
 
-/** A gap this large between the inspector and the model is worth a second look. */
-export const GAP_THRESHOLD = 2;
+/** A gap this large (percentage points) between the inspector and the model is worth a second look. */
+export const GAP_THRESHOLD = 25;
 
 /** "AP 03 TX-1234" -> "AP03TX1234". */
 export function normalisePlate(v: string | null | undefined): string {
@@ -72,7 +72,7 @@ export function computeFlags(
   return flags;
 }
 
-/** Keep only known keys with integer 1-5 (or null) ratings; tolerate model noise. */
+/** Keep only known keys with 0-100 (or null) ratings, rounded; tolerate model noise. */
 export function cleanAiRatings(raw: unknown, allowedKeys: string[]): AiRating[] {
   if (!Array.isArray(raw)) return [];
   const allowed = new Set(allowedKeys);
@@ -86,7 +86,7 @@ export function cleanAiRatings(raw: unknown, allowedKeys: string[]): AiRating[] 
     seen.add(key);
     out.push({
       key,
-      rating: Number.isInteger(n) && n >= 1 && n <= 5 ? n : null,
+      rating: rating !== null && rating !== undefined && Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n) : null,
       reason: typeof reason === 'string' ? reason.slice(0, 300) : '',
     });
   }

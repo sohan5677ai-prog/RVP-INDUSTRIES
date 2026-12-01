@@ -13,7 +13,7 @@ import { usePagedRows } from '@/lib/usePagedRows';
 
 export interface SupplierRow {
   partyId: string; partyName: string; lorries: number; avgScore: number; grade: string;
-  damagedPct: number | null; wetPct: number | null; deductionKg: number; deductionAmount: number;
+  avgDamagedBags: number | null; deductionKg: number; deductionAmount: number;
   recentGrades: string[]; trend: number | null; lastAt: string;
 }
 
@@ -44,7 +44,7 @@ export default function QualitySuppliers() {
             <TableHead className="text-right">Avg score</TableHead>
             <TableHead>Last 5 (newest first)</TableHead>
             <TableHead className="text-right" title="Average of the last 3 lorries minus the 3 before">Trend</TableHead>
-            <TableHead className="text-right">Damaged / wet bags</TableHead>
+            <TableHead className="text-right">Damaged bags / lorry</TableHead>
             <TableHead className="text-right">Deductions</TableHead>
             <TableHead>Last lorry</TableHead>
           </TableRow>
@@ -77,7 +77,7 @@ export default function QualitySuppliers() {
                 </TableCell>
                 <TableCell className={`text-right tabular-nums ${trend.cls}`}>{trend.text}</TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {r.damagedPct === null ? '-' : `${r.damagedPct}% / ${r.wetPct ?? 0}%`}
+                  {r.avgDamagedBags === null ? '-' : r.avgDamagedBags}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {r.deductionKg || r.deductionAmount ? (

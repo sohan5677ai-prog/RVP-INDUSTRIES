@@ -18,7 +18,7 @@ import {
 type Lang = 'en' | 'hi' | 'bn';
 type Kind = 'PHOTO' | 'VIDEO';
 
-interface Slot { key: string; kind: Kind; label: string; labelHi: string; labelBn: string; required: boolean; max: number }
+interface Slot { key: string; kind: Kind; label: string; labelHi: string; labelBn: string; required: boolean; min: number; max: number }
 interface Param { key: string; label: string; labelHi: string | null; labelBn: string | null; hint: string | null }
 interface ServerMedia { id: string; kind: Kind; slot: string; thumbUrl: string | null }
 interface View {
@@ -54,9 +54,22 @@ const T: Record<string, Record<Lang, string>> = {
   party: { en: 'Party', hi: 'पार्टी', bn: 'পার্টি' },
   photos: { en: '1. Photos & videos', hi: '1. फ़ोटो और वीडियो', bn: '১. ছবি ও ভিডিও' },
   ratings: { en: '2. Rate the load', hi: '2. माल की रेटिंग दें', bn: '২. মালের রেটিং দিন' },
-  bags: { en: '3. Bag count', hi: '3. बोरी गिनती', bn: '৩. বস্তার সংখ্যা' },
-  finish: { en: '4. Submit', hi: '4. जमा करें', bn: '৪. জমা দিন' },
+  sliderHint: {
+    en: 'Slide or tap a number. 100% = perfect, 0% = very bad.',
+    hi: 'खिसकाएं या नंबर दबाएं। 100% = बिल्कुल सही, 0% = बहुत खराब।',
+    bn: 'স্লাইড করুন বা সংখ্যা চাপুন। 100% = একদম ঠিক, 0% = খুব খারাপ।',
+  },
+  slideToRate: { en: 'Slide to rate', hi: 'रेटिंग के लिए खिसकाएं', bn: 'রেটিং দিতে স্লাইড করুন' },
+  bags: { en: '3. Damaged bags', hi: '3. फटी बोरियाँ', bn: '৩. ছেঁড়া বস্তা' },
+  damagedQ: {
+    en: 'How many bags had damage or holes?',
+    hi: 'कितनी बोरियों में छेद या नुकसान था?',
+    bn: 'কতগুলো বস্তায় ফুটো বা ক্ষতি ছিল?',
+  },
+  damagedNote: { en: 'Leave 0 if none.', hi: 'कोई नहीं तो 0 छोड़ दें।', bn: 'না থাকলে 0 রাখুন।' },
   required: { en: 'Required', hi: 'ज़रूरी', bn: 'আবশ্যক' },
+  atLeast: { en: 'At least {n}', hi: 'कम से कम {n}', bn: 'কমপক্ষে {n}' },
+  optional: { en: 'Optional', hi: 'ज़रूरी नहीं', bn: 'ঐচ্ছিক' },
   takePhoto: { en: 'Take photo', hi: 'फ़ोटो लें', bn: 'ছবি তুলুন' },
   record: { en: 'Record video', hi: 'वीडियो बनाएं', bn: 'ভিডিও করুন' },
   pickVideo: { en: 'Choose from phone', hi: 'फ़ोन से चुनें', bn: 'ফোন থেকে বাছুন' },
@@ -79,13 +92,16 @@ const T: Record<string, Record<Lang, string>> = {
   retry: { en: 'Retry', hi: 'फिर कोशिश', bn: 'আবার চেষ্টা' },
 };
 
-const SCALE: Array<{ v: number; en: string; hi: string; bn: string; cls: string }> = [
-  { v: 1, en: 'Very bad', hi: 'बहुत खराब', bn: 'খুব খারাপ', cls: 'bg-red-600' },
-  { v: 2, en: 'Bad', hi: 'खराब', bn: 'খারাপ', cls: 'bg-orange-500' },
-  { v: 3, en: 'OK', hi: 'ठीक', bn: 'ঠিক আছে', cls: 'bg-amber-400' },
-  { v: 4, en: 'Good', hi: 'अच्छा', bn: 'ভালো', cls: 'bg-lime-500' },
-  { v: 5, en: 'Very good', hi: 'बहुत अच्छा', bn: 'খুব ভালো', cls: 'bg-emerald-600' },
+/** Word + colour for a 0-100 % rating (higher is better), banded like the grade. */
+const BANDS: Array<{ min: number; en: string; hi: string; bn: string; color: string }> = [
+  { min: 85, en: 'Very good', hi: 'बहुत अच्छा', bn: 'খুব ভালো', color: '#059669' },
+  { min: 70, en: 'Good', hi: 'अच्छा', bn: 'ভালো', color: '#65a30d' },
+  { min: 50, en: 'OK', hi: 'ठीक', bn: 'ঠিক আছে', color: '#d97706' },
+  { min: 30, en: 'Bad', hi: 'खराब', bn: 'খারাপ', color: '#ea580c' },
+  { min: 0, en: 'Very bad', hi: 'बहुत खराब', bn: 'খুব খারাপ', color: '#dc2626' },
 ];
+const bandFor = (v: number) => BANDS.find((b) => v >= b.min) ?? BANDS[BANDS.length - 1];
+const QUICK_STOPS = [0, 25, 50, 75, 100];
 
 function readLS(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -289,10 +305,11 @@ export default function QualityInspect() {
   };
 
   const missingSlots = useMemo(
-    () => (view?.slots ?? []).filter((s) => s.required && !media.some((m) => m.slot === s.key)),
+    () => (view?.slots ?? []).filter((s) => media.filter((m) => m.slot === s.key).length < (s.min ?? (s.required ? 1 : 0))),
     [view, media],
   );
-  const unrated = (view?.parameters ?? []).filter((p) => !form.ratings[p.key]);
+  // 0 % is a real rating, so "unrated" means never touched, not falsy.
+  const unrated = (view?.parameters ?? []).filter((p) => form.ratings[p.key] === undefined || form.ratings[p.key] === null);
   const pending = queue.length > 0;
   const num = (v: string) => (v.trim() === '' ? null : Math.max(0, Math.floor(Number(v))));
 
@@ -304,14 +321,10 @@ export default function QualityInspect() {
         method: 'POST',
         body: JSON.stringify({
           ratings: form.ratings,
-          totalBags: num(form.totalBags),
-          damagedBags: num(form.damagedBags),
-          wetBags: num(form.wetBags),
-          inspectorName: form.name.trim() || undefined,
-          remarks: form.remarks.trim() || undefined,
+          // Buying is by tonnage, so only the damaged/holed bags are counted.
+          damagedBags: num(form.damagedBags) ?? 0,
         }),
       });
-      writeLS('qc-name', form.name.trim());
       try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
       setSubmitted(true);
     } catch (e) {
@@ -405,14 +418,16 @@ export default function QualityInspect() {
           const done = media.filter((m) => m.slot === slot.key);
           const queued = queue.filter((q) => q.slot === slot.key);
           const full = done.length + queued.length >= slot.max;
-          const ok = done.length > 0;
+          const ok = done.length >= Math.max(1, slot.min);
           return (
-            <section key={slot.key} className={`rounded-2xl bg-white p-3 shadow-sm ring-1 ${slot.required && !ok ? 'ring-orange-300' : 'ring-transparent'}`}>
+            <section key={slot.key} className={`rounded-2xl bg-white p-3 shadow-sm ring-1 ${slot.min > 0 && !ok ? 'ring-orange-300' : 'ring-transparent'}`}>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {ok ? <CheckCircle2 className="h-5 w-5 text-emerald-600" /> : slot.kind === 'VIDEO' ? <Video className="h-5 w-5 text-slate-400" /> : <Camera className="h-5 w-5 text-slate-400" />}
                   <span className="font-medium">{slotLabel(slot)}</span>
-                  {slot.required && <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[11px] font-semibold text-orange-800">{t('required')}</span>}
+                  {slot.min > 0
+                    ? <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[11px] font-semibold text-orange-800">{t('atLeast').replace('{n}', String(slot.min))}</span>
+                    : <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">{t('optional')}</span>}
                 </div>
                 <span className="text-xs text-slate-500">{done.length + queued.length}/{slot.max}</span>
               </div>
@@ -476,53 +491,37 @@ export default function QualityInspect() {
         })}
       </div>
 
-      <h2 className="mb-2 mt-6 text-base font-semibold">{t('ratings')}</h2>
+      <h2 className="mb-1 mt-6 text-base font-semibold">{t('ratings')}</h2>
+      <p className="mb-2 text-xs text-slate-500">{t('sliderHint')}</p>
       <div className="space-y-3">
         {view.parameters.map((p) => (
-          <section key={p.key} className="rounded-2xl bg-white p-3 shadow-sm">
-            <p className="font-medium">{paramLabel(p)}</p>
-            {p.hint && lang === 'en' && <p className="text-xs text-slate-500">{p.hint}</p>}
-            <div className="mt-2 grid grid-cols-5 gap-1.5">
-              {SCALE.map((s) => {
-                const on = form.ratings[p.key] === s.v;
-                return (
-                  <button key={s.v} type="button"
-                    onClick={() => setForm((f) => ({ ...f, ratings: { ...f.ratings, [p.key]: s.v } }))}
-                    className={`flex h-14 flex-col items-center justify-center rounded-xl text-center transition ${on ? `${s.cls} text-white ring-2 ring-slate-900` : 'bg-slate-100 text-slate-700'}`}>
-                    <span className="text-lg font-bold leading-none">{s.v}</span>
-                    <span className="mt-0.5 text-[10px] leading-tight">{s[lang]}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          <RatingSlider
+            key={p.key}
+            label={paramLabel(p)}
+            hint={lang === 'en' ? p.hint : null}
+            value={form.ratings[p.key]}
+            lang={lang}
+            onChange={(v) => setForm((f) => ({ ...f, ratings: { ...f.ratings, [p.key]: v } }))}
+          />
         ))}
       </div>
 
       <h2 className="mb-2 mt-6 text-base font-semibold">{t('bags')}</h2>
-      <section className="grid grid-cols-3 gap-2 rounded-2xl bg-white p-3 shadow-sm">
-        {([['totalBags', t('total')], ['damagedBags', t('damaged')], ['wetBags', t('wet')]] as const).map(([k, label]) => (
-          <label key={k} className="text-xs font-medium text-slate-600">
-            {label}
-            <input inputMode="numeric" pattern="[0-9]*" value={form[k]}
-              onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value.replace(/\D/g, '') }))}
-              className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3 text-lg font-semibold text-slate-900" />
-          </label>
-        ))}
-      </section>
-
-      <h2 className="mb-2 mt-6 text-base font-semibold">{t('finish')}</h2>
-      <section className="space-y-2 rounded-2xl bg-white p-3 shadow-sm">
-        <label className="block text-xs font-medium text-slate-600">
-          {t('name')}
-          <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-base text-slate-900" />
-        </label>
-        <label className="block text-xs font-medium text-slate-600">
-          {t('remarks')}
-          <textarea value={form.remarks} rows={3} onChange={(e) => setForm((f) => ({ ...f, remarks: e.target.value }))}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base text-slate-900" />
-        </label>
+      <section className="rounded-2xl bg-white p-3 shadow-sm">
+        <p className="mb-2 font-medium">{t('damagedQ')}</p>
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="-1"
+            onClick={() => setForm((f) => ({ ...f, damagedBags: String(Math.max(0, (Number(f.damagedBags) || 0) - 1)) }))}
+            className="flex h-14 w-16 items-center justify-center rounded-xl bg-slate-200 text-3xl font-bold text-slate-800 active:bg-slate-300">−</button>
+          <input inputMode="numeric" pattern="[0-9]*" value={form.damagedBags}
+            placeholder="0"
+            onChange={(e) => setForm((f) => ({ ...f, damagedBags: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
+            className="h-14 min-w-0 flex-1 rounded-xl border border-slate-300 text-center text-2xl font-bold text-slate-900" />
+          <button type="button" aria-label="+1"
+            onClick={() => setForm((f) => ({ ...f, damagedBags: String((Number(f.damagedBags) || 0) + 1) }))}
+            className="flex h-14 w-16 items-center justify-center rounded-xl bg-slate-900 text-3xl font-bold text-white active:bg-slate-700">+</button>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">{t('damagedNote')}</p>
       </section>
 
       <div className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white/95 px-4 py-3">
@@ -668,5 +667,70 @@ function VideoRecorder({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * One rating as a 0-100 % slider (higher is better), built for a phone at the
+ * unloading bay: a thick track coloured by the value, a 36 px thumb, the value
+ * in big type with a word ("Good"), and one-tap stops at 0/25/50/75/100 for
+ * gloved fingers. Untouched = unrated (grey, thumb parked in the middle);
+ * tapping the track or a stop sets it - a value is never assumed.
+ */
+function RatingSlider({ label, hint, value, lang, onChange }: {
+  label: string;
+  hint: string | null;
+  value: number | undefined;
+  lang: Lang;
+  onChange: (v: number) => void;
+}) {
+  const rated = value !== undefined && value !== null;
+  const v = rated ? value : 50;
+  const band = bandFor(v);
+  const color = rated ? band.color : '#94a3b8';
+  const style = { '--c': color, '--p': `${rated ? v : 0}%` } as React.CSSProperties;
+
+  return (
+    <section className="rounded-2xl bg-white p-3 shadow-sm">
+      <style>{`
+        .qc-range { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; border-radius: 9999px;
+          background: linear-gradient(to right, var(--c) var(--p), #e2e8f0 var(--p)); outline: none; touch-action: pan-y; }
+        .qc-range::-webkit-slider-thumb { -webkit-appearance: none; width: 36px; height: 36px; border-radius: 9999px;
+          background: #fff; border: 5px solid var(--c); box-shadow: 0 1px 6px rgba(0,0,0,.25); cursor: pointer; }
+        .qc-range::-moz-range-thumb { width: 28px; height: 28px; border-radius: 9999px; background: #fff;
+          border: 5px solid var(--c); box-shadow: 0 1px 6px rgba(0,0,0,.25); cursor: pointer; }
+      `}</style>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-medium">{label}</p>
+          {hint && <p className="text-xs text-slate-500">{hint}</p>}
+        </div>
+        <div className="shrink-0 text-right" style={{ color }}>
+          {rated
+            ? <><p className="text-2xl font-black leading-none tabular-nums">{v}%</p><p className="text-xs font-semibold">{band[lang]}</p></>
+            : <p className="text-xs font-semibold">{T.slideToRate[lang]}</p>}
+        </div>
+      </div>
+      <input
+        type="range" min={0} max={100} step={5} value={v} aria-label={label}
+        className="qc-range mt-4" style={style}
+        onChange={(e) => onChange(Number(e.target.value))}
+        // A tap that lands exactly on the parked middle fires no change event:
+        // record it anyway, so "50 %" can be chosen with one tap.
+        onPointerUp={(e) => { if (!rated) onChange(Number((e.target as HTMLInputElement).value)); }}
+      />
+      <div className="mt-3 grid grid-cols-5 gap-1.5">
+        {QUICK_STOPS.map((s) => {
+          const on = rated && v === s;
+          return (
+            <button key={s} type="button" onClick={() => onChange(s)}
+              className={`h-10 rounded-lg text-sm font-bold tabular-nums transition ${on ? 'text-white' : 'bg-slate-100 text-slate-700'}`}
+              style={on ? { backgroundColor: bandFor(s).color } : undefined}>
+              {s}%
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }

@@ -22,17 +22,17 @@ describe('platesMatch', () => {
 describe('computeFlags', () => {
   const ai = {
     ratings: [
-      { key: 'holes_damage', rating: 2, reason: 'Several torn bags visible' },
-      { key: 'neatness', rating: 4, reason: 'Tidy stack' },
+      { key: 'holes_damage', rating: 25, reason: 'Several torn bags visible' },
+      { key: 'neatness', rating: 75, reason: 'Tidy stack' },
       { key: 'insects', rating: null, reason: 'Cannot see' },
     ],
     plateText: 'AP03TX1234',
     photoProblems: null,
   };
 
-  it('flags only gaps of 2 or more where both sides rated', () => {
-    const flags = computeFlags(ai, { holes_damage: 5, neatness: 3, insects: 1 }, 'AP03 TX 1234');
-    expect(flags).toEqual([{ type: 'RATING_GAP', key: 'holes_damage', inspector: 5, ai: 2, reason: 'Several torn bags visible' }]);
+  it('flags only gaps of 25+ points where both sides rated', () => {
+    const flags = computeFlags(ai, { holes_damage: 100, neatness: 55, insects: 0 }, 'AP03 TX 1234');
+    expect(flags).toEqual([{ type: 'RATING_GAP', key: 'holes_damage', inspector: 100, ai: 25, reason: 'Several torn bags visible' }]);
   });
 
   it('flags a plate mismatch and photo problems', () => {
@@ -42,12 +42,12 @@ describe('computeFlags', () => {
 });
 
 describe('cleanAiRatings', () => {
-  it('drops unknown/duplicate keys and nulls out-of-range ratings', () => {
+  it('drops unknown/duplicate keys, rounds, and nulls out-of-range ratings', () => {
     const out = cleanAiRatings(
-      [{ key: 'neatness', rating: 4, reason: 'ok' }, { key: 'neatness', rating: 1 }, { key: 'bogus', rating: 3 }, { key: 'dust', rating: 7 }],
-      ['neatness', 'dust'],
+      [{ key: 'neatness', rating: 74.6, reason: 'ok' }, { key: 'neatness', rating: 10 }, { key: 'bogus', rating: 30 }, { key: 'dust', rating: 170 }, { key: 'holes_damage', rating: 0 }],
+      ['neatness', 'dust', 'holes_damage'],
     );
-    expect(out).toEqual([{ key: 'neatness', rating: 4, reason: 'ok' }, { key: 'dust', rating: null, reason: '' }]);
+    expect(out).toEqual([{ key: 'neatness', rating: 75, reason: 'ok' }, { key: 'dust', rating: null, reason: '' }, { key: 'holes_damage', rating: 0, reason: '' }]);
     expect(cleanAiRatings('nope', ['x'])).toEqual([]);
   });
 });

@@ -9,7 +9,7 @@ import { api } from '@/lib/api';
  */
 
 interface Summary {
-  lorries: number; avgScore: number; grade: string; damagedPct: number | null; wetPct: number | null;
+  lorries: number; avgScore: number; grade: string; avgDamagedBags: number | null;
   recentGrades: string[]; trend: number | null;
 }
 
@@ -31,7 +31,7 @@ export function QualityHint({ partyId }: { partyId: string | null | undefined })
 
   const bits = [
     `avg grade ${data.grade} (${data.avgScore}/100) over ${data.lorries} ${data.lorries === 1 ? 'lorry' : 'lorries'}`,
-    data.damagedPct !== null ? `${data.damagedPct}% damaged, ${data.wetPct ?? 0}% wet bags` : null,
+    data.avgDamagedBags !== null ? `${data.avgDamagedBags} damaged bags per lorry` : null,
     data.recentGrades.length > 1 ? `last: ${data.recentGrades.join(' ')}` : null,
     data.trend !== null && data.trend !== 0 ? (data.trend > 0 ? `improving +${data.trend}` : `slipping ${data.trend}`) : null,
   ].filter(Boolean);

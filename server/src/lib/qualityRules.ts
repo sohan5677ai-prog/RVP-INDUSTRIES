@@ -12,22 +12,31 @@ export interface DefaultParameter {
   labelBn: string;
   hint: string;
   weight: number;
+  active: boolean;
 }
 
 /**
  * Seeded the first time the parameter table is empty. Owners can rename,
  * re-weight, disable or add more from the Quality page afterwards. Higher
- * weight = more influence on the score (damage and moisture cost money).
+ * weight = more influence on the score. Ratings are 0-100 % where HIGHER IS
+ * BETTER for every parameter (100 % holes/damage = no holes at all), so one
+ * slider means the same thing everywhere.
+ *
+ * Only the three the owner asked for are on by default; the rest are kept,
+ * switched off, so they can be turned back on from the Parameters dialog.
  */
 export const DEFAULT_PARAMETERS: DefaultParameter[] = [
-  { key: 'neatness', label: 'Neatness', labelHi: 'साफ़-सफ़ाई', labelBn: 'পরিচ্ছন্নতা', hint: 'Load tidy, bags stacked properly', weight: 2 },
-  { key: 'holes_damage', label: 'Holes / Damage', labelHi: 'छेद / नुकसान', labelBn: 'ফুটো / ক্ষতি', hint: 'Torn or holed bags, spillage', weight: 3 },
-  { key: 'moisture', label: 'Moisture / Wetness', labelHi: 'नमी / गीलापन', labelBn: 'আর্দ্রতা / ভেজা', hint: 'Wet or damp bags', weight: 3 },
-  { key: 'dust', label: 'Dust / Foreign matter', labelHi: 'धूल / कचरा', labelBn: 'ধুলো / ময়লা', hint: 'Stones, sticks, dust in the seed', weight: 2 },
-  { key: 'stitching', label: 'Bag stitching', labelHi: 'बोरी सिलाई', labelBn: 'বস্তার সেলাই', hint: 'Mouths properly stitched', weight: 1 },
-  { key: 'insects', label: 'Insects / Weevil', labelHi: 'कीड़े / घुन', labelBn: 'পোকা', hint: 'Live or dead insects', weight: 2 },
-  { key: 'colour', label: 'Colour uniformity', labelHi: 'रंग एक जैसा', labelBn: 'রঙের সমতা', hint: 'Even black colour, no mixing', weight: 1 },
+  { key: 'neatness', label: 'Neatness', labelHi: 'साफ़-सफ़ाई', labelBn: 'পরিচ্ছন্নতা', hint: '100% = tidy load, bags stacked properly', weight: 2, active: true },
+  { key: 'holes_damage', label: 'Holes / Damage', labelHi: 'छेद / नुकसान', labelBn: 'ফুটো / ক্ষতি', hint: '100% = no torn or holed bags, no spillage', weight: 3, active: true },
+  { key: 'dust', label: 'Dust / Foreign matter', labelHi: 'धूल / कचरा', labelBn: 'ধুলো / ময়লা', hint: '100% = clean seed, no stones, sticks or dust', weight: 2, active: true },
+  { key: 'moisture', label: 'Moisture / Wetness', labelHi: 'नमी / गीलापन', labelBn: 'আর্দ্রতা / ভেজা', hint: '100% = completely dry', weight: 3, active: false },
+  { key: 'stitching', label: 'Bag stitching', labelHi: 'बोरी सिलाई', labelBn: 'বস্তার সেলাই', hint: '100% = all mouths properly stitched', weight: 1, active: false },
+  { key: 'insects', label: 'Insects / Weevil', labelHi: 'कीड़े / घुन', labelBn: 'পোকা', hint: '100% = no insects', weight: 2, active: false },
+  { key: 'colour', label: 'Colour uniformity', labelHi: 'रंग एक जैसा', labelBn: 'রঙের সমতা', hint: '100% = even black colour, no mixing', weight: 1, active: false },
 ];
+
+/** Keys switched on by default (also applied once to the live table). */
+export const DEFAULT_ACTIVE_KEYS = DEFAULT_PARAMETERS.filter((p) => p.active).map((p) => p.key);
 
 export type MediaKind = 'PHOTO' | 'VIDEO';
 
@@ -37,29 +46,46 @@ export interface ShotSlot {
   label: string;
   labelHi: string;
   labelBn: string;
-  required: boolean;
+  /** At least this many must be uploaded before submitting (0 = optional). */
+  min: number;
   max: number;
+  /** = min > 0; kept for older clients. */
+  required: boolean;
+  /** An old slot: still labels old media, never offered for new uploads. */
+  legacy?: boolean;
 }
 
 /**
- * The guided shot list. Fixed slots rather than a free upload box, so every
- * inspection has the same evidence and a party dispute can be answered with
- * "here is the number plate, here is the load, here are the torn bags".
+ * What the hamali team shoots: up to 3 photos (2 required) and up to 2 videos
+ * (optional). Deliberately just two boxes - fewer taps at the unloading bay.
+ * The number plate is no longer a separate shot; the AI pre-check reads it
+ * from whichever photo shows it.
  */
 export const SHOT_SLOTS: ShotSlot[] = [
-  { key: 'plate', kind: 'PHOTO', label: 'Number plate', labelHi: 'नंबर प्लेट', labelBn: 'নম্বর প্লেট', required: true, max: 1 },
-  { key: 'load_top', kind: 'PHOTO', label: 'Top of the load', labelHi: 'लोड ऊपर से', labelBn: 'লোডের উপর থেকে', required: true, max: 2 },
-  { key: 'bags_closeup', kind: 'PHOTO', label: 'Bags close-up', labelHi: 'बोरी पास से', labelBn: 'বস্তা কাছ থেকে', required: true, max: 3 },
-  { key: 'seed_closeup', kind: 'PHOTO', label: 'Seed in hand', labelHi: 'हाथ में बीज', labelBn: 'হাতে বীজ', required: false, max: 2 },
-  { key: 'damaged', kind: 'PHOTO', label: 'Damaged / holed bags', labelHi: 'फटी / छेद वाली बोरी', labelBn: 'ছেঁড়া / ফুটো বস্তা', required: false, max: 6 },
-  { key: 'wet', kind: 'PHOTO', label: 'Wet bags', labelHi: 'गीली बोरी', labelBn: 'ভেজা বস্তা', required: false, max: 4 },
-  { key: 'floor_after', kind: 'PHOTO', label: 'Lorry floor after unloading', labelHi: 'खाली गाड़ी का फर्श', labelBn: 'খালি লরির মেঝে', required: false, max: 2 },
-  { key: 'video_unload', kind: 'VIDEO', label: 'Unloading video', labelHi: 'उतराई वीडियो', labelBn: 'আনলোডিং ভিডিও', required: true, max: 1 },
-  { key: 'video_damage', kind: 'VIDEO', label: 'Damage video', labelHi: 'नुकसान वीडियो', labelBn: 'ক্ষতির ভিডিও', required: false, max: 1 },
+  { key: 'photos', kind: 'PHOTO', label: 'Photos of the load', labelHi: 'माल की फ़ोटो', labelBn: 'মালের ছবি', min: 2, max: 3, required: true },
+  { key: 'videos', kind: 'VIDEO', label: 'Unloading videos', labelHi: 'उतराई वीडियो', labelBn: 'আনলোডিং ভিডিও', min: 0, max: 2, required: false },
+  // Legacy guided slots - labels for media uploaded before the simplification.
+  ...([
+    ['plate', 'PHOTO', 'Number plate'], ['load_top', 'PHOTO', 'Top of the load'], ['bags_closeup', 'PHOTO', 'Bags close-up'],
+    ['seed_closeup', 'PHOTO', 'Seed in hand'], ['damaged', 'PHOTO', 'Damaged / holed bags'], ['wet', 'PHOTO', 'Wet bags'],
+    ['floor_after', 'PHOTO', 'Lorry floor after unloading'], ['video_unload', 'VIDEO', 'Unloading video'], ['video_damage', 'VIDEO', 'Damage video'],
+  ] as const).map(([key, kind, label]) => ({ key, kind, label, labelHi: label, labelBn: label, min: 0, max: 0, required: false, legacy: true })),
 ];
+
+/** The slots shown to the inspector. */
+export const ACTIVE_SLOTS = SHOT_SLOTS.filter((s) => !s.legacy);
 
 export function slotByKey(key: string): ShotSlot | undefined {
   return SHOT_SLOTS.find((s) => s.key === key);
+}
+
+/** A slot new media may be uploaded into (never a legacy one). */
+export function activeSlotByKey(key: string): ShotSlot | undefined {
+  return ACTIVE_SLOTS.find((s) => s.key === key);
+}
+
+export function slotLabel(key: string): string {
+  return slotByKey(key)?.label ?? key;
 }
 
 /** Phone-compressed sizes are ~250 KB / ~6 MB; these caps leave headroom. */
@@ -113,9 +139,17 @@ export interface WeightedParam {
   weight: number;
 }
 
+/** Ratings are whole percentages, 0-100, higher is better. */
+export const RATING_MIN = 0;
+export const RATING_MAX = 100;
+
+function isRating(n: number): boolean {
+  return Number.isInteger(n) && n >= RATING_MIN && n <= RATING_MAX;
+}
+
 /**
- * Weighted score 0-100: each 1-5 rating maps to 0-100% and is averaged by
- * weight. Unrated active parameters make the score null (incomplete), so a
+ * Weighted score 0-100: the weighted mean of the percentage ratings.
+ * Unrated active parameters make the score null (incomplete), so a
  * half-filled form never shows a misleadingly high grade.
  */
 export function computeScore(ratings: Record<string, unknown>, params: WeightedParam[]): number | null {
@@ -124,12 +158,14 @@ export function computeScore(ratings: Record<string, unknown>, params: WeightedP
   let total = 0;
   let weights = 0;
   for (const p of active) {
-    const r = Number(ratings[p.key]);
-    if (!Number.isInteger(r) || r < 1 || r > 5) return null;
-    total += ((r - 1) / 4) * p.weight;
+    const v = ratings[p.key];
+    if (v === undefined || v === null || v === '') return null;
+    const r = Number(v);
+    if (!isRating(r)) return null;
+    total += r * p.weight;
     weights += p.weight;
   }
-  return Math.round((total / weights) * 100);
+  return Math.round(total / weights);
 }
 
 export function gradeFor(score: number | null): string | null {
@@ -140,20 +176,22 @@ export function gradeFor(score: number | null): string | null {
   return 'D';
 }
 
-/** Which required slots still have no uploaded media. */
+/** Active slots that have fewer uploads than their minimum. */
 export function missingRequiredSlots(uploadedSlots: string[]): ShotSlot[] {
-  const have = new Set(uploadedSlots);
-  return SHOT_SLOTS.filter((s) => s.required && !have.has(s.key));
+  const count = new Map<string, number>();
+  for (const k of uploadedSlots) count.set(k, (count.get(k) ?? 0) + 1);
+  return ACTIVE_SLOTS.filter((s) => (count.get(s.key) ?? 0) < s.min);
 }
 
-/** Keep only keys of known parameters with integer 1-5 values. */
+/** Keep only keys of known parameters with whole-number 0-100 values. */
 export function cleanRatings(raw: unknown, allowedKeys: string[]): Record<string, number> {
   const out: Record<string, number> = {};
   if (!raw || typeof raw !== 'object') return out;
   const allowed = new Set(allowedKeys);
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (v === null || v === undefined || v === '') continue;
     const n = Number(v);
-    if (allowed.has(k) && Number.isInteger(n) && n >= 1 && n <= 5) out[k] = n;
+    if (allowed.has(k) && isRating(n)) out[k] = n;
   }
   return out;
 }

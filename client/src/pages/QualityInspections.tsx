@@ -113,7 +113,17 @@ const GRADE_CLS: Record<string, string> = {
   A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-500 text-white', D: 'bg-red-600 text-white',
 };
 
-const fmtMB = (b: number) => `${(b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0)} MB`;
+/** Colour for a 0-100 % rating (higher is better), banded like the grade. */
+function ratingColor(v: number | undefined): string {
+  if (v === undefined) return '#94a3b8';
+  if (v >= 85) return '#059669';
+  if (v >= 70) return '#65a30d';
+  if (v >= 50) return '#d97706';
+  if (v >= 30) return '#ea580c';
+  return '#dc2626';
+}
+
+const fmtMB =(b: number) => `${(b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0)} MB`;
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-');
 
 /** Link for the hamali team, built on this site's own origin (works locally and in production). */
@@ -242,7 +252,7 @@ export default function QualityInspections() {
               <TableHead>Party / PO</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Score</TableHead>
-              <TableHead className="text-right">Bags (dmg / wet)</TableHead>
+              <TableHead className="text-right">Damaged bags</TableHead>
               <TableHead>Media</TableHead>
               <TableHead>Opened</TableHead>
             </TableRow>
@@ -285,7 +295,7 @@ export default function QualityInspections() {
                   ) : '-'}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {r.totalBags ?? '-'}{r.totalBags !== null && <span className="text-muted-foreground"> ({r.damagedBags ?? 0} / {r.wetBags ?? 0})</span>}
+                  {r.damagedBags ?? '-'}
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">{r.photos} photos{r.videos ? `, ${r.videos} video${r.videos > 1 ? 's' : ''}` : ''}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">{fmtDate(r.createdAt)}</TableCell>
@@ -546,20 +556,17 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     let tot = 0; let w = 0;
     for (const p of active) {
       const r = ratings[p.key];
-      if (!r) return null;
-      tot += ((r - 1) / 4) * p.weight; w += p.weight;
+      if (r === undefined || r === null) return null; // 0 % is a real rating
+      tot += r * p.weight; w += p.weight;
     }
     if (!w) return null;
-    const score = Math.round((tot / w) * 100);
+    const score = Math.round(tot / w);
     return { score, grade: score >= 85 ? 'A' : score >= 70 ? 'B' : score >= 50 ? 'C' : 'D' };
   }, [d, ratings]);
 
   const locked = d?.status === 'SENT_TO_PARTY';
   const waiting = d?.status === 'AWAITING_UPLOAD' || d?.status === 'RESHOOT';
   const slotLabel = (k: string) => d?.slots.find((s) => s.key === k)?.label ?? k;
-  const suggestedKg = d?.stockIn && d.totalBags && d.damagedBags !== null
-    ? Math.round((d.stockIn.rvpKataKg / d.totalBags) * ((d.damagedBags ?? 0) + (d.wetBags ?? 0)))
-    : null;
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -654,22 +661,31 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                   {d.parameters.filter((p) => p.active).map((p) => {
                     const orig = d.inspectorRatings?.[p.key];
                     return (
-                      <div key={p.key} className="flex items-center justify-between gap-3">
-                        <div className="text-sm">
-                          {p.label} <span className="text-xs text-muted-foreground">×{p.weight}</span>
-                          {orig && orig !== ratings[p.key] && <span className="ml-1 text-xs text-amber-600">(inspector: {orig})</span>}
+                      <div key={p.key} className="space-y-1">
+                        <div className="flex items-center justify-between gap-3 text-sm">
+                          <span>
+                            {p.label} <span className="text-xs text-muted-foreground">×{p.weight}</span>
+                            {orig !== undefined && orig !== ratings[p.key] && <span className="ml-1 text-xs text-amber-600">(inspector: {orig}%)</span>}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Input inputMode="numeric" disabled={locked} className="h-8 w-16 text-right tabular-nums"
+                              value={ratings[p.key] ?? ''}
+                              onChange={(e) => {
+                                const raw = e.target.value.replace(/\D/g, '');
+                                setRatings((r) => {
+                                  const next = { ...r };
+                                  if (raw === '') delete next[p.key]; else next[p.key] = Math.min(100, Number(raw));
+                                  return next;
+                                });
+                              }} />
+                            <span className="text-xs text-muted-foreground">%</span>
+                          </span>
                         </div>
-                        <div className="flex gap-1">
-                          {[1, 2, 3, 4, 5].map((v) => (
-                            <button key={v} type="button" disabled={locked}
-                              onClick={() => setRatings((r) => ({ ...r, [p.key]: v }))}
-                              className={`h-8 w-8 rounded-md text-sm font-semibold ${ratings[p.key] === v
-                                ? ['', 'bg-red-600', 'bg-orange-500', 'bg-amber-400', 'bg-lime-500', 'bg-emerald-600'][v] + ' text-white'
-                                : 'bg-muted text-muted-foreground'}`}>
-                              {v}
-                            </button>
-                          ))}
-                        </div>
+                        <input type="range" min={0} max={100} step={5} disabled={locked}
+                          value={ratings[p.key] ?? 50}
+                          onChange={(e) => setRatings((r) => ({ ...r, [p.key]: Number(e.target.value) }))}
+                          className={`w-full ${ratings[p.key] === undefined ? 'opacity-40' : ''}`}
+                          style={{ accentColor: ratingColor(ratings[p.key]) }} aria-label={p.label} />
                       </div>
                     );
                   })}
@@ -680,24 +696,20 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
               </section>
 
               <section className="space-y-3">
-                <h3 className="text-sm font-semibold">Bags &amp; deduction</h3>
-                <div className="grid grid-cols-3 gap-2">
-                  {([['totalBags', 'Total bags'], ['damagedBags', 'Damaged'], ['wetBags', 'Wet']] as const).map(([k, label]) => (
-                    <div key={k} className="space-y-1">
-                      <Label className="text-xs">{label}</Label>
-                      <Input inputMode="numeric" disabled={locked} value={counts[k]}
-                        onChange={(e) => setCounts((c) => ({ ...c, [k]: e.target.value.replace(/\D/g, '') }))} />
-                    </div>
-                  ))}
+                <h3 className="text-sm font-semibold">Damaged bags &amp; deduction</h3>
+                <div className="space-y-1">
+                  <Label className="text-xs">Bags with damage / holes</Label>
+                  <Input inputMode="numeric" disabled={locked} value={counts.damagedBags} className="w-32"
+                    onChange={(e) => setCounts((c) => ({ ...c, damagedBags: e.target.value.replace(/\D/g, '') }))} />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <Label className="text-xs">Deduction (kg)</Label>
                     <Input inputMode="numeric" disabled={locked} value={deductionKg} onChange={(e) => setDeductionKg(e.target.value.replace(/\D/g, ''))} />
-                    {suggestedKg !== null && suggestedKg > 0 && (
+                    {Number(deductionKg) > 0 && d.purchaseOrder.pricePerKg > 0 && (
                       <button type="button" className="text-xs text-primary underline" disabled={locked}
-                        onClick={() => { setDeductionKg(String(suggestedKg)); setDeductionAmount(String(Math.round(suggestedKg * d.purchaseOrder.pricePerKg))); }}>
-                        Suggest {suggestedKg} kg (damaged+wet bags × avg bag weight)
+                        onClick={() => setDeductionAmount(String(Math.round(Number(deductionKg) * d.purchaseOrder.pricePerKg)))}>
+                        Fill ₹ at PO rate (₹{d.purchaseOrder.pricePerKg}/kg)
                       </button>
                     )}
                   </div>

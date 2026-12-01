@@ -20,10 +20,10 @@ describe('summariseSupplier', () => {
     expect(s.trend).toBeNull();
   });
 
-  it('computes bag percentages only over lorries with a bag count', () => {
-    const s = summariseSupplier([p(80, 1, [200, 10, 4]), p(80, 2, [null, 50, 50])])!;
-    expect(s.damagedPct).toBe(5);
-    expect(s.wetPct).toBe(2);
+  it('averages damaged bags over lorries where they were recorded', () => {
+    const s = summariseSupplier([p(80, 1, [null, 10, null]), p(80, 2, [null, 5, null]), p(80, 3, [null, null, null])])!;
+    expect(s.avgDamagedBags).toBe(7.5);
+    expect(summariseSupplier([p(80, 1, [null, null, null])])!.avgDamagedBags).toBeNull();
   });
 
   it('reports a trend with six or more lorries and totals deductions', () => {

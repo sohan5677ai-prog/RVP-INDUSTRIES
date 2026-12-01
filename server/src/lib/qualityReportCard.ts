@@ -17,7 +17,7 @@ export const CARD_H = 1350;
 
 export interface CardRating {
   label: string;
-  value: number | null; // 1-5
+  value: number | null; // 0-100 %, higher is better
 }
 
 export interface CardInput {
@@ -29,16 +29,24 @@ export interface CardInput {
   grade: string | null;
   score: number | null;
   ratings: CardRating[];
-  totalBags: number | null;
+  totalBags?: number | null; // no longer shown (tonnage-based buying)
   damagedBags: number | null;
-  wetBags: number | null;
+  wetBags?: number | null; // no longer shown
   deductionLabel: string;
   photos: Array<{ buffer: Buffer; label: string }>; // up to 4
   draft?: boolean; // owner-review copy, before approval
 }
 
 const GRADE_COLOR: Record<string, string> = { A: '#059669', B: '#65a30d', C: '#d97706', D: '#dc2626' };
-const RATING_COLOR = ['#94a3b8', '#dc2626', '#f97316', '#f59e0b', '#84cc16', '#059669'];
+/** Bar colour for a 0-100 % rating, banded like the grade. */
+export function ratingColor(v: number | null): string {
+  if (v === null) return '#94a3b8';
+  if (v >= 85) return '#059669';
+  if (v >= 70) return '#84cc16';
+  if (v >= 50) return '#f59e0b';
+  if (v >= 30) return '#f97316';
+  return '#dc2626';
+}
 const FONT = `Arial, 'Helvetica Neue', Helvetica, sans-serif`;
 
 export function escapeXml(s: string): string {
@@ -49,47 +57,82 @@ function clip(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-const GRID = { x: 24, y: 300, w: 504, h: 268, gap: 24 };
+/** The photo area: x 24-1056, y 300-860. */
+const AREA = { x: 24, y: 300, w: 1032, h: 560, gap: 24 };
 
-function tilePos(i: number) {
-  const col = i % 2;
-  const row = Math.floor(i / 2);
-  return { left: GRID.x + col * (GRID.w + GRID.gap), top: GRID.y + row * (GRID.h + GRID.gap) };
+interface Rect { left: number; top: number; w: number; h: number }
+
+/**
+ * Tile layout for 1-4 images so the area is always filled - no grey holes
+ * now that only 2-3 photos are taken: 1 = full, 2 = two tall halves,
+ * 3 = one tall + two stacked, 4 = 2x2.
+ */
+export function tileRects(n: number): Rect[] {
+  const { x, y, w, h, gap } = AREA;
+  const halfW = (w - gap) / 2;
+  const halfH = (h - gap) / 2;
+  if (n <= 1) return [{ left: x, top: y, w, h }];
+  if (n === 2) return [{ left: x, top: y, w: halfW, h }, { left: x + halfW + gap, top: y, w: halfW, h }];
+  const right = x + halfW + gap;
+  if (n === 3) return [{ left: x, top: y, w: halfW, h }, { left: right, top: y, w: halfW, h: halfH }, { left: right, top: y + halfH + gap, w: halfW, h: halfH }];
+  return [
+    { left: x, top: y, w: halfW, h: halfH }, { left: right, top: y, w: halfW, h: halfH },
+    { left: x, top: y + halfH + gap, w: halfW, h: halfH }, { left: right, top: y + halfH + gap, w: halfW, h: halfH },
+  ];
+}
+
+/**
+ * Whole photo, never cropped (its bottom stamp must survive), centred over a
+ * blurred, darkened copy of itself that fills the tile - so portrait and
+ * landscape shots both fill any tile shape.
+ */
+async function fitTile(buf: Buffer, rect: Rect) {
+  const base = sharp(buf).rotate();
+  const [bg, fg] = await Promise.all([
+    base.clone().resize(rect.w, rect.h, { fit: 'cover' }).blur(18).modulate({ brightness: 0.55 }).toBuffer(),
+    base.clone().resize(rect.w, rect.h, { fit: 'inside' }).toBuffer({ resolveWithObject: true }),
+  ]);
+  const input = await sharp(bg)
+    .composite([{ input: fg.data, left: Math.round((rect.w - fg.info.width) / 2), top: Math.round((rect.h - fg.info.height) / 2) }])
+    .jpeg({ quality: 82 })
+    .toBuffer();
+  return { input, left: rect.left, top: rect.top };
 }
 
 export async function renderQualityCard(input: CardInput): Promise<Buffer> {
   const gradeColor = (input.grade && GRADE_COLOR[input.grade]) || '#64748b';
   const photos = input.photos.slice(0, 4);
 
-  const tiles = await Promise.all(
-    photos.map(async (p, i) => ({
-      input: await sharp(p.buffer).rotate().resize(GRID.w, GRID.h, { fit: 'cover' }).jpeg({ quality: 82 }).toBuffer(),
-      ...tilePos(i),
-    })),
-  );
+  const rects = tileRects(photos.length);
+
+  const tiles = await Promise.all(photos.map((p, i) => fitTile(p.buffer, rects[i])));
 
   const tileLabels = photos.map((p, i) => {
-    const { left, top } = tilePos(i);
-    return `<rect x="${left}" y="${top + GRID.h - 40}" width="${GRID.w}" height="40" fill="rgba(15,23,42,0.6)"/>
-      <text x="${left + 14}" y="${top + GRID.h - 13}" font-family="${FONT}" font-size="20" font-weight="700" fill="#fff">${escapeXml(clip(p.label, 40))}</text>`;
+    const { left, top, w, h } = rects[i];
+    // Label at the TOP: the bottom of each photo carries its own lorry/time
+    // stamp (drawn on the phone), which is the evidence and must stay visible.
+    void h;
+    return `<rect x="${left}" y="${top}" width="${w}" height="40" fill="rgba(15,23,42,0.6)"/>
+      <text x="${left + 14}" y="${top + 27}" font-family="${FONT}" font-size="20" font-weight="700" fill="#fff">${escapeXml(clip(p.label, 40))}</text>`;
   });
-  // Empty tiles get a neutral placeholder rather than a hole in the layout.
-  const placeholders = Array.from({ length: Math.max(0, 4 - photos.length) }, (_, k) => {
-    const { left, top } = tilePos(photos.length + k);
-    return `<rect x="${left}" y="${top}" width="${GRID.w}" height="${GRID.h}" rx="6" fill="#e2e8f0"/>`;
-  });
+  // No photos at all: one neutral panel rather than an empty area.
+  const placeholders = photos.length === 0
+    ? [`<rect x="${AREA.x}" y="${AREA.y}" width="${AREA.w}" height="${AREA.h}" rx="6" fill="#e2e8f0"/>`]
+    : [];
 
   const ratings = input.ratings.slice(0, 8);
   // Ratings sit between the photo grid (ends y=860) and the bag strip (y=1160).
-  const rowH = Math.min(40, Math.floor(270 / Math.max(1, ratings.length)));
+  const rowH = Math.min(56, Math.floor(270 / Math.max(1, ratings.length)));
+  // Few ratings (3 by default): bigger rows, centred in the band.
+  const top = 880 + Math.floor((270 - rowH * ratings.length) / 2);
   const ratingRows = ratings.map((r, i) => {
-    const y = 880 + i * rowH;
-    const v = r.value ?? 0;
+    const y = top + i * rowH;
+    const v = r.value;
     const barW = 470;
     return `<text x="40" y="${y + 22}" font-family="${FONT}" font-size="22" font-weight="600" fill="#1e293b">${escapeXml(clip(r.label, 26))}</text>
       <rect x="430" y="${y + 4}" width="${barW}" height="22" rx="11" fill="#e2e8f0"/>
-      <rect x="430" y="${y + 4}" width="${Math.round((barW * v) / 5)}" height="22" rx="11" fill="${RATING_COLOR[v] ?? '#94a3b8'}"/>
-      <text x="1040" y="${y + 23}" text-anchor="end" font-family="${FONT}" font-size="22" font-weight="800" fill="#0f172a">${v ? `${v}/5` : '-'}</text>`;
+      <rect x="430" y="${y + 4}" width="${Math.round((barW * (v ?? 0)) / 100)}" height="22" rx="11" fill="${ratingColor(v)}"/>
+      <text x="1040" y="${y + 23}" text-anchor="end" font-family="${FONT}" font-size="22" font-weight="800" fill="#0f172a">${v === null ? '-' : `${v}%`}</text>`;
   });
 
   const bagsY = 1160;
@@ -121,10 +164,8 @@ export async function renderQualityCard(input: CardInput): Promise<Buffer> {
     ${ratingRows.join('')}
 
     <rect x="0" y="${bagsY}" width="${CARD_W}" height="120" fill="#f8fafc"/>
-    ${stat(40, 'TOTAL BAGS', n(input.totalBags))}
-    ${stat(270, 'DAMAGED', n(input.damagedBags), (input.damagedBags ?? 0) > 0 ? '#dc2626' : '#0f172a')}
-    ${stat(470, 'WET', n(input.wetBags), (input.wetBags ?? 0) > 0 ? '#d97706' : '#0f172a')}
-    ${stat(640, 'DEDUCTION', clip(input.deductionLabel, 20))}
+    ${stat(40, 'BAGS WITH DAMAGE / HOLES', n(input.damagedBags), (input.damagedBags ?? 0) > 0 ? '#dc2626' : '#0f172a')}
+    ${stat(560, 'DEDUCTION', clip(input.deductionLabel, 22))}
 
     <rect x="0" y="${CARD_H - 70}" width="${CARD_W}" height="70" fill="#0f172a"/>
     <text x="40" y="${CARD_H - 28}" font-family="${FONT}" font-size="18" font-weight="600" fill="#cbd5e1">Photos and videos recorded at unloading. Timestamped on each photo.</text>

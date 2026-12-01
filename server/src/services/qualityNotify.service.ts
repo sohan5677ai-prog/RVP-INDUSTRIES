@@ -40,7 +40,7 @@ const MEDIA_URL_TTL_SECONDS = 7 * 24 * 60 * 60;
 const WA_VIDEO_MAX_BYTES = 16 * 1024 * 1024;
 
 /** Which photos lead the card: the ones that best show the load's condition. */
-const CARD_SLOT_PRIORITY = ['load_top', 'damaged', 'bags_closeup', 'wet', 'seed_closeup', 'plate', 'floor_after'];
+const CARD_SLOT_PRIORITY = ['photos', 'load_top', 'damaged', 'bags_closeup', 'wet', 'seed_closeup', 'plate', 'floor_after'];
 
 export type SendOutcome = { ok: boolean; skipped?: boolean; error?: string };
 
@@ -66,7 +66,7 @@ export async function buildReportCard(inspectionId: string, opts: { draft: boole
       party: { select: { name: true } },
       purchaseOrder: { select: { poNumber: true } },
       media: {
-        where: { uploaded: true, kind: 'PHOTO', ...(opts.draft ? {} : { includeInReport: true }) },
+        where: { uploaded: true, ...(opts.draft ? {} : { includeInReport: true }) },
         orderBy: { createdAt: 'asc' },
       },
     },
@@ -78,17 +78,21 @@ export async function buildReportCard(inspectionId: string, opts: { draft: boole
     return i < 0 ? 99 : i;
   };
   // One photo per slot first (variety), then fill up with the rest.
-  const sorted = [...row.media].sort((a, b) => rank(a.slot) - rank(b.slot));
-  const picked: typeof sorted = [];
+  const photoRows = row.media.filter((m) => m.kind === 'PHOTO');
+  const sorted = [...photoRows].sort((a, b) => rank(a.slot) - rank(b.slot));
+  const picked: Array<(typeof row.media)[number]> = [];
   for (const m of sorted) if (picked.length < 4 && !picked.some((p) => p.slot === m.slot)) picked.push(m);
   for (const m of sorted) if (picked.length < 4 && !picked.includes(m)) picked.push(m);
+  // At most 3 photos are taken now, so a video's first frame fills the last
+  // tile rather than leaving it empty.
+  for (const m of row.media) if (picked.length < 4 && m.kind === 'VIDEO' && m.thumbPath) picked.push(m);
 
   const photos = (
     await Promise.all(picked.map(async (m) => {
-      // A photo past retention only has its thumbnail left; use that rather than a hole.
-      const path = m.purgedAt ? m.thumbPath : m.storagePath;
+      // A video shows its thumbnail; a photo past retention only has its thumbnail left.
+      const path = m.kind === 'VIDEO' || m.purgedAt ? m.thumbPath : m.storagePath;
       const buffer = path ? await downloadObject(path) : null;
-      return buffer ? { buffer, label: slotLabel(m.slot) } : null;
+      return buffer ? { buffer, label: m.kind === 'VIDEO' ? `Video: ${slotLabel(m.slot)}` : slotLabel(m.slot) } : null;
     }))
   ).filter((p): p is { buffer: Buffer; label: string } => !!p);
 
@@ -162,7 +166,9 @@ export async function alertOwnersSubmitted(inspectionId: string): Promise<SendOu
       mediaUrl,
       variables: [
         row.lorryNumber, row.party.name, row.grade ?? '-', row.score ?? '-',
-        row.totalBags ?? '-', row.damagedBags ?? 0, row.wetBags ?? 0,
+        // Bags are no longer counted (buying is by tonnage): the template's
+        // "total" and "wet" slots get "-"; only damaged/holed bags are recorded.
+        '-', row.damagedBags ?? 0, '-',
         row.id, // button: /quality-inspections?open={{1}}
       ],
       relatedType: RELATED_TYPE,
@@ -218,7 +224,7 @@ export async function sendReportToParty(inspectionId: string, actor: string | nu
     mediaUrl: cardUrl,
     variables: [
       row.party.name, row.lorryNumber, po, date, row.grade ?? '-', row.score ?? '-',
-      row.totalBags ?? '-', row.damagedBags ?? 0, row.wetBags ?? 0, deduction,
+      '-', row.damagedBags ?? 0, '-', deduction,
       (row.ownerRemarks ?? '').replace(/\s+/g, ' ').trim() || '-',
       t.token, // button: /qr/{{1}}
     ],

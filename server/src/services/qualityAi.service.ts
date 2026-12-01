@@ -9,9 +9,9 @@ import { downloadObject, listParameters } from './qualityInspection.service.js';
 
 /**
  * Gemini pre-check (phase 4). When the inspector submits, the model looks at
- * up to six photos and gives its own 1-5 rating for every parameter it can
+ * up to six photos and gives its own 0-100 % rating for every parameter it can
  * judge, reads the number plate, and counts clearly damaged / wet bags. The
- * owner page shows where it disagrees with the inspector (a gap of 2+), a
+ * owner page shows where it disagrees with the inspector (25+ points), a
  * plate that does not match the lorry, or unusable photos.
  *
  * Advisory only: it never changes a rating, a score or a status. Runs after
@@ -23,7 +23,7 @@ import { downloadObject, listParameters } from './qualityInspection.service.js';
 const MODEL = 'gemini-2.5-flash';
 const MAX_PHOTOS = 6;
 /** Plate first (for the plate read), then what shows the load's condition. */
-const SLOT_ORDER = ['plate', 'load_top', 'damaged', 'bags_closeup', 'wet', 'seed_closeup', 'floor_after'];
+const SLOT_ORDER = ['photos', 'plate', 'load_top', 'damaged', 'bags_closeup', 'wet', 'seed_closeup', 'floor_after'];
 
 export interface StoredAssessment extends AiAssessment {
   flags: AiFlag[];
@@ -68,8 +68,9 @@ function prompt(params: Array<{ key: string; label: string; hint: string | null 
 A lorry of bagged tamarind seed is being unloaded. The photos below were taken by the unloading
 team. Each photo is preceded by a caption saying what it is meant to show. Lorry: ${lorryNumber}.
 
-Rate each parameter from 1 to 5 using ONLY what is visible in the photos:
-5 = very good, 4 = good, 3 = acceptable, 2 = bad, 1 = very bad.
+Rate each parameter as a whole-number PERCENTAGE from 0 to 100 using ONLY what is visible in the
+photos. HIGHER IS ALWAYS BETTER: 100 = perfect (e.g. for holes/damage, no torn bags at all),
+75 = good, 50 = acceptable, 25 = bad, 0 = very bad.
 If a parameter cannot be judged from these photos, return rating null and say why in "reason".
 Give a short, concrete reason for every rating (what you saw, which photo).
 

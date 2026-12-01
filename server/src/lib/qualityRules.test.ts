@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACTIVE_SLOTS,
+  activeSlotByKey,
   baseMime,
   cleanRatings,
   computeScore,
+  DEFAULT_ACTIVE_KEYS,
   gradeFor,
   missingRequiredSlots,
+  slotLabel,
   sniffMatches,
-  SHOT_SLOTS,
 } from './qualityRules.js';
 
 const params = [
@@ -14,21 +17,23 @@ const params = [
   { key: 'b', weight: 1 },
 ];
 
-describe('computeScore', () => {
-  it('maps all-5 to 100 and all-1 to 0', () => {
-    expect(computeScore({ a: 5, b: 5 }, params)).toBe(100);
-    expect(computeScore({ a: 1, b: 1 }, params)).toBe(0);
+describe('computeScore (0-100 %)', () => {
+  it('is the weighted mean of the percentages', () => {
+    expect(computeScore({ a: 100, b: 100 }, params)).toBe(100);
+    expect(computeScore({ a: 0, b: 0 }, params)).toBe(0);
+    // (80*3 + 40*1) / 4 = 70
+    expect(computeScore({ a: 80, b: 40 }, params)).toBe(70);
   });
 
-  it('weights parameters', () => {
-    // a=5 (100% x3), b=1 (0% x1) -> 75
-    expect(computeScore({ a: 5, b: 1 }, params)).toBe(75);
+  it('treats 0 % as a real rating, not a missing one', () => {
+    expect(computeScore({ a: 0, b: 100 }, params)).toBe(25);
   });
 
   it('is null while any active parameter is unrated or out of range', () => {
-    expect(computeScore({ a: 5 }, params)).toBeNull();
-    expect(computeScore({ a: 5, b: 6 }, params)).toBeNull();
-    expect(computeScore({ a: 5, b: 2.5 }, params)).toBeNull();
+    expect(computeScore({ a: 50 }, params)).toBeNull();
+    expect(computeScore({ a: 50, b: 101 }, params)).toBeNull();
+    expect(computeScore({ a: 50, b: 12.5 }, params)).toBeNull();
+    expect(computeScore({ a: 50, b: null }, params)).toBeNull();
   });
 });
 
@@ -44,17 +49,34 @@ describe('gradeFor', () => {
 });
 
 describe('cleanRatings', () => {
-  it('drops unknown keys and bad values', () => {
-    expect(cleanRatings({ a: 3, b: '4', c: 5, d: 0 }, ['a', 'b', 'd'])).toEqual({ a: 3, b: 4 });
+  it('keeps whole 0-100 values of known keys', () => {
+    expect(cleanRatings({ a: 0, b: '75', c: 50, d: 101, e: null }, ['a', 'b', 'd', 'e'])).toEqual({ a: 0, b: 75 });
     expect(cleanRatings(null, ['a'])).toEqual({});
   });
 });
 
-describe('missingRequiredSlots', () => {
-  it('lists required slots with nothing uploaded', () => {
-    const required = SHOT_SLOTS.filter((s) => s.required).map((s) => s.key);
-    expect(missingRequiredSlots([]).map((s) => s.key)).toEqual(required);
-    expect(missingRequiredSlots(required)).toEqual([]);
+describe('shot list', () => {
+  it('is 2-3 photos (2 required) and up to 2 optional videos', () => {
+    expect(ACTIVE_SLOTS.map((s) => [s.key, s.kind, s.min, s.max])).toEqual([
+      ['photos', 'PHOTO', 2, 3],
+      ['videos', 'VIDEO', 0, 2],
+    ]);
+  });
+
+  it('needs two photos before submitting; videos are optional', () => {
+    expect(missingRequiredSlots([]).map((s) => s.key)).toEqual(['photos']);
+    expect(missingRequiredSlots(['photos']).map((s) => s.key)).toEqual(['photos']);
+    expect(missingRequiredSlots(['photos', 'photos'])).toEqual([]);
+  });
+
+  it('keeps labels for old slots but refuses new uploads into them', () => {
+    expect(slotLabel('plate')).toBe('Number plate');
+    expect(activeSlotByKey('plate')).toBeUndefined();
+    expect(activeSlotByKey('photos')?.max).toBe(3);
+  });
+
+  it('switches on only neatness, holes/damage and dust by default', () => {
+    expect(DEFAULT_ACTIVE_KEYS).toEqual(['neatness', 'holes_damage', 'dust']);
   });
 });
 

@@ -12,7 +12,7 @@ import { API_BASE } from '@/lib/apiBase';
 interface Media { id: string; kind: 'PHOTO' | 'VIDEO'; slot: string; thumbUrl: string | null; url: string | null; durationSec: number | null }
 interface Report {
   companyName: string; partyName: string; lorryNumber: string; poNumber: string | null; inspectedAt: string;
-  grade: string | null; score: number | null; ratings: Array<{ label: string; value: number }>;
+  grade: string | null; score: number | null; ratings: Array<{ label: string; value: number; higherIsBetter?: boolean }>;
   totalBags: number | null; damagedBags: number | null; wetBags: number | null;
   deductionKg: number | null; deductionAmount: number | null; remarks: string | null;
   cardUrl: string | null; slots: Array<{ key: string; label: string }>; media: Media[]; expiresAt: string;
@@ -119,9 +119,12 @@ export default function QualityReport() {
           <div className="space-y-2.5">
             {data.ratings.map((r) => (
               <div key={r.label} className="flex items-center gap-3">
-                <span className="w-40 shrink-0 text-sm">{r.label}</span>
+                <span className="w-40 shrink-0 text-sm">
+                  {r.label}
+                  <span className="block text-[11px] text-slate-500">{r.higherIsBetter === false ? 'lower is better' : 'higher is better'}</span>
+                </span>
                 <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-200">
-                  <span className="block h-full rounded-full" style={{ width: `${r.value}%`, backgroundColor: barColor(r.value) }} />
+                  <span className="block h-full rounded-full" style={{ width: `${r.value}%`, backgroundColor: barColor(r.higherIsBetter === false ? 100 - r.value : r.value) }} />
                 </span>
                 <span className="w-12 text-right text-sm font-bold tabular-nums">{r.value}%</span>
               </div>

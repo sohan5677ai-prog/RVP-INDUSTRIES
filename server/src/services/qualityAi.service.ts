@@ -63,19 +63,21 @@ const SCHEMA = {
   required: ['ratings', 'issues', 'summary', 'confidence'],
 };
 
-function prompt(params: Array<{ key: string; label: string; hint: string | null }>, lorryNumber: string, captions: string[]): string {
+function prompt(params: Array<{ key: string; label: string; hint: string | null; higherIsBetter: boolean }>, lorryNumber: string, captions: string[]): string {
   return `You are a quality inspector at a tamarind seed (black seed) processing mill in India.
 A lorry of bagged tamarind seed is being unloaded. The photos below were taken by the unloading
 team. Each photo is preceded by a caption saying what it is meant to show. Lorry: ${lorryNumber}.
 
-Rate each parameter as a whole-number PERCENTAGE from 0 to 100 using ONLY what is visible in the
-photos. HIGHER IS ALWAYS BETTER: 100 = perfect (e.g. for holes/damage, no torn bags at all),
-75 = good, 50 = acceptable, 25 = bad, 0 = very bad.
+Give each parameter a whole-number PERCENTAGE reading from 0 to 100 using ONLY what is visible in
+the photos. Each parameter below says which way is better:
+- [higher is better]: 100 = perfect, 75 = good, 50 = acceptable, 25 = bad, 0 = very bad.
+- [lower is better]: the reading is HOW MUCH of the problem you see - 0 = none at all (perfect),
+  25 = a little, 50 = noticeable, 75 = a lot, 100 = very bad.
 If a parameter cannot be judged from these photos, return rating null and say why in "reason".
 Give a short, concrete reason for every rating (what you saw, which photo).
 
 Parameters (use these exact keys):
-${params.map((p) => `- ${p.key}: ${p.label}${p.hint ? ` (${p.hint})` : ''}`).join('\n')}
+${params.map((p) => `- ${p.key}: ${p.label} [${p.higherIsBetter ? 'higher is better' : 'lower is better'}]${p.hint ? ` (${p.hint})` : ''}`).join('\n')}
 
 Also return:
 - plateText: the vehicle registration number exactly as readable in the photos, or null if no plate is readable.
@@ -140,7 +142,7 @@ async function assess(inspectionId: string): Promise<StoredAssessment | null> {
     }))).filter((x): x is { caption: string; data: string } => !!x);
     if (images.length === 0) return await fail(inspectionId, 'Could not read the photos from storage.');
 
-    const params = (await listParameters({ activeOnly: true })).map((p) => ({ key: p.key, label: p.label, hint: p.hint }));
+    const params = (await listParameters({ activeOnly: true })).map((p) => ({ key: p.key, label: p.label, hint: p.hint, higherIsBetter: p.higherIsBetter }));
     const parts = [
       { text: prompt(params, row.lorryNumber, images.map((i) => i.caption)) },
       ...images.flatMap((img, i) => [

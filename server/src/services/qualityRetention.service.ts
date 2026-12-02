@@ -101,6 +101,17 @@ export async function runQualityRetention(now = new Date()): Promise<RetentionRe
     }
   }
 
+  // The party PDF ("<id>/report.pdf", ~100 KB) is rebuilt on every send, so
+  // it goes with the videos. Only a recent window is swept: removing an
+  // already-gone object is a no-op, and older ones were swept on earlier nights.
+  const pdfCutoff = new Date(now.getTime() - cfg.videoDays * 86_400_000);
+  const oldSent = await prisma.qualityInspection.findMany({
+    where: { keepMedia: false, sentToPartyAt: { lt: pdfCutoff, gte: new Date(pdfCutoff.getTime() - 14 * 86_400_000) } },
+    select: { id: true },
+    take: 500,
+  });
+  if (oldSent.length) await removeObjects(oldSent.map((r) => `${r.id}/report.pdf`));
+
   await recordAudit({
     action: 'quality.retention',
     entity: 'QualityMedia',

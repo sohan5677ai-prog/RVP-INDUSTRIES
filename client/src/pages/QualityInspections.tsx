@@ -49,7 +49,7 @@ interface Summary {
   scored30d: number;
 }
 
-interface Param { id?: string; key: string; label: string; labelHi: string | null; labelBn: string | null; hint: string | null; weight: number; active: boolean }
+interface Param { id?: string; key: string; label: string; labelHi: string | null; labelBho: string | null; hint: string | null; weight: number; active: boolean; higherIsBetter: boolean }
 interface Slot { key: string; kind: 'PHOTO' | 'VIDEO'; label: string; required: boolean; max: number }
 interface Media {
   id: string; kind: 'PHOTO' | 'VIDEO'; slot: string; mime: string; bytes: number; durationSec: number | null;
@@ -86,12 +86,12 @@ const LORRY_SOURCE_LABEL: Record<LorrySource, string> = { ON_SCALE: 'on scale no
 interface SendOutcome { ok: boolean; skipped?: boolean; error?: string }
 interface LinkResult { token: string; link: string; tokenExpiresAt: string; notified?: SendOutcome | null }
 interface SendLog { id: string; template: string; phone: string | null; status: string; errorMessage: string | null; createdAt: string }
-interface PartySendResult { photo: SendOutcome; video: SendOutcome | null; videoNote?: string; link: string }
+interface PartySendResult { report: SendOutcome; videos: SendOutcome[]; videoNote?: string; link: string }
 
 const TEMPLATE_LABEL: Record<string, string> = {
   QC_UPLOAD_LINK: 'Link to hamali team',
   QC_OWNER_REVIEW: 'Owner review alert',
-  QC_REPORT_PHOTO: 'Report card to party',
+  QC_REPORT_PHOTO: 'PDF report to party',
   QC_REPORT_VIDEO: 'Video to party',
 };
 
@@ -569,8 +569,8 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     mutationFn: () => api<PartySendResult>(`/quality-inspections/${id}/send-to-party`, { method: 'POST', timeoutMs: 120_000 }),
     onSuccess: (r) => {
       setSendResult(r);
-      if (r.photo.ok) toast.success('Report sent to the party');
-      else toast.error(outcomeText(r.photo)?.text ?? 'Not sent');
+      if (r.report.ok) toast.success('Report sent to the party');
+      else toast.error(outcomeText(r.report)?.text ?? 'Not sent');
       onChanged();
       void detail.refetch();
     },
@@ -585,7 +585,7 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     for (const p of active) {
       const r = ratings[p.key];
       if (r === undefined || r === null) return null; // 0 % is a real rating
-      tot += r * p.weight; w += p.weight;
+      tot += (p.higherIsBetter === false ? 100 - r : r) * p.weight; w += p.weight; // lower-is-better counts as 100 - reading
     }
     if (!w) return null;
     const score = Math.round(tot / w);
@@ -711,7 +711,7 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                       <div key={p.key} className="space-y-1">
                         <div className="flex items-center justify-between gap-3 text-sm">
                           <span>
-                            {p.label} <span className="text-xs text-muted-foreground">×{p.weight}</span>
+                            {p.label} <span className="text-xs text-muted-foreground">×{p.weight} · {p.higherIsBetter === false ? 'lower is better' : 'higher is better'}</span>
                             {orig !== undefined && orig !== ratings[p.key] && <span className="ml-1 text-xs text-amber-600">(inspector: {orig}%)</span>}
                           </span>
                           <span className="flex items-center gap-1">
@@ -732,7 +732,7 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                           value={ratings[p.key] ?? 50}
                           onChange={(e) => setRatings((r) => ({ ...r, [p.key]: Number(e.target.value) }))}
                           className={`w-full ${ratings[p.key] === undefined ? 'opacity-40' : ''}`}
-                          style={{ accentColor: ratingColor(ratings[p.key]) }} aria-label={p.label} />
+                          style={{ accentColor: ratingColor(ratings[p.key] === undefined ? undefined : p.higherIsBetter === false ? 100 - ratings[p.key] : ratings[p.key]) }} aria-label={p.label} />
                       </div>
                     );
                   })}
@@ -800,8 +800,9 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                 {d.sentToPartyAt && <p className="text-sm text-emerald-700">Sent to the party {fmtDate(d.sentToPartyAt)}{d.sentBy ? ` by ${d.sentBy}` : ''}{d.reportLinkActive ? ' · gallery link active' : ''}</p>}
                 {sendResult && (
                   <div className="space-y-1 rounded-md bg-muted/40 p-2 text-sm">
-                    {(() => { const o = outcomeText(sendResult.photo); return o ? <p className={TONE_CLS[o.tone]}>Report card: {o.text}</p> : null; })()}
-                    {sendResult.video ? (() => { const o = outcomeText(sendResult.video); return o ? <p className={TONE_CLS[o.tone]}>Video: {o.text}</p> : null; })() : sendResult.videoNote && <p className="text-amber-700">Video: {sendResult.videoNote}</p>}
+                    {(() => { const o = outcomeText(sendResult.report); return o ? <p className={TONE_CLS[o.tone]}>PDF report: {o.text}</p> : null; })()}
+                    {sendResult.videos.map((v, i) => { const o = outcomeText(v); return o ? <p key={i} className={TONE_CLS[o.tone]}>Video {i + 1}: {o.text}</p> : null; })}
+                    {sendResult.videoNote && <p className="text-amber-700">Videos: {sendResult.videoNote}</p>}
                     <p className="text-xs text-muted-foreground">Gallery link: <a className="underline" href={sendResult.link.replace(/^https?:\/\/[^/]+/, window.location.origin)} target="_blank" rel="noreferrer">open</a></p>
                   </div>
                 )}
@@ -897,16 +898,29 @@ function ParametersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle>Rating parameters</DialogTitle>
-          <DialogDescription>What the hamali team rates 1-5. Weight sets how much each one counts in the score (0 = shown but not scored). Turning one off keeps old inspections intact.</DialogDescription>
+          <DialogDescription>
+            What the hamali team rates on a 0-100% slider. "Lower is better" means the reading is how much of a problem there is
+            (holes/damage, dust): 10% damage scores as 90% quality. Weight sets how much each one counts (0 = shown but not scored).
+            Turning one off keeps old inspections intact.
+          </DialogDescription>
         </DialogHeader>
         <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+          <div className="grid grid-cols-12 gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="col-span-3">English</span><span className="col-span-2">हिंदी</span><span className="col-span-2">भोजपुरी</span>
+            <span className="col-span-1">Weight</span><span className="col-span-2">Better when</span><span className="col-span-2">On</span>
+          </div>
           {rows.map((p, i) => (
             <div key={p.key} className="grid grid-cols-12 items-center gap-2">
               <Input className="col-span-3" value={p.label} onChange={(e) => set(i, { label: e.target.value })} placeholder="English" />
-              <Input className="col-span-3" value={p.labelHi ?? ''} onChange={(e) => set(i, { labelHi: e.target.value })} placeholder="हिंदी" />
-              <Input className="col-span-3" value={p.labelBn ?? ''} onChange={(e) => set(i, { labelBn: e.target.value })} placeholder="বাংলা" />
+              <Input className="col-span-2" value={p.labelHi ?? ''} onChange={(e) => set(i, { labelHi: e.target.value })} placeholder="हिंदी" />
+              <Input className="col-span-2" value={p.labelBho ?? ''} onChange={(e) => set(i, { labelBho: e.target.value })} placeholder="भोजपुरी" />
               <Input className="col-span-1" inputMode="numeric" value={String(p.weight)} title="Weight"
                 onChange={(e) => set(i, { weight: Math.min(10, Number(e.target.value.replace(/\D/g, '') || 0)) })} />
+              <select className="col-span-2 h-9 rounded-md border bg-background px-2 text-sm" value={p.higherIsBetter ? 'higher' : 'lower'}
+                onChange={(e) => set(i, { higherIsBetter: e.target.value === 'higher' })}>
+                <option value="higher">Higher</option>
+                <option value="lower">Lower</option>
+              </select>
               <label className="col-span-2 flex items-center gap-1.5 text-sm">
                 <input type="checkbox" checked={p.active} onChange={(e) => set(i, { active: e.target.checked })} />Active
               </label>
@@ -919,7 +933,7 @@ function ParametersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
             if (!label) return;
             const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
             if (key.length < 2 || rows.some((r) => r.key === key)) { toast.error('Pick a different name'); return; }
-            setRows((r) => [...r, { key, label, labelHi: null, labelBn: null, hint: null, weight: 1, active: true }]);
+            setRows((r) => [...r, { key, label, labelHi: null, labelBho: null, hint: null, weight: 1, active: true, higherIsBetter: true }]);
           }}><Plus className="mr-1.5 h-4 w-4" />Add parameter</Button>
           <Button disabled={save.isPending || rows.length === 0} onClick={() => save.mutate()}>Save</Button>
         </DialogFooter>

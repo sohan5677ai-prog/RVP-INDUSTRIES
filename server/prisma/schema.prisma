@@ -3979,15 +3979,19 @@ model QualityMedia {
 /// A rating the inspector gives (Neatness, Holes/Damage, ...). Editable by
 /// owners so a new parameter needs no code change. Weight feeds the score.
 model QualityParameter {
-  id        String   @id @default(cuid())
-  key       String   @unique
-  label     String
-  labelHi   String?
-  labelBn   String?
-  hint      String?
-  weight    Int      @default(1)
-  active    Boolean  @default(true)
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id             String   @id @default(cuid())
+  key            String   @unique
+  label          String
+  labelHi        String?
+  labelBn        String?
+  // Bhojpuri label (the hamali team is from Bihar). labelBn is no longer used.
+  labelBho       String?
+  // false = a LOWER reading is better (e.g. holes/damage %, dust %).
+  higherIsBetter Boolean  @default(true)
+  hint           String?
+  weight         Int      @default(1)
+  active         Boolean  @default(true)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }

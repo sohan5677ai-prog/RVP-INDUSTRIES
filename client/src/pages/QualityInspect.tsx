@@ -15,11 +15,13 @@ import {
  * recorded in-page at a low bitrate, and uploads that retry by themselves.
  */
 
-type Lang = 'en' | 'hi' | 'bn';
+/** Hindi, Bhojpuri (the hamali team is from Bihar) and English. */
+type Lang = 'en' | 'hi' | 'bho';
+const LANGS: Lang[] = ['hi', 'bho', 'en'];
 type Kind = 'PHOTO' | 'VIDEO';
 
-interface Slot { key: string; kind: Kind; label: string; labelHi: string; labelBn: string; required: boolean; min: number; max: number }
-interface Param { key: string; label: string; labelHi: string | null; labelBn: string | null; hint: string | null }
+interface Slot { key: string; kind: Kind; label: string; labelHi: string; labelBho: string; required: boolean; min: number; max: number }
+interface Param { key: string; label: string; labelHi: string | null; labelBho: string | null; hint: string | null; higherIsBetter: boolean }
 interface ServerMedia { id: string; kind: Kind; slot: string; thumbUrl: string | null }
 interface View {
   lorryNumber: string; poNumber: string | null; partyName: string; status: string; editable: boolean;
@@ -49,59 +51,58 @@ interface QueueItem {
 const RECORD_SECONDS = 30;
 
 const T: Record<string, Record<Lang, string>> = {
-  title: { en: 'Unloading quality check', hi: 'उतराई गुणवत्ता जांच', bn: 'আনলোডিং গুণমান পরীক্ষা' },
-  lorry: { en: 'Lorry', hi: 'गाड़ी', bn: 'লরি' },
-  party: { en: 'Party', hi: 'पार्टी', bn: 'পার্টি' },
-  photos: { en: '1. Photos & videos', hi: '1. फ़ोटो और वीडियो', bn: '১. ছবি ও ভিডিও' },
-  ratings: { en: '2. Rate the load', hi: '2. माल की रेटिंग दें', bn: '২. মালের রেটিং দিন' },
+  title: { en: 'Unloading quality check', hi: 'उतराई गुणवत्ता जांच', bho: 'उतराई के गुणवत्ता जाँच' },
+  lorry: { en: 'Lorry', hi: 'गाड़ी', bho: 'गाड़ी' },
+  party: { en: 'Party', hi: 'पार्टी', bho: 'पार्टी' },
+  photos: { en: '1. Photos & videos', hi: '1. फ़ोटो और वीडियो', bho: '1. फोटो आ वीडियो' },
+  ratings: { en: '2. Rate the load', hi: '2. माल की रेटिंग दें', bho: '2. माल के रेटिंग दीं' },
   sliderHint: {
-    en: 'Slide or tap a number. 100% = perfect, 0% = very bad.',
-    hi: 'खिसकाएं या नंबर दबाएं। 100% = बिल्कुल सही, 0% = बहुत खराब।',
-    bn: 'স্লাইড করুন বা সংখ্যা চাপুন। 100% = একদম ঠিক, 0% = খুব খারাপ।',
+    en: 'Slide or tap a number. Each card says whether more or less is better.',
+    hi: 'खिसकाएं या नंबर दबाएं। हर कार्ड पर लिखा है कि ज़्यादा अच्छा है या कम।',
+    bho: 'खिसकाईं भा नंबर दबाईं। हर कार्ड पर लिखल बा कि जादा बढ़िया बा कि कम।',
   },
-  slideToRate: { en: 'Slide to rate', hi: 'रेटिंग के लिए खिसकाएं', bn: 'রেটিং দিতে স্লাইড করুন' },
-  bags: { en: '3. Damaged bags', hi: '3. फटी बोरियाँ', bn: '৩. ছেঁড়া বস্তা' },
+  higherBetter: { en: 'More is better', hi: 'ज़्यादा = अच्छा', bho: 'जादा = बढ़िया' },
+  lowerBetter: { en: 'Less is better', hi: 'कम = अच्छा', bho: 'कम = बढ़िया' },
+  hintHigher: { en: '100% = perfect, 0% = very bad', hi: '100% = बिल्कुल सही, 0% = बहुत खराब', bho: '100% = एकदम ठीक, 0% = बहुत खराब' },
+  hintLower: { en: '0% = none at all, 100% = very bad', hi: '0% = बिल्कुल नहीं, 100% = बहुत ज़्यादा (खराब)', bho: '0% = तनिको ना, 100% = बहुत जादा (खराब)' },
+  slideToRate: { en: 'Slide to rate', hi: 'रेटिंग के लिए खिसकाएं', bho: 'रेटिंग खातिर खिसकाईं' },
+  bags: { en: '3. Damaged bags', hi: '3. फटी बोरियाँ', bho: '3. फाटल बोरा' },
   damagedQ: {
     en: 'How many bags had damage or holes?',
     hi: 'कितनी बोरियों में छेद या नुकसान था?',
-    bn: 'কতগুলো বস্তায় ফুটো বা ক্ষতি ছিল?',
+    bho: 'कतना बोरा में छेद भा नुकसान रहल?',
   },
-  damagedNote: { en: 'Leave 0 if none.', hi: 'कोई नहीं तो 0 छोड़ दें।', bn: 'না থাকলে 0 রাখুন।' },
-  required: { en: 'Required', hi: 'ज़रूरी', bn: 'আবশ্যক' },
-  atLeast: { en: 'At least {n}', hi: 'कम से कम {n}', bn: 'কমপক্ষে {n}' },
-  optional: { en: 'Optional', hi: 'ज़रूरी नहीं', bn: 'ঐচ্ছিক' },
-  backToBay: { en: 'Back to lorry list', hi: 'गाड़ियों की सूची पर वापस', bn: 'লরির তালিকায় ফিরুন' },
-  takePhoto: { en: 'Take photo', hi: 'फ़ोटो लें', bn: 'ছবি তুলুন' },
-  record: { en: 'Record video', hi: 'वीडियो बनाएं', bn: 'ভিডিও করুন' },
-  pickVideo: { en: 'Choose from phone', hi: 'फ़ोन से चुनें', bn: 'ফোন থেকে বাছুন' },
-  stop: { en: 'Stop', hi: 'रोकें', bn: 'থামান' },
-  cancel: { en: 'Cancel', hi: 'रद्द करें', bn: 'বাতিল' },
-  total: { en: 'Total bags', hi: 'कुल बोरी', bn: 'মোট বস্তা' },
-  damaged: { en: 'Damaged / holed', hi: 'फटी / छेद वाली', bn: 'ছেঁড়া / ফুটো' },
-  wet: { en: 'Wet', hi: 'गीली', bn: 'ভেজা' },
-  name: { en: 'Your name', hi: 'आपका नाम', bn: 'আপনার নাম' },
-  remarks: { en: 'Remarks (optional)', hi: 'टिप्पणी (वैकल्पिक)', bn: 'মন্তব্য (ঐচ্ছিক)' },
-  submit: { en: 'Submit inspection', hi: 'जांच जमा करें', bn: 'পরীক্ষা জমা দিন' },
-  waitUploads: { en: 'Wait - files still uploading', hi: 'रुकिए - फ़ाइलें अपलोड हो रही हैं', bn: 'অপেক্ষা করুন - ফাইল আপলোড হচ্ছে' },
-  missing: { en: 'Still needed', hi: 'अभी बाकी', bn: 'এখনও বাকি' },
-  thanks: { en: 'Submitted. Thank you!', hi: 'जमा हो गया। धन्यवाद!', bn: 'জমা হয়েছে। ধন্যবাদ!' },
-  thanksSub: { en: 'The office will review it.', hi: 'ऑफिस इसे देखेगा।', bn: 'অফিস এটি দেখবে।' },
-  done: { en: 'Already submitted', hi: 'पहले ही जमा हो चुका है', bn: 'ইতিমধ্যে জমা হয়েছে' },
-  reshoot: { en: 'Office asked for a re-shoot', hi: 'ऑफिस ने दोबारा फ़ोटो मांगी है', bn: 'অফিস আবার ছবি চেয়েছে' },
-  offline: { en: 'No internet - uploads will resume automatically', hi: 'इंटरनेट नहीं - अपलोड अपने आप शुरू होगा', bn: 'ইন্টারনেট নেই - আপলোড নিজে থেকে চালু হবে' },
-  waking: { en: 'Opening… (can take up to a minute)', hi: 'खुल रहा है… (एक मिनट लग सकता है)', bn: 'খুলছে… (এক মিনিট লাগতে পারে)' },
-  retry: { en: 'Retry', hi: 'फिर कोशिश', bn: 'আবার চেষ্টা' },
+  damagedNote: { en: 'Leave 0 if none.', hi: 'कोई नहीं तो 0 छोड़ दें।', bho: 'कवनो ना होखे त 0 छोड़ दीं।' },
+  required: { en: 'Required', hi: 'ज़रूरी', bho: 'जरूरी' },
+  atLeast: { en: 'At least {n}', hi: 'कम से कम {n}', bho: 'कम से कम {n}' },
+  optional: { en: 'Optional', hi: 'ज़रूरी नहीं', bho: 'जरूरी नइखे' },
+  backToBay: { en: 'Back to lorry list', hi: 'गाड़ियों की सूची पर वापस', bho: 'गाड़ी के लिस्ट पर लवटीं' },
+  takePhoto: { en: 'Take photo', hi: 'फ़ोटो लें', bho: 'फोटो खींचीं' },
+  record: { en: 'Record video', hi: 'वीडियो बनाएं', bho: 'वीडियो बनाईं' },
+  pickVideo: { en: 'Choose from phone', hi: 'फ़ोन से चुनें', bho: 'फोन से चुनीं' },
+  stop: { en: 'Stop', hi: 'रोकें', bho: 'रोकीं' },
+  cancel: { en: 'Cancel', hi: 'रद्द करें', bho: 'रद्द करीं' },
+  submit: { en: 'Submit inspection', hi: 'जांच जमा करें', bho: 'जाँच जमा करीं' },
+  waitUploads: { en: 'Wait - files still uploading', hi: 'रुकिए - फ़ाइलें अपलोड हो रही हैं', bho: 'रुकीं - फाइल चढ़ रहल बा' },
+  missing: { en: 'Still needed', hi: 'अभी बाकी', bho: 'अबहीं बाकी बा' },
+  thanks: { en: 'Submitted. Thank you!', hi: 'जमा हो गया। धन्यवाद!', bho: 'जमा हो गइल। धन्यवाद!' },
+  thanksSub: { en: 'The office will review it.', hi: 'ऑफिस इसे देखेगा।', bho: 'ऑफिस एकरा के देखी।' },
+  done: { en: 'Already submitted', hi: 'पहले ही जमा हो चुका है', bho: 'पहिलहीं जमा हो चुकल बा' },
+  reshoot: { en: 'Office asked for a re-shoot', hi: 'ऑफिस ने दोबारा फ़ोटो मांगी है', bho: 'ऑफिस फेर से फोटो मँगले बा' },
+  offline: { en: 'No internet - uploads will resume automatically', hi: 'इंटरनेट नहीं - अपलोड अपने आप शुरू होगा', bho: 'इंटरनेट नइखे - अपने आप चढ़ जाई' },
+  waking: { en: 'Opening… (can take up to a minute)', hi: 'खुल रहा है… (एक मिनट लग सकता है)', bho: 'खुल रहल बा… (एक मिनट लाग सकेला)' },
+  retry: { en: 'Retry', hi: 'फिर कोशिश', bho: 'फेर से कोशिश' },
 };
 
-/** Word + colour for a 0-100 % rating (higher is better), banded like the grade. */
-const BANDS: Array<{ min: number; en: string; hi: string; bn: string; color: string }> = [
-  { min: 85, en: 'Very good', hi: 'बहुत अच्छा', bn: 'খুব ভালো', color: '#059669' },
-  { min: 70, en: 'Good', hi: 'अच्छा', bn: 'ভালো', color: '#65a30d' },
-  { min: 50, en: 'OK', hi: 'ठीक', bn: 'ঠিক আছে', color: '#d97706' },
-  { min: 30, en: 'Bad', hi: 'खराब', bn: 'খারাপ', color: '#ea580c' },
-  { min: 0, en: 'Very bad', hi: 'बहुत खराब', bn: 'খুব খারাপ', color: '#dc2626' },
+/** Word + colour for a QUALITY 0-100 (higher = better), banded like the grade. */
+const BANDS: Array<{ min: number; en: string; hi: string; bho: string; color: string }> = [
+  { min: 85, en: 'Very good', hi: 'बहुत अच्छा', bho: 'बहुत बढ़िया', color: '#059669' },
+  { min: 70, en: 'Good', hi: 'अच्छा', bho: 'बढ़िया', color: '#65a30d' },
+  { min: 50, en: 'OK', hi: 'ठीक', bho: 'ठीक बा', color: '#d97706' },
+  { min: 30, en: 'Bad', hi: 'खराब', bho: 'खराब', color: '#ea580c' },
+  { min: 0, en: 'Very bad', hi: 'बहुत खराब', bho: 'बहुत खराब', color: '#dc2626' },
 ];
-const bandFor = (v: number) => BANDS.find((b) => v >= b.min) ?? BANDS[BANDS.length - 1];
+const bandFor = (quality: number) => BANDS.find((b) => quality >= b.min) ?? BANDS[BANDS.length - 1];
 const QUICK_STOPS = [0, 25, 50, 75, 100];
 
 function readLS(key: string): string | null {
@@ -146,10 +147,13 @@ function putToStorage(url: string, blob: Blob, mime: string, onProgress?: (p: nu
 export default function QualityInspect() {
   const { token = '' } = useParams();
   const base = `/public/quality/${encodeURIComponent(token)}`;
-  const [lang, setLang] = useState<Lang>(() => (readLS('qc-lang') as Lang) || 'hi');
+  const [lang, setLang] = useState<Lang>(() => {
+    const saved = readLS('qc-lang') as Lang;
+    return LANGS.includes(saved) ? saved : 'hi'; // an old "bn" choice falls back to Hindi
+  });
   const t = (k: keyof typeof T) => T[k][lang];
-  const slotLabel = (s: Slot) => (lang === 'hi' ? s.labelHi : lang === 'bn' ? s.labelBn : s.label);
-  const paramLabel = (p: Param) => (lang === 'hi' ? p.labelHi : lang === 'bn' ? p.labelBn : null) || p.label;
+  const slotLabel = (s: Slot) => (lang === 'hi' ? s.labelHi : lang === 'bho' ? s.labelBho : s.label) || s.label;
+  const paramLabel = (p: Param) => (lang === 'hi' ? p.labelHi : lang === 'bho' ? p.labelBho : null) || p.label;
 
   const [view, setView] = useState<View | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -347,10 +351,10 @@ export default function QualityInspect() {
 
   const langBar = (
     <div className="flex gap-1 rounded-full bg-white p-1 shadow-sm">
-      {(['hi', 'bn', 'en'] as Lang[]).map((l) => (
+      {LANGS.map((l) => (
         <button key={l} type="button" onClick={() => setLang(l)}
           className={`rounded-full px-3 py-1 text-sm font-medium ${lang === l ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>
-          {l === 'hi' ? 'हिंदी' : l === 'bn' ? 'বাংলা' : 'English'}
+          {l === 'hi' ? 'हिंदी' : l === 'bho' ? 'भोजपुरी' : 'English'}
         </button>
       ))}
     </div>
@@ -506,7 +510,8 @@ export default function QualityInspect() {
           <RatingSlider
             key={p.key}
             label={paramLabel(p)}
-            hint={lang === 'en' ? p.hint : null}
+            hint={lang === 'en' && p.hint ? p.hint : t(p.higherIsBetter === false ? 'hintLower' : 'hintHigher')}
+            higherIsBetter={p.higherIsBetter !== false}
             value={form.ratings[p.key]}
             lang={lang}
             onChange={(v) => setForm((f) => ({ ...f, ratings: { ...f.ratings, [p.key]: v } }))}
@@ -685,16 +690,19 @@ function VideoRecorder({
  * gloved fingers. Untouched = unrated (grey, thumb parked in the middle);
  * tapping the track or a stop sets it - a value is never assumed.
  */
-function RatingSlider({ label, hint, value, lang, onChange }: {
+function RatingSlider({ label, hint, value, lang, higherIsBetter, onChange }: {
   label: string;
   hint: string | null;
   value: number | undefined;
   lang: Lang;
+  /** false = the reading is "how much damage / dust", so LOWER is better. */
+  higherIsBetter: boolean;
   onChange: (v: number) => void;
 }) {
   const rated = value !== undefined && value !== null;
   const v = rated ? value : 50;
-  const band = bandFor(v);
+  // The slider records the plain reading; colour and word follow the QUALITY.
+  const band = bandFor(higherIsBetter ? v : 100 - v);
   const color = rated ? band.color : '#94a3b8';
   const style = { '--c': color, '--p': `${rated ? v : 0}%` } as React.CSSProperties;
 
@@ -710,7 +718,12 @@ function RatingSlider({ label, hint, value, lang, onChange }: {
       `}</style>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-medium">{label}</p>
+          <p className="flex flex-wrap items-center gap-1.5 font-medium">
+            {label}
+            <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${higherIsBetter ? 'bg-emerald-50 text-emerald-800' : 'bg-sky-50 text-sky-800'}`}>
+              {higherIsBetter ? T.higherBetter[lang] : T.lowerBetter[lang]}
+            </span>
+          </p>
           {hint && <p className="text-xs text-slate-500">{hint}</p>}
         </div>
         <div className="shrink-0 text-right" style={{ color }}>
@@ -733,7 +746,7 @@ function RatingSlider({ label, hint, value, lang, onChange }: {
           return (
             <button key={s} type="button" onClick={() => onChange(s)}
               className={`h-10 rounded-lg text-sm font-bold tabular-nums transition ${on ? 'text-white' : 'bg-slate-100 text-slate-700'}`}
-              style={on ? { backgroundColor: bandFor(s).color } : undefined}>
+              style={on ? { backgroundColor: bandFor(higherIsBetter ? s : 100 - s).color } : undefined}>
               {s}%
             </button>
           );

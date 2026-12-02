@@ -6,6 +6,7 @@ import {
   cleanRatings,
   computeScore,
   DEFAULT_ACTIVE_KEYS,
+  DEFAULT_PARAMETERS,
   gradeFor,
   missingRequiredSlots,
   slotLabel,
@@ -37,6 +38,24 @@ describe('computeScore (0-100 %)', () => {
   });
 });
 
+describe('computeScore with lower-is-better parameters', () => {
+  const mixed = [
+    { key: 'neatness', weight: 1, higherIsBetter: true },
+    { key: 'holes', weight: 1, higherIsBetter: false },
+  ];
+  it('counts a lower-is-better reading as 100 - reading', () => {
+    // neat 90 (quality 90) + holes 10 % (quality 90) = 90
+    expect(computeScore({ neatness: 90, holes: 10 }, mixed)).toBe(90);
+    // 0 % holes is perfect, 100 % holes is the worst
+    expect(computeScore({ neatness: 100, holes: 0 }, mixed)).toBe(100);
+    expect(computeScore({ neatness: 100, holes: 100 }, mixed)).toBe(50);
+  });
+  it('sets holes/damage and dust to lower-is-better by default', () => {
+    const dir = Object.fromEntries(DEFAULT_PARAMETERS.map((p) => [p.key, p.higherIsBetter]));
+    expect(dir).toMatchObject({ neatness: true, holes_damage: false, dust: false });
+  });
+});
+
 describe('gradeFor', () => {
   it('bands the score', () => {
     expect(gradeFor(90)).toBe('A');
@@ -56,9 +75,9 @@ describe('cleanRatings', () => {
 });
 
 describe('shot list', () => {
-  it('is 2-3 photos (2 required) and up to 2 optional videos', () => {
+  it('is 2-4 photos (2 required) and up to 2 optional videos', () => {
     expect(ACTIVE_SLOTS.map((s) => [s.key, s.kind, s.min, s.max])).toEqual([
-      ['photos', 'PHOTO', 2, 3],
+      ['photos', 'PHOTO', 2, 4],
       ['videos', 'VIDEO', 0, 2],
     ]);
   });
@@ -72,7 +91,7 @@ describe('shot list', () => {
   it('keeps labels for old slots but refuses new uploads into them', () => {
     expect(slotLabel('plate')).toBe('Number plate');
     expect(activeSlotByKey('plate')).toBeUndefined();
-    expect(activeSlotByKey('photos')?.max).toBe(3);
+    expect(activeSlotByKey('photos')?.max).toBe(4);
   });
 
   it('switches on only neatness, holes/damage and dust by default', () => {

@@ -10,7 +10,9 @@ import { API_BASE } from '@/lib/apiBase';
  * its checklist with a 12 h link. No login, no WhatsApp needed.
  */
 
-type Lang = 'en' | 'hi' | 'bn';
+/** Hindi, Bhojpuri (the hamali team is from Bihar) and English. */
+type Lang = 'en' | 'hi' | 'bho';
+const LANGS: Lang[] = ['hi', 'bho', 'en'];
 
 interface BayLorry {
   id: string; lorryNumber: string; partyName: string; status: string; open: boolean;
@@ -18,19 +20,22 @@ interface BayLorry {
 }
 
 const T: Record<string, Record<Lang, string>> = {
-  title: { en: 'Unloading bay - quality check', hi: 'उतराई - गुणवत्ता जांच', bn: 'আনলোডিং - গুণমান পরীক্ষা' },
-  pick: { en: 'Tap the lorry you are unloading', hi: 'जो गाड़ी उतार रहे हैं उस पर दबाएं', bn: 'যে লরি খালি করছেন সেটিতে চাপুন' },
-  none: { en: 'No lorry waiting for a check right now.', hi: 'अभी कोई गाड़ी जांच के लिए नहीं है।', bn: 'এখন কোনো লরি পরীক্ষার জন্য নেই।' },
-  noneSub: { en: 'A lorry appears here as soon as it is weighed in.', hi: 'गाड़ी का पहला वज़न होते ही यहाँ दिखेगी।', bn: 'প্রথম ওজন হলেই লরি এখানে দেখাবে।' },
-  done: { en: 'Done today', hi: 'आज पूरा हुआ', bn: 'আজ শেষ হয়েছে' },
-  reshoot: { en: 'Re-shoot asked', hi: 'दोबारा फ़ोटो', bn: 'আবার ছবি' },
-  since: { en: 'Weighed in', hi: 'वज़न हुआ', bn: 'ওজন হয়েছে' },
-  refresh: { en: 'Refresh', hi: 'ताज़ा करें', bn: 'রিফ্রেশ' },
-  waking: { en: 'Opening… (can take up to a minute)', hi: 'खुल रहा है… (एक मिनट लग सकता है)', bn: 'খুলছে… (এক মিনিট লাগতে পারে)' },
+  title: { en: 'Unloading bay - quality check', hi: 'उतराई - गुणवत्ता जांच', bho: 'उतराई - गुणवत्ता जाँच' },
+  pick: { en: 'Tap the lorry you are unloading', hi: 'जो गाड़ी उतार रहे हैं उस पर दबाएं', bho: 'जवन गाड़ी उतार रहल बानी ओकरा पर दबाईं' },
+  none: { en: 'No lorry waiting for a check right now.', hi: 'अभी कोई गाड़ी जांच के लिए नहीं है।', bho: 'अबहीं कवनो गाड़ी जाँच खातिर नइखे।' },
+  noneSub: { en: 'A lorry appears here as soon as it is weighed in.', hi: 'गाड़ी का पहला वज़न होते ही यहाँ दिखेगी।', bho: 'पहिला वजन होते गाड़ी इहाँ लउकी।' },
+  done: { en: 'Done today', hi: 'आज पूरा हुआ', bho: 'आज पूरा भइल' },
+  reshoot: { en: 'Re-shoot asked', hi: 'दोबारा फ़ोटो', bho: 'फेर से फोटो' },
+  since: { en: 'Weighed in', hi: 'वज़न हुआ', bho: 'वजन भइल' },
+  refresh: { en: 'Refresh', hi: 'ताज़ा करें', bho: 'ताजा करीं' },
+  waking: { en: 'Opening… (can take up to a minute)', hi: 'खुल रहा है… (एक मिनट लग सकता है)', bho: 'खुल रहल बा… (एक मिनट लाग सकेला)' },
 };
 
 function readLang(): Lang {
-  try { return (localStorage.getItem('qc-lang') as Lang) || 'hi'; } catch { return 'hi'; }
+  try {
+    const saved = localStorage.getItem('qc-lang') as Lang;
+    return LANGS.includes(saved) ? saved : 'hi'; // an old "bn" choice falls back to Hindi
+  } catch { return 'hi'; }
 }
 
 export default function QualityBay() {
@@ -96,10 +101,10 @@ export default function QualityBay() {
             <p className="mt-1 text-sm text-slate-600">{t('pick')}</p>
           </div>
           <div className="flex gap-1 rounded-full bg-white p-1 shadow-sm">
-            {(['hi', 'bn', 'en'] as Lang[]).map((l) => (
+            {LANGS.map((l) => (
               <button key={l} type="button" onClick={() => setLang(l)}
                 className={`rounded-full px-3 py-1 text-sm font-medium ${lang === l ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>
-                {l === 'hi' ? 'हिंदी' : l === 'bn' ? 'বাংলা' : 'English'}
+                {l === 'hi' ? 'हिंदी' : l === 'bho' ? 'भोजपुरी' : 'English'}
               </button>
             ))}
           </div>

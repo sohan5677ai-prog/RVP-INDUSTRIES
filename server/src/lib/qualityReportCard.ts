@@ -17,7 +17,9 @@ export const CARD_H = 1350;
 
 export interface CardRating {
   label: string;
-  value: number | null; // 0-100 %, higher is better
+  value: number | null; // the reading, 0-100 %
+  /** false = a lower reading is better (holes/damage, dust). Default true. */
+  higherIsBetter?: boolean;
 }
 
 export interface CardInput {
@@ -128,10 +130,14 @@ export async function renderQualityCard(input: CardInput): Promise<Buffer> {
   const ratingRows = ratings.map((r, i) => {
     const y = top + i * rowH;
     const v = r.value;
+    const hib = r.higherIsBetter !== false;
+    // Bar length = the reading; colour = the QUALITY (so 10 % damage is short and green).
+    const quality = v === null ? null : hib ? v : 100 - v;
     const barW = 470;
-    return `<text x="40" y="${y + 22}" font-family="${FONT}" font-size="22" font-weight="600" fill="#1e293b">${escapeXml(clip(r.label, 26))}</text>
+    const sub = rowH >= 48 ? `<text x="40" y="${y + 44}" font-family="${FONT}" font-size="15" font-weight="600" fill="#94a3b8">${hib ? 'higher is better' : 'lower is better'}</text>` : '';
+    return `<text x="40" y="${y + 22}" font-family="${FONT}" font-size="22" font-weight="600" fill="#1e293b">${escapeXml(clip(r.label, 26))}</text>${sub}
       <rect x="430" y="${y + 4}" width="${barW}" height="22" rx="11" fill="#e2e8f0"/>
-      <rect x="430" y="${y + 4}" width="${Math.round((barW * (v ?? 0)) / 100)}" height="22" rx="11" fill="${ratingColor(v)}"/>
+      <rect x="430" y="${y + 4}" width="${Math.round((barW * (v ?? 0)) / 100)}" height="22" rx="11" fill="${ratingColor(quality)}"/>
       <text x="1040" y="${y + 23}" text-anchor="end" font-family="${FONT}" font-size="22" font-weight="800" fill="#0f172a">${v === null ? '-' : `${v}%`}</text>`;
   });
 

@@ -116,12 +116,23 @@ export function ensureQualityBucket(): Promise<void> {
     bucketReady = (async () => {
       const storage = getSupabase().storage;
       const name = qualityBucket();
+      // Photos, videos and the party's PDF report. Phone uploads are still
+      // limited to photo/video types by the API; PDFs are written by the server.
+      const allowed = [...PHOTO_MIMES, ...VIDEO_MIMES, 'application/pdf'];
       const { data } = await storage.getBucket(name);
-      if (data) return;
+      if (data) {
+        // A bucket made before the PDF report existed: widen its type list once.
+        const have = (data as { allowed_mime_types?: string[] | null }).allowed_mime_types ?? [];
+        if (have.length && !have.includes('application/pdf')) {
+          const { error } = await storage.updateBucket(name, { public: false, fileSizeLimit: MAX_VIDEO_BYTES, allowedMimeTypes: allowed });
+          if (error) throw error;
+        }
+        return;
+      }
       const { error } = await storage.createBucket(name, {
         public: false,
         fileSizeLimit: MAX_VIDEO_BYTES,
-        allowedMimeTypes: [...PHOTO_MIMES, ...VIDEO_MIMES],
+        allowedMimeTypes: allowed,
       });
       if (error && !/already exists/i.test(error.message)) throw error;
     })().catch((err) => {
@@ -226,7 +237,7 @@ export function scoreFor(ratings: Prisma.JsonValue, params: QualityParameter[]) 
   const r = (ratings && typeof ratings === 'object' && !Array.isArray(ratings) ? ratings : {}) as Record<string, unknown>;
   const score = computeScore(
     r,
-    params.filter((p) => p.active).map((p) => ({ key: p.key, weight: p.weight })),
+    params.filter((p) => p.active).map((p) => ({ key: p.key, weight: p.weight, higherIsBetter: p.higherIsBetter })),
   );
   return { score, grade: gradeFor(score) };
 }

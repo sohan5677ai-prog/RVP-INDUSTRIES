@@ -4,6 +4,7 @@ import { HttpError } from '../lib/httpError.js';
 import { logger } from '../lib/logger.js';
 import { formatIstDateTime } from '../lib/istDate.js';
 import { deductionLabel, renderQualityCard } from '../lib/qualityReportCard.js';
+import { renderQualityReportPdf } from '../lib/qualityReportPdf.js';
 import { SHOT_SLOTS } from '../lib/qualityRules.js';
 import { resolveAlertRecipients, sendWhatsAppTemplate } from './whatsapp.service.js';
 import {
@@ -23,7 +24,8 @@ import {
  *
  *  QC_UPLOAD_LINK   -> hamali team, when a link is minted (create / new link / re-shoot)
  *  QC_OWNER_REVIEW  -> owners (Settings alert list), when the inspector submits
- *  QC_REPORT_PHOTO  -> party, on the owner's "Send to party" (card + gallery link)
+ *  QC_REPORT_PHOTO  -> party, on the owner's "Send to party": rvp_qc_report_doc,
+ *                      a DOCUMENT header carrying the PDF report (every photo) + gallery link
  *  QC_REPORT_VIDEO  -> party, right after, carrying the unloading video
  *
  * sendWhatsAppTemplate never throws and logs every attempt to WhatsAppLog with
@@ -107,7 +109,7 @@ export async function buildReportCard(inspectionId: string, opts: { draft: boole
     dateLabel: `${formatIstDateTime(row.submittedAt ?? row.createdAt)} IST`,
     grade: row.grade,
     score: row.score,
-    ratings: params.map((p) => ({ label: p.label, value: ratings[p.key] ?? null })),
+    ratings: params.map((p) => ({ label: p.label, value: ratings[p.key] ?? null, higherIsBetter: p.higherIsBetter })),
     totalBags: row.totalBags,
     damagedBags: row.damagedBags,
     wetBags: row.wetBags,
@@ -165,10 +167,8 @@ export async function alertOwnersSubmitted(inspectionId: string): Promise<SendOu
       to,
       mediaUrl,
       variables: [
-        row.lorryNumber, row.party.name, row.grade ?? '-', row.score ?? '-',
-        // Bags are no longer counted (buying is by tonnage): the template's
-        // "total" and "wet" slots get "-"; only damaged/holed bags are recorded.
-        '-', row.damagedBags ?? 0, '-',
+        // rvp_qc_owner_review: lorry, party, grade, score, bags with damage/holes.
+        row.lorryNumber, row.party.name, row.grade ?? '-', row.score ?? '-', row.damagedBags ?? 0,
         row.id, // button: /quality-inspections?open={{1}}
       ],
       relatedType: RELATED_TYPE,
@@ -180,17 +180,80 @@ export async function alertOwnersSubmitted(inspectionId: string): Promise<SendOu
   }
 }
 
+/** Where an inspection's party PDF lives: one file per inspection, replaced on every send. */
+export function reportPdfPath(inspectionId: string): string {
+  return `${inspectionId}/report.pdf`;
+}
+
+/**
+ * Render and store the party's PDF report: summary page + every photo the
+ * owner ticked (thumbnail if the full photo is past retention).
+ */
+export async function buildReportPdf(inspectionId: string, galleryUrl: string | null): Promise<string> {
+  const row = await prisma.qualityInspection.findUnique({
+    where: { id: inspectionId },
+    include: {
+      party: { select: { name: true, address: true, city: true, state: true, phone: true } },
+      purchaseOrder: { select: { poNumber: true } },
+      media: { where: { uploaded: true, includeInReport: true }, orderBy: { createdAt: 'asc' } },
+    },
+  });
+  if (!row) throw new HttpError(404, 'Inspection not found.');
+  const photoRows = row.media.filter((m) => m.kind === 'PHOTO');
+  const photos = (await Promise.all(photoRows.map(async (m) => {
+    const path = m.purgedAt ? m.thumbPath : m.storagePath;
+    const buffer = path ? await downloadObject(path) : null;
+    return buffer ? {
+      buffer,
+      label: slotLabel(m.slot),
+      takenAt: m.capturedAt ? formatIstDateTime(m.capturedAt) : null,
+    } : null;
+  }))).filter((p): p is { buffer: Buffer; label: string; takenAt: string | null } => !!p);
+  const params = (await listParameters()).filter((p) => p.active);
+  const ratings = row.ratings as Record<string, number>;
+  const profile = await prisma.companyProfile.findUnique({
+    where: { id: 'default' },
+    select: { name: true, address: true, pincode: true, gstin: true, stateName: true, stateCode: true, contact: true },
+  }).catch(() => null);
+  const partyAddr = [row.party.address, row.party.city, row.party.state].filter(Boolean).join(', ');
+  const pdf = await renderQualityReportPdf({
+    company: { name: profile?.name || 'RVP INDUSTRIES', ...(profile ?? {}) },
+    party: { name: row.party.name, address: partyAddr || null, phone: row.party.phone },
+    lorryNumber: row.lorryNumber,
+    poNumber: row.purchaseOrder.poNumber,
+    unloadedLabel: formatIstDateTime(row.submittedAt ?? row.createdAt),
+    approvedLabel: row.approvedAt ? formatIstDateTime(row.approvedAt) : null,
+    grade: row.grade,
+    score: row.score,
+    ratings: params.map((p) => ({ label: p.label, value: ratings[p.key] ?? null, higherIsBetter: p.higherIsBetter })),
+    damagedBags: row.damagedBags,
+    deductionKg: row.deductionKg,
+    deductionAmount: row.deductionAmount === null ? null : Number(row.deductionAmount),
+    remarks: row.ownerRemarks,
+    photos,
+    videoCount: row.media.filter((m) => m.kind === 'VIDEO').length,
+    galleryUrl,
+  });
+
+  const path = reportPdfPath(row.id);
+  await uploadObject(path, pdf, 'application/pdf');
+  return path;
+}
+
 export interface PartySendResult {
-  photo: SendOutcome;
-  video: SendOutcome | null; // null = no MP4 video to send
+  /** The PDF report (document message). */
+  report: SendOutcome;
+  /** One per approved MP4 video (max 2). */
+  videos: SendOutcome[];
   videoNote?: string;
   link: string;
 }
 
 /**
- * Party: the report card + gallery link, then the unloading video. Mints a
- * fresh 30-day gallery link each time (a re-send retires the old one).
- * Marks the inspection SENT_TO_PARTY only if the photo message went out.
+ * Party: the PDF report (all approved photos + details + gallery link), then
+ * each approved unloading video as its own message. Mints a fresh 30-day
+ * gallery link each time (a re-send retires the old one). Marks the
+ * inspection SENT_TO_PARTY only if the report message went out.
  */
 export async function sendReportToParty(inspectionId: string, actor: string | null): Promise<PartySendResult> {
   const row = await prisma.qualityInspection.findUnique({
@@ -206,25 +269,33 @@ export async function sendReportToParty(inspectionId: string, actor: string | nu
   const to = [row.party.phone, row.party.phone2].filter((p): p is string => !!p && p.trim() !== '');
   if (to.length === 0) throw new HttpError(400, `${row.party.name} has no phone number. Add one on the party first.`);
 
-  const cardPath = await buildReportCard(row.id, { draft: false });
-  const cardUrl = await signedMediaUrl(cardPath);
-  if (!cardUrl) throw new HttpError(502, 'Could not sign the report card URL.');
+  // Final (non-draft) card too: it is what the gallery offers for download.
+  await buildReportCard(row.id, { draft: false });
 
   const t = newToken(REPORT_LINK_TTL_MS);
   await prisma.qualityInspection.update({ where: { id: row.id }, data: { reportTokenHash: t.tokenHash, reportTokenExpiresAt: t.tokenExpiresAt } });
+  const gallery = reportLink(t.token);
+
+  const pdfPath = await buildReportPdf(row.id, gallery);
+  const pdfUrl = await signedMediaUrl(pdfPath);
+  if (!pdfUrl) throw new HttpError(502, 'Could not sign the report PDF URL.');
 
   const po = row.purchaseOrder.poNumber ?? '-';
   const date = formatIstDateTime(row.submittedAt ?? row.createdAt).split(' ')[0]; // dd-mm-yyyy
   const deduction = deductionLabel(row.deductionKg, row.deductionAmount === null ? null : Number(row.deductionAmount));
+  const safeName = row.lorryNumber.replace(/[^A-Za-z0-9]+/g, '');
 
-  const photo = await sendWhatsAppTemplate({
+  // rvp_qc_report_doc: party, lorry, PO, date, grade, score, bags with
+  // damage/holes, deduction, remarks; button = gallery token.
+  const report = await sendWhatsAppTemplate({
     templateKey: 'QC_REPORT_PHOTO',
     to,
     language: row.party.waLanguage,
-    mediaUrl: cardUrl,
+    mediaUrl: pdfUrl,
+    documentFilename: `Quality-Report-${safeName}.pdf`,
     variables: [
       row.party.name, row.lorryNumber, po, date, row.grade ?? '-', row.score ?? '-',
-      '-', row.damagedBags ?? 0, '-', deduction,
+      row.damagedBags ?? 0, deduction,
       (row.ownerRemarks ?? '').replace(/\s+/g, ' ').trim() || '-',
       t.token, // button: /qr/{{1}}
     ],
@@ -234,36 +305,36 @@ export async function sendReportToParty(inspectionId: string, actor: string | nu
 
   // WhatsApp's video header takes MP4 (H.264) up to 16 MB only. A WebM
   // recording (older Android) stays in the gallery link instead.
-  const video = row.media.find((m) => m.slot === 'video_unload' && m.mime === 'video/mp4' && m.bytes <= WA_VIDEO_MAX_BYTES)
-    ?? row.media.find((m) => m.mime === 'video/mp4' && m.bytes <= WA_VIDEO_MAX_BYTES);
-  let videoOutcome: SendOutcome | null = null;
+  const sendable = row.media.filter((m) => m.mime === 'video/mp4' && m.bytes <= WA_VIDEO_MAX_BYTES).slice(0, 2);
+  const videos: SendOutcome[] = [];
   let videoNote: string | undefined;
-  if (!photo.ok) {
-    videoNote = 'Video not sent because the photo message failed.';
-  } else if (!video) {
-    videoNote = row.media.length
-      ? 'The video is not MP4 (or is over 16 MB); the party can watch it from the gallery link.'
-      : 'No video was selected for the party.';
+  if (!report.ok) {
+    videoNote = row.media.length ? 'Videos not sent because the report message failed.' : undefined;
   } else {
-    const videoUrl = await signedMediaUrl(video.storagePath);
-    videoOutcome = videoUrl
-      ? await sendWhatsAppTemplate({
-          templateKey: 'QC_REPORT_VIDEO',
-          to,
-          language: row.party.waLanguage,
-          mediaUrl: videoUrl,
-          variables: [row.lorryNumber, po, date],
-          relatedType: RELATED_TYPE,
-          relatedId: row.id,
-        })
-      : { ok: false, error: 'Could not sign the video URL.' };
+    for (const v of sendable) {
+      const url = await signedMediaUrl(v.storagePath);
+      videos.push(url
+        ? await sendWhatsAppTemplate({
+            templateKey: 'QC_REPORT_VIDEO',
+            to,
+            language: row.party.waLanguage,
+            mediaUrl: url,
+            variables: [row.lorryNumber, po, date],
+            relatedType: RELATED_TYPE,
+            relatedId: row.id,
+          })
+        : { ok: false, error: 'Could not sign the video URL.' });
+    }
+    const skipped = row.media.length - sendable.length;
+    if (row.media.length === 0) videoNote = 'No video was selected for the party.';
+    else if (skipped > 0) videoNote = `${skipped} video(s) are not MP4 or are over 16 MB; the party can watch them from the gallery link.`;
   }
 
-  if (photo.ok) {
+  if (report.ok) {
     await prisma.qualityInspection.update({
       where: { id: row.id },
       data: { status: 'SENT_TO_PARTY', sentToPartyAt: new Date(), sentBy: actor },
     });
   }
-  return { photo, video: videoOutcome, videoNote, link: reportLink(t.token) };
+  return { report, videos, videoNote, link: gallery };
 }

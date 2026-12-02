@@ -72,8 +72,8 @@ async function poNumberOf(purchaseOrderId: string): Promise<string | null> {
 
 const STATUSES: QualityInspectionStatus[] = ['AWAITING_UPLOAD', 'RESHOOT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'SENT_TO_PARTY'];
 
-function paramDto(p: { key: string; label: string; labelHi: string | null; labelBn: string | null; hint: string | null; weight: number; active: boolean }) {
-  return { key: p.key, label: p.label, labelHi: p.labelHi, labelBn: p.labelBn, hint: p.hint, weight: p.weight, active: p.active };
+function paramDto(p: { key: string; label: string; labelHi: string | null; labelBho: string | null; hint: string | null; weight: number; active: boolean; higherIsBetter: boolean }) {
+  return { key: p.key, label: p.label, labelHi: p.labelHi, labelBho: p.labelBho, hint: p.hint, weight: p.weight, active: p.active, higherIsBetter: p.higherIsBetter };
 }
 
 type MediaRow = {
@@ -678,7 +678,8 @@ const paramsSchema = z.array(z.object({
   key: z.string().trim().regex(/^[a-z0-9_]{2,40}$/, 'Key: lowercase letters, digits, underscore'),
   label: z.string().trim().min(2).max(60),
   labelHi: z.string().trim().max(60).nullable().optional(),
-  labelBn: z.string().trim().max(60).nullable().optional(),
+  labelBho: z.string().trim().max(60).nullable().optional(),
+  higherIsBetter: z.boolean().optional(),
   hint: z.string().trim().max(160).nullable().optional(),
   weight: z.number().int().min(0).max(10),
   active: z.boolean(),
@@ -695,8 +696,8 @@ export async function saveQualityParameters(req: Request, res: Response) {
   await prisma.$transaction(
     list.map((p, i) => prisma.qualityParameter.upsert({
       where: { key: p.key },
-      create: { ...p, labelHi: p.labelHi || null, labelBn: p.labelBn || null, hint: p.hint || null, sortOrder: i },
-      update: { label: p.label, labelHi: p.labelHi || null, labelBn: p.labelBn || null, hint: p.hint || null, weight: p.weight, active: p.active, sortOrder: i },
+      create: { ...p, labelHi: p.labelHi || null, labelBho: p.labelBho || null, hint: p.hint || null, higherIsBetter: p.higherIsBetter ?? true, sortOrder: i },
+      update: { label: p.label, labelHi: p.labelHi || null, labelBho: p.labelBho || null, hint: p.hint || null, weight: p.weight, active: p.active, ...(p.higherIsBetter === undefined ? {} : { higherIsBetter: p.higherIsBetter }), sortOrder: i },
     })),
   );
   await prisma.qualityParameter.updateMany({ where: { key: { notIn: list.map((p) => p.key) } }, data: { active: false } });
@@ -741,7 +742,7 @@ export async function getPartyReport(req: Request, res: Response) {
     inspectedAt: row.submittedAt ?? row.createdAt,
     grade: row.grade,
     score: row.score,
-    ratings: params.filter((p) => ratings[p.key] !== undefined).map((p) => ({ label: p.label, value: ratings[p.key] })),
+    ratings: params.filter((p) => ratings[p.key] !== undefined).map((p) => ({ label: p.label, value: ratings[p.key], higherIsBetter: p.higherIsBetter })),
     totalBags: row.totalBags,
     damagedBags: row.damagedBags,
     wetBags: row.wetBags,

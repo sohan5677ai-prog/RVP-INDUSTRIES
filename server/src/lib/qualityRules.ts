@@ -9,30 +9,36 @@ export interface DefaultParameter {
   key: string;
   label: string;
   labelHi: string;
-  labelBn: string;
+  /** Bhojpuri (Devanagari): the hamali team is from Bihar. */
+  labelBho: string;
   hint: string;
   weight: number;
   active: boolean;
+  /**
+   * true  = a HIGHER reading is better (neatness 90 % = very neat);
+   * false = a LOWER reading is better (holes/damage 10 % = little damage).
+   * The slider always records the plain reading; the score turns a
+   * lower-is-better reading into quality as 100 - reading.
+   */
+  higherIsBetter: boolean;
 }
 
 /**
  * Seeded the first time the parameter table is empty. Owners can rename,
- * re-weight, disable or add more from the Quality page afterwards. Higher
- * weight = more influence on the score. Ratings are 0-100 % where HIGHER IS
- * BETTER for every parameter (100 % holes/damage = no holes at all), so one
- * slider means the same thing everywhere.
+ * re-weight, disable, flip direction or add more from the Quality page.
+ * Higher weight = more influence on the score.
  *
  * Only the three the owner asked for are on by default; the rest are kept,
  * switched off, so they can be turned back on from the Parameters dialog.
  */
 export const DEFAULT_PARAMETERS: DefaultParameter[] = [
-  { key: 'neatness', label: 'Neatness', labelHi: 'साफ़-सफ़ाई', labelBn: 'পরিচ্ছন্নতা', hint: '100% = tidy load, bags stacked properly', weight: 2, active: true },
-  { key: 'holes_damage', label: 'Holes / Damage', labelHi: 'छेद / नुकसान', labelBn: 'ফুটো / ক্ষতি', hint: '100% = no torn or holed bags, no spillage', weight: 3, active: true },
-  { key: 'dust', label: 'Dust / Foreign matter', labelHi: 'धूल / कचरा', labelBn: 'ধুলো / ময়লা', hint: '100% = clean seed, no stones, sticks or dust', weight: 2, active: true },
-  { key: 'moisture', label: 'Moisture / Wetness', labelHi: 'नमी / गीलापन', labelBn: 'আর্দ্রতা / ভেজা', hint: '100% = completely dry', weight: 3, active: false },
-  { key: 'stitching', label: 'Bag stitching', labelHi: 'बोरी सिलाई', labelBn: 'বস্তার সেলাই', hint: '100% = all mouths properly stitched', weight: 1, active: false },
-  { key: 'insects', label: 'Insects / Weevil', labelHi: 'कीड़े / घुन', labelBn: 'পোকা', hint: '100% = no insects', weight: 2, active: false },
-  { key: 'colour', label: 'Colour uniformity', labelHi: 'रंग एक जैसा', labelBn: 'রঙের সমতা', hint: '100% = even black colour, no mixing', weight: 1, active: false },
+  { key: 'neatness', label: 'Neatness', labelHi: 'साफ़-सफ़ाई', labelBho: 'साफ-सफाई', hint: '100% = tidy load, bags stacked properly', weight: 2, active: true, higherIsBetter: true },
+  { key: 'holes_damage', label: 'Holes / Damage', labelHi: 'छेद / नुकसान', labelBho: 'छेद / नुकसान', hint: '0% = no torn or holed bags; 100% = badly damaged', weight: 3, active: true, higherIsBetter: false },
+  { key: 'dust', label: 'Dust / Foreign matter', labelHi: 'धूल / कचरा', labelBho: 'धूरा / कचरा', hint: '0% = clean seed; 100% = full of stones, sticks or dust', weight: 2, active: true, higherIsBetter: false },
+  { key: 'moisture', label: 'Moisture / Wetness', labelHi: 'नमी / गीलापन', labelBho: 'नमी / भींजल', hint: '0% = completely dry; 100% = soaked', weight: 3, active: false, higherIsBetter: false },
+  { key: 'stitching', label: 'Bag stitching', labelHi: 'बोरी सिलाई', labelBho: 'बोरा के सिलाई', hint: '100% = all mouths properly stitched', weight: 1, active: false, higherIsBetter: true },
+  { key: 'insects', label: 'Insects / Weevil', labelHi: 'कीड़े / घुन', labelBho: 'कीड़ा / घुन', hint: '0% = no insects; 100% = heavily infested', weight: 2, active: false, higherIsBetter: false },
+  { key: 'colour', label: 'Colour uniformity', labelHi: 'रंग एक जैसा', labelBho: 'रंग एक जइसन', hint: '100% = even black colour, no mixing', weight: 1, active: false, higherIsBetter: true },
 ];
 
 /** Keys switched on by default (also applied once to the live table). */
@@ -45,7 +51,7 @@ export interface ShotSlot {
   kind: MediaKind;
   label: string;
   labelHi: string;
-  labelBn: string;
+  labelBho: string;
   /** At least this many must be uploaded before submitting (0 = optional). */
   min: number;
   max: number;
@@ -56,20 +62,20 @@ export interface ShotSlot {
 }
 
 /**
- * What the hamali team shoots: up to 3 photos (2 required) and up to 2 videos
+ * What the hamali team shoots: up to 4 photos (2 required) and up to 2 videos
  * (optional). Deliberately just two boxes - fewer taps at the unloading bay.
  * The number plate is no longer a separate shot; the AI pre-check reads it
  * from whichever photo shows it.
  */
 export const SHOT_SLOTS: ShotSlot[] = [
-  { key: 'photos', kind: 'PHOTO', label: 'Photos of the load', labelHi: 'माल की फ़ोटो', labelBn: 'মালের ছবি', min: 2, max: 3, required: true },
-  { key: 'videos', kind: 'VIDEO', label: 'Unloading videos', labelHi: 'उतराई वीडियो', labelBn: 'আনলোডিং ভিডিও', min: 0, max: 2, required: false },
+  { key: 'photos', kind: 'PHOTO', label: 'Photos of the load', labelHi: 'माल की फ़ोटो', labelBho: 'माल के फोटो', min: 2, max: 4, required: true },
+  { key: 'videos', kind: 'VIDEO', label: 'Unloading videos', labelHi: 'उतराई वीडियो', labelBho: 'उतराई के वीडियो', min: 0, max: 2, required: false },
   // Legacy guided slots - labels for media uploaded before the simplification.
   ...([
     ['plate', 'PHOTO', 'Number plate'], ['load_top', 'PHOTO', 'Top of the load'], ['bags_closeup', 'PHOTO', 'Bags close-up'],
     ['seed_closeup', 'PHOTO', 'Seed in hand'], ['damaged', 'PHOTO', 'Damaged / holed bags'], ['wet', 'PHOTO', 'Wet bags'],
     ['floor_after', 'PHOTO', 'Lorry floor after unloading'], ['video_unload', 'VIDEO', 'Unloading video'], ['video_damage', 'VIDEO', 'Damage video'],
-  ] as const).map(([key, kind, label]) => ({ key, kind, label, labelHi: label, labelBn: label, min: 0, max: 0, required: false, legacy: true })),
+  ] as const).map(([key, kind, label]) => ({ key, kind, label, labelHi: label, labelBho: label, min: 0, max: 0, required: false, legacy: true })),
 ];
 
 /** The slots shown to the inspector. */
@@ -137,6 +143,13 @@ export function sniffMatches(buf: Buffer, mime: string): boolean {
 export interface WeightedParam {
   key: string;
   weight: number;
+  /** Default true. false = lower reading is better (damage, dust). */
+  higherIsBetter?: boolean;
+}
+
+/** A reading as quality (higher = better): lower-is-better readings are flipped. */
+export function qualityOf(reading: number, higherIsBetter = true): number {
+  return higherIsBetter ? reading : 100 - reading;
 }
 
 /** Ratings are whole percentages, 0-100, higher is better. */
@@ -148,7 +161,8 @@ function isRating(n: number): boolean {
 }
 
 /**
- * Weighted score 0-100: the weighted mean of the percentage ratings.
+ * Weighted score 0-100: the weighted mean of each reading AS QUALITY (a
+ * lower-is-better reading counts as 100 - reading).
  * Unrated active parameters make the score null (incomplete), so a
  * half-filled form never shows a misleadingly high grade.
  */
@@ -162,7 +176,7 @@ export function computeScore(ratings: Record<string, unknown>, params: WeightedP
     if (v === undefined || v === null || v === '') return null;
     const r = Number(v);
     if (!isRating(r)) return null;
-    total += r * p.weight;
+    total += qualityOf(r, p.higherIsBetter !== false) * p.weight;
     weights += p.weight;
   }
   return Math.round(total / weights);

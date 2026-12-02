@@ -30,7 +30,7 @@ function printPoster(qr: BayQr) {
   .small { font-size: 11px; color: #94a3b8; word-break: break-all; margin-top: 14px; }
 </style></head><body>
   <h1>गुणवत्ता जांच - स्कैन करें</h1>
-  <h2>গুণমান পরীক্ষা - স্ক্যান করুন</h2>
+  <h2>गुणवत्ता जाँच खातिर स्कैन करीं</h2>
   <h2>Quality check - scan here</h2>
   <img src="${svgSrc(qr.svg)}" alt="QR" />
   <p>Unloading bay · RVP Industries</p>

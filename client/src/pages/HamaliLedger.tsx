@@ -27,6 +27,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger, PopoverClose } from '@/components/ui/popover';
 import { openPartyStatement } from '@/lib/partyStatement';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
+import { PAPPU_STORAGES } from './PappuStock';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -147,9 +148,10 @@ const MANUAL_TYPES: { value: ManualHamaliType; label: string; perBag: boolean; p
   { value: 'PAPPU_NET', label: 'Pappu Net', perBag: true, defaultRate: 3 },
   { value: 'TPS_BROKENS_PACKING', label: 'TPS Brokens Packing', perBag: true },
   { value: 'TAMARIND_BYPRODUCTS_PACKING', label: 'Tamarind Byproducts Packing', perBag: true },
-  // Only the Pappu loads shifted mill → storage; rate from Settings → Hamali Rates.
-  // Recorded on Stock → Pappu Stock (it is also the stock movement), not in this dialog.
-  { value: 'PAPPU_TRANSFER', label: 'Pappu Transfer (Mill → Storage)', perBag: false, perTonne: true, defaultRate: 270, recordElsewhere: true },
+  // Pappu loads shifted mill (RVP) → storage; rate from Settings → Hamali Rates.
+  // Also recordable on Stock → Pappu Stock (it is the stock movement too); either
+  // place captures the destination + lorry and feeds Pappu stock-in.
+  { value: 'PAPPU_TRANSFER', label: 'Pappu Transfer (RVP → Storage)', perBag: false, perTonne: true, defaultRate: 270 },
   { value: 'TARBAL_FEE', label: 'Tarbal Fee', perBag: false },
   { value: 'MISC', label: 'Hamali Miscellaneous', perBag: false },
   { value: 'PAID', label: 'Paid to Hamali', perBag: false },
@@ -446,6 +448,10 @@ export default function HamaliLedger() {
   const [mAmount, setMAmount] = useState('');
   const [mWeightKg, setMWeightKg] = useState('');
   const [mNote, setMNote] = useState('');
+  // Pappu Transfer (per-tonne) only: destination storage + lorry, so the charge
+  // doubles as the mill → storage stock movement that feeds Pappu Stock.
+  const [mToLocation, setMToLocation] = useState<string>(PAPPU_STORAGES[0]);
+  const [mLorry, setMLorry] = useState('');
 
   // Recorded-charges table filter: searchable type picker + free-text note search
   const [chargeFilter, setChargeFilter] = useState<string>('ALL');
@@ -468,13 +474,19 @@ export default function HamaliLedger() {
     setMAmount('');
     setMWeightKg('');
     setMNote('');
+    setMToLocation(PAPPU_STORAGES[0]);
+    setMLorry('');
   }
 
   function onTypeChange(t: ManualHamaliType) {
     setMType(t);
     const meta = manualTypeMeta(t);
     if (meta.perBag) setMRate(String(meta.defaultRate ?? ''));
-    else if (meta.perTonne) setMRate(String(pappuTransferRate));
+    else if (meta.perTonne) {
+      setMRate(String(pappuTransferRate));
+      setMToLocation(PAPPU_STORAGES[0]);
+      setMLorry('');
+    }
   }
 
   const createManual = useMutation({
@@ -484,7 +496,7 @@ export default function HamaliLedger() {
         body: mMeta.perBag
           ? { date: mDate, type: mType, bags: Number(mBags), ratePerBag: Number(mRate), note: mNote || null }
           : mMeta.perTonne
-            ? { date: mDate, type: mType, weightKg: Math.round(Number(mWeightKg)), ratePerTonne: Number(mRate), note: mNote || null }
+            ? { date: mDate, type: mType, weightKg: Math.round(Number(mWeightKg)), ratePerTonne: Number(mRate), toLocation: mToLocation.trim() || null, lorryNumber: mLorry || null, note: mNote || null }
             : { date: mDate, type: mType, amount: Number(mAmount), note: mNote || null },
       }),
     onSuccess: () => {
@@ -561,7 +573,7 @@ export default function HamaliLedger() {
   const manualValid = mMeta.perBag
     ? Number(mBags) > 0 && Number(mRate) > 0
     : mMeta.perTonne
-      ? Number(mWeightKg) > 0 && Number(mRate) > 0
+      ? Number(mWeightKg) > 0 && Number(mRate) > 0 && mToLocation.trim() !== ''
       : Number(mAmount) > 0;
 
   const isLoading = loadingPurchases || loadingSales || loadingStockTransfers || loadingShellTransfers || loadingHuskTransfers;
@@ -2088,19 +2100,37 @@ export default function HamaliLedger() {
                 </div>
               </div>
             ) : mMeta.perTonne ? (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-2">
-                  <Label htmlFor="m-weight">Weight (kg)</Label>
-                  <Input id="m-weight" type="number" min="0" value={mWeightKg} onChange={(e) => setMWeightKg(e.target.value)} placeholder="e.g. 25000" />
-                  {Number(mWeightKg) > 0 && (
-                    <p className="text-xs text-muted-foreground">{(Number(mWeightKg) / 1000).toFixed(3)} t</p>
-                  )}
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="m-weight">Weight (kg)</Label>
+                    <Input id="m-weight" type="number" min="0" value={mWeightKg} onChange={(e) => setMWeightKg(e.target.value)} placeholder="e.g. 25000" />
+                    {Number(mWeightKg) > 0 && (
+                      <p className="text-xs text-muted-foreground">{(Number(mWeightKg) / 1000).toFixed(3)} t</p>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="m-rate">Rate / Tonne (₹)</Label>
+                    <Input id="m-rate" type="number" step="0.01" value={mRate} onChange={(e) => setMRate(e.target.value)} />
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="m-rate">Rate / Tonne (₹)</Label>
-                  <Input id="m-rate" type="number" step="0.01" value={mRate} onChange={(e) => setMRate(e.target.value)} />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="m-loc">Storage (destination)</Label>
+                    <Input id="m-loc" list="hamali-pappu-storages" value={mToLocation} onChange={(e) => setMToLocation(e.target.value)} placeholder="Pick or type" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="m-lorry">Lorry No.</Label>
+                    <Input id="m-lorry" value={mLorry} onChange={(e) => setMLorry(e.target.value)} placeholder="Optional" />
+                  </div>
                 </div>
-              </div>
+                <datalist id="hamali-pappu-storages">
+                  {PAPPU_STORAGES.map((s) => <option key={s} value={s} />)}
+                </datalist>
+                <p className="text-[11px] text-muted-foreground">
+                  This records the Pappu move from the mill (RVP) to storage — it also shows up on <b>Stock → Pappu Stock</b> as stock-in, so record each transfer in one place only.
+                </p>
+              </>
             ) : (
               <div className="space-y-2">
                 <Label htmlFor="m-amount">Amount (₹)</Label>

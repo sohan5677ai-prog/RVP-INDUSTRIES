@@ -20,6 +20,7 @@ import { freightDestinationKey } from '../lib/transportFreight.js';
 import { marketInsights } from '../services/marketInsights.service.js';
 import { DEFAULT_ALERT_IDS, describeRule } from '../services/marketAlert.service.js';
 import { forecastView } from '../services/marketForecast.service.js';
+import { addDays } from '../lib/marketForecast.js';
 import { composeDigest, runWeeklyDigest } from '../services/marketDigest.service.js';
 import { destinationRatesFor } from '../services/pappuDestination.service.js';
 
@@ -219,36 +220,72 @@ export async function importMarketPrices(req: Request, res: Response) {
 const estimateSchema = z.object({ commodities: z.array(z.enum(['BLACK_SEED', 'WHITE_PAPPU'])).min(1).optional() });
 
 /**
- * POST /market-prices/estimate - fill days that have no price at all from our
- * own trades (black seed from PO prices, white pappu from pappu sale orders).
- * Marked ESTIMATED: shown dashed on the chart, never fed to the unfixed maths,
- * and replaced the moment a real price is entered for that day.
+ * POST /market-prices/estimate - draw the chart from our own trades, carried
+ * forward day by day. Black seed follows our PO prices (weighted by kg), white
+ * pappu our pappu sale orders (ex-factory net-back); on a day with no trade the
+ * last known rate is carried forward, so the estimated line runs unbroken from
+ * the first trade on record right up to today - no isolated dots and no gaps.
+ *
+ * Real prices (manual / WhatsApp) are never touched: they are used as anchors
+ * (a real price wins over a trade on the same day, and is carried forward after
+ * it) and show through the dashed estimate. The estimated rows are regenerated
+ * from scratch each run, so a newly entered PO or sale re-flows the whole line.
+ * Estimated rows never reach the unfixed maths and are replaced the moment a
+ * real price is entered for that day.
  */
 export async function estimateMarketPrices(req: Request, res: Response) {
   const { commodities = COMMODITIES } = estimateSchema.parse(req.body ?? {});
   const own = await ownTradeAverages();
-  const existing = await prisma.marketPrice.findMany({ select: { commodity: true, day: true } });
-  const have = new Set(existing.map((e) => `${e.commodity}|${e.day}`));
+  const existing = await prisma.marketPrice.findMany({ select: { commodity: true, day: true, rate: true, source: true } });
   const by = await actorName(req);
   const today = todayIst();
+
   const result: Record<string, number> = {};
   for (const commodity of commodities) {
-    const series = commodity === 'BLACK_SEED' ? own.buying : own.selling;
-    const todo = series.filter((s) => s.day <= today && !have.has(`${commodity}|${s.day}`));
-    if (todo.length) {
-      await prisma.marketPrice.createMany({
-        data: todo.map((s) => ({
-          commodity,
-          day: s.day,
-          rate: s.rate,
-          source: 'ESTIMATED' as const,
-          enteredBy: by,
-          note: `From ${s.orders} ${commodity === 'BLACK_SEED' ? 'PO' : 'sale order'}(s)`,
-        })),
-        skipDuplicates: true,
+    // Real prices for this commodity: anchors we carry forward and never overwrite.
+    const realByDay = new Map<string, number>();
+    for (const e of existing) {
+      if (e.commodity === commodity && e.source !== 'ESTIMATED') realByDay.set(e.day, Number(e.rate));
+    }
+    // Trade-derived anchors: PO weighted price (black seed) / pappu net-back (white pappu).
+    const tradeByDay = new Map((commodity === 'BLACK_SEED' ? own.buying : own.selling).map((s) => [s.day, s.rate]));
+
+    const anchorDays = [...new Set([...realByDay.keys(), ...tradeByDay.keys()])].filter((d) => d <= today).sort();
+    if (!anchorDays.length) {
+      result[commodity] = 0;
+      continue;
+    }
+
+    const rows: Array<{ commodity: MarketCommodity; day: string; rate: number; source: 'ESTIMATED'; enteredBy: string | null; note: string }> = [];
+    let last: number | null = null;
+    let lastDay = '';
+    for (let d = anchorDays[0]; d <= today; d = addDays(d, 1)) {
+      // A real price wins over a trade on the same day.
+      const anchor = realByDay.get(d) ?? tradeByDay.get(d);
+      if (anchor != null) {
+        last = anchor;
+        lastDay = d;
+      }
+      if (last == null) continue; // before the first anchor - nothing to carry yet
+      if (realByDay.has(d)) continue; // a real price stands; the estimate shows through it
+      rows.push({
+        commodity,
+        day: d,
+        rate: last,
+        source: 'ESTIMATED',
+        enteredBy: by,
+        note: tradeByDay.has(d)
+          ? `From our ${commodity === 'BLACK_SEED' ? 'PO' : 'sale'}(s) on ${d}`
+          : `Carried forward from ${lastDay}`,
       });
     }
-    result[commodity] = todo.length;
+
+    // Regenerate cleanly so a new trade (or a removed estimate) re-flows the line.
+    await prisma.$transaction([
+      prisma.marketPrice.deleteMany({ where: { commodity, source: 'ESTIMATED' } }),
+      prisma.marketPrice.createMany({ data: rows, skipDuplicates: true }),
+    ]);
+    result[commodity] = rows.length;
   }
   res.json({ added: result });
 }

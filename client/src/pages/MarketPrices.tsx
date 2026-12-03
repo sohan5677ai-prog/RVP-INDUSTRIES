@@ -767,7 +767,7 @@ function HistoryTable({ data, isAdmin, onEdit, onChanged }: { data: MarketData; 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold">Price history</h3>
-          <p className="text-xs text-muted-foreground">Kept for every year, never cleared at year end. Estimated days come from our own orders and are replaced when a real price is entered.</p>
+          <p className="text-xs text-muted-foreground">Kept for every year, never cleared at year end. Estimated days follow our own orders (PO prices for black seed, pappu sales for white pappu), carried forward on days with no trade, and are replaced when a real price is entered.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented<'all' | 'real' | 'est' | 'pending'>
@@ -777,8 +777,8 @@ function HistoryTable({ data, isAdmin, onEdit, onChanged }: { data: MarketData; 
             options={[{ label: 'All', value: 'all' }, { label: 'Real', value: 'real' }, { label: 'Estimated', value: 'est' }, { label: 'Awaiting YES', value: 'pending' }]}
           />
           <Button size="sm" variant="outline" disabled={estimate.isPending}
-            onClick={() => { if (confirm('Fill days that have no price from our own PO prices (black seed) and pappu sale-order prices? They are marked Estimated.')) estimate.mutate(); }}>
-            <FlaskConical className="mr-1.5 h-4 w-4" />Fill gaps from our orders
+            onClick={() => { if (confirm('Draw the estimated line from our own orders - PO prices for black seed, pappu sale prices for white pappu - carried forward on days with no trade, from the first order to today? Real prices are left untouched; estimates are marked Estimated.')) estimate.mutate(); }}>
+            <FlaskConical className="mr-1.5 h-4 w-4" />Fill from our orders
           </Button>
           {isAdmin && data.rows.some((r) => r.source === 'ESTIMATED') && (
             <Button size="sm" variant="ghost" disabled={clearEst.isPending} onClick={() => { if (confirm('Remove every estimated price?')) clearEst.mutate(); }}>

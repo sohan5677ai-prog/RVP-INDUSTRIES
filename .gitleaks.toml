@@ -1,0 +1,21 @@
+# gitleaks configuration for the `security` workflow's secret scan.
+#
+# We keep gitleaks' full default ruleset (useDefault = true) and only add a
+# narrow allowlist for known-fake test fixtures that would otherwise be
+# reported as false positives. Allowlists apply to every scanned commit, so
+# this also covers full-history scans (workflow_dispatch / first run), not
+# just the pushed-commit range of a normal push.
+#
+# Do NOT allowlist by path or broaden these regexes: each entry must match a
+# specific, non-secret test value so a real credential can never slip through.
+
+title = "RVP gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Dummy JWT used to test log redaction in logScrubber.test.ts (header {alg:HS256}, payload {userId:abc123,role:ADMIN}, signature literally 'signature_here' — not a real token)"
+regexes = [
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJ1c2VySWQiOiJhYmMxMjMiLCJyb2xlIjoiQURNSU4ifQ\.c2lnbmF0dXJlX2hlcmU''',
+]

@@ -107,6 +107,10 @@ export default function PaymentsPage() {
   // dialog serves both.
   const [editing, setEditing] = useState<Payment | null>(null);
   const [sharePaymentTarget, setSharePaymentTarget] = useState<LorryPaymentData | null>(null);
+  // The payment being cancelled, and the reason being typed for it. A proper
+  // in-app dialog rather than window.prompt(), which the desktop shell blocks.
+  const [cancelFor, setCancelFor] = useState<Payment | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
 
   // Server-side pagination: only the visible page is fetched, so opening the page
   // stays fast no matter how long the payment history grows. "All" (Infinity) and
@@ -277,10 +281,13 @@ export default function PaymentsPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => api(`/payments/${id}`, { method: 'DELETE' }),
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      api(`/payments/${id}`, { method: 'DELETE', body: { reason } }),
     onSuccess: () => {
       void invalidatePayments(qc);
       toast.success('Payment reversed');
+      setCancelFor(null);
+      setCancelReason('');
     },
     onError: (e: Error) => toast.error(getErrorMessage(e)),
   });
@@ -433,9 +440,8 @@ export default function PaymentsPage() {
                               size="icon"
                               title="Reverse this payment"
                               onClick={() => {
-                                if (confirm(`Reverse this payment of ${rupees(p.amount)}? This will remove its associated general ledger journal entry.`)) {
-                                  deleteMutation.mutate(p.id);
-                                }
+                                setCancelReason('');
+                                setCancelFor(p);
                               }}
                             >
                               <Trash2 className="h-4 w-4 text-destructive" />
@@ -571,6 +577,61 @@ export default function PaymentsPage() {
         data={sharePaymentTarget}
         initialPhone={sharePaymentTarget?.driverPhone}
       />
+
+      {/* Cancel-a-payment dialog. The server keeps the row and posts a reversing
+          journal entry, so a reason is required and recorded. */}
+      <Dialog open={cancelFor !== null} onOpenChange={(o) => { if (!o) setCancelFor(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reverse this payment?</DialogTitle>
+          </DialogHeader>
+          {cancelFor && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Reversing the payment of{' '}
+                <span className="font-semibold text-foreground">{rupees(cancelFor.amount)}</span>{' '}
+                to {paymentPaidTo(cancelFor)}. The payment is kept on record and a reversing
+                ledger entry is posted so the books net to zero.
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor="cancel-reason">Reason for cancelling</Label>
+                <Input
+                  id="cancel-reason"
+                  autoFocus
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g. entered twice, wrong amount"
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      cancelReason.trim().length >= 3 &&
+                      !deleteMutation.isPending
+                    ) {
+                      deleteMutation.mutate({ id: cancelFor.id, reason: cancelReason.trim() });
+                    }
+                  }}
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCancelFor(null)}>
+              Keep payment
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={cancelReason.trim().length < 3 || deleteMutation.isPending}
+              onClick={() => {
+                if (cancelFor) {
+                  deleteMutation.mutate({ id: cancelFor.id, reason: cancelReason.trim() });
+                }
+              }}
+            >
+              {deleteMutation.isPending ? 'Reversing…' : 'Reverse payment'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -119,6 +119,10 @@ export default function ReceiptsPage() {
   // The receipt being corrected, or null when recording a fresh one. The same
   // dialog serves both, minus the invoice allocation (see openEdit).
   const [editing, setEditing] = useState<Receipt | null>(null);
+  // The receipt being cancelled, and the reason being typed for it. A proper
+  // in-app dialog rather than window.prompt(), which the desktop shell blocks.
+  const [cancelFor, setCancelFor] = useState<Receipt | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
 
   // Server-side pagination: only the visible page loads, so the page opens fast
   // however long the receipt history grows. "All" and Export still pull the full
@@ -518,10 +522,13 @@ export default function ReceiptsPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => api(`/receipts/${id}`, { method: 'DELETE' }),
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      api(`/receipts/${id}`, { method: 'DELETE', body: { reason } }),
     onSuccess: () => {
       invalidateReceiptQueries(qc);
       toast.success('Receipt reversed');
+      setCancelFor(null);
+      setCancelReason('');
     },
     onError: (e: Error) => toast.error(getErrorMessage(e)),
   });
@@ -666,9 +673,8 @@ export default function ReceiptsPage() {
                           size="icon"
                           title="Reverse this receipt"
                           onClick={() => {
-                            if (confirm(`Reverse this receipt of ${rupees(r.amount)}? This will remove its associated general ledger journal entry.`)) {
-                              deleteMutation.mutate(r.id);
-                            }
+                            setCancelReason('');
+                            setCancelFor(r);
                           }}
                         >
                           <Trash2 className="h-4 w-4 text-destructive" />
@@ -962,6 +968,66 @@ export default function ReceiptsPage() {
               </Button>
             </DialogFooter>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel-a-receipt dialog. The server keeps the row and posts a reversing
+          journal entry, so a reason is required and recorded. */}
+      <Dialog open={cancelFor !== null} onOpenChange={(o) => { if (!o) setCancelFor(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reverse this receipt?</DialogTitle>
+          </DialogHeader>
+          {cancelFor && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Reversing the receipt of{' '}
+                <span className="font-semibold text-foreground">{rupees(cancelFor.amount)}</span>
+                {cancelFor.type === 'BUYER'
+                  ? ` from ${cancelFor.party?.name ?? '-'}`
+                  : cancelFor.payer
+                    ? ` from ${cancelFor.payer}`
+                    : ''}
+                . The receipt is kept on record and a reversing ledger entry is posted so the
+                books net to zero.
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor="cancel-receipt-reason">Reason for cancelling</Label>
+                <Input
+                  id="cancel-receipt-reason"
+                  autoFocus
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g. entered twice, wrong amount"
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      cancelReason.trim().length >= 3 &&
+                      !deleteMutation.isPending
+                    ) {
+                      deleteMutation.mutate({ id: cancelFor.id, reason: cancelReason.trim() });
+                    }
+                  }}
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCancelFor(null)}>
+              Keep receipt
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={cancelReason.trim().length < 3 || deleteMutation.isPending}
+              onClick={() => {
+                if (cancelFor) {
+                  deleteMutation.mutate({ id: cancelFor.id, reason: cancelReason.trim() });
+                }
+              }}
+            >
+              {deleteMutation.isPending ? 'Reversing…' : 'Reverse receipt'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

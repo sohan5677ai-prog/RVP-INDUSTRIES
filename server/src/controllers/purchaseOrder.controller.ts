@@ -252,6 +252,18 @@ export async function deletePurchaseOrder(req: Request, res: Response) {
     throw new HttpError(400, 'Cannot delete purchase order that has already arrived (has stock-in)');
   }
   await prisma.$transaction(async (tx) => {
+    // Detach any inbound transport bookings (optional FK) so the WhatsApp
+    // booking log survives as an unlinked WAITING booking rather than blocking
+    // the delete with a foreign-key constraint.
+    await tx.transportConfirmation.updateMany({
+      where: { purchaseOrderId: req.params.id },
+      data: { purchaseOrderId: null },
+    });
+    // Remove any quality inspections raised against this PO (they can exist
+    // before stock-in, at unload). Their QualityMedia rows cascade.
+    await tx.qualityInspection.deleteMany({
+      where: { purchaseOrderId: req.params.id },
+    });
     await tx.purchaseOrder.delete({
       where: { id: req.params.id },
     });

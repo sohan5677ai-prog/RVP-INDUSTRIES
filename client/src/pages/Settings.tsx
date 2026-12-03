@@ -193,6 +193,7 @@ const emptyCompany: CompanyProfile = {
   alertRecipients: '',
   whatsappTestMode: true,
   whatsappTestNumber: '',
+  whatsappSelfMode: false,
   freightRetentionPerTrip: 3000,
   saleCloseTolerancePct: 0.5,
   saleCloseToleranceByproductPct: 2,
@@ -1087,6 +1088,7 @@ function WhatsAppSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
   };
 
   const testMode = form.whatsappTestMode ?? true;
+  const selfMode = form.whatsappSelfMode ?? false;
 
   return (
     <Card>
@@ -1128,6 +1130,26 @@ function WhatsAppSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
               <p className="text-[11px] text-muted-foreground">
                 10-digit Indian mobile (or 91XXXXXXXXXX). Used only while test mode is ON; falls back to the owner WhatsApp number if left blank.
               </p>
+            </div>
+
+            <div className={`flex items-center justify-between rounded-lg border p-4 ${selfMode ? 'border-indigo-300 bg-indigo-50 dark:bg-indigo-950/30' : 'border-border'}`}>
+              <div className="space-y-0.5">
+                <div className="text-sm font-semibold">Self mode <span className="text-[10px] font-normal text-muted-foreground">(also on the top bar)</span></div>
+                <p className="text-xs text-muted-foreground max-w-md">
+                  {selfMode
+                    ? 'ON - messages to parties, brokers, drivers, hamali teams and transporters are redirected to the owner number. Owner / internal alerts still reach their real recipients.'
+                    : 'OFF - external recipients are messaged normally. (Test mode, if ON, still overrides everything to the test number.)'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={selfMode}
+                onClick={() => setForm((p) => ({ ...p, whatsappSelfMode: !selfMode }))}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${selfMode ? 'bg-indigo-500' : 'bg-muted-foreground/40'}`}
+              >
+                <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${selfMode ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+              </button>
             </div>
 
             <div className="space-y-3 rounded-lg border p-4">

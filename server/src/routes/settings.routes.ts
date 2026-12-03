@@ -7,6 +7,7 @@ import {
   deleteFreightRate,
   getCompanyProfile,
   updateCompanyProfile,
+  updateWhatsAppSelfMode,
   updateInvoiceLayout,
   getProductTax,
   updateProductTax,
@@ -27,6 +28,7 @@ router.delete('/settings/freight-rates/:id', canEditSettings, asyncHandler(delet
 router.get('/settings/company', asyncHandler(getCompanyProfile));
 router.get('/company-profile', asyncHandler(getCompanyProfile));
 router.put('/settings/company', canEditSettings, asyncHandler(updateCompanyProfile));
+router.put('/settings/whatsapp-self-mode', canEditSettings, asyncHandler(updateWhatsAppSelfMode));
 router.put('/settings/invoice-layout', canEditSettings, asyncHandler(updateInvoiceLayout));
 
 router.get('/settings/product-tax', asyncHandler(getProductTax));

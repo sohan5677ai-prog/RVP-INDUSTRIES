@@ -1807,6 +1807,13 @@ model CompanyProfile {
   // Where test-mode messages land. Falls back to WHATSAPP_TEST_NUMBER env, then
   // ownerWhatsappNumber, when blank.
   whatsappTestNumber             String?
+  // WhatsApp self-mode toggle (UI-controlled, flipped from the top bar). When ON,
+  // every message that would go to an EXTERNAL recipient (parties, brokers,
+  // drivers, hamali teams, transporters) is redirected to the owner number so
+  // only the owner sees it - owner/internal alerts still go to their real
+  // recipients. Distinct from test mode, which collapses EVERYTHING to the one
+  // test number. Test mode wins when both are on. Defaults OFF.
+  whatsappSelfMode               Boolean @default(false)
 
   // --- Owner daily WhatsApp digests (Settings -> WhatsApp) --------------------
   // Each owner-facing scheduled message can be switched off independently -

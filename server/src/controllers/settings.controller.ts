@@ -293,6 +293,7 @@ const companyProfileSchema = z.object({
   alertRecipients: z.string().optional().nullable(),
   whatsappTestMode: z.boolean().optional(),
   whatsappTestNumber: z.string().optional().nullable(),
+  whatsappSelfMode: z.boolean().optional(),
   ownerDuesDigestEnabled: z.boolean().optional(),
   ownerDueTodayDigestEnabled: z.boolean().optional(),
   ownerBusinessSnapshotEnabled: z.boolean().optional(),
@@ -344,6 +345,20 @@ export async function updateCompanyProfile(req: Request, res: Response) {
     where: { id: COMPANY_ID },
     update: data,
     create: { id: COMPANY_ID, ...data },
+  });
+  res.json(redactCompanyProfile(saved));
+}
+
+// Lightweight single-field toggle for the top-bar WhatsApp self-mode switch, so
+// flipping it doesn't require re-submitting the whole company profile form.
+const selfModeSchema = z.object({ enabled: z.boolean() });
+
+export async function updateWhatsAppSelfMode(req: Request, res: Response) {
+  const { enabled } = selfModeSchema.parse(req.body);
+  const saved = await prisma.companyProfile.upsert({
+    where: { id: COMPANY_ID },
+    update: { whatsappSelfMode: enabled },
+    create: { id: COMPANY_ID, whatsappSelfMode: enabled },
   });
   res.json(redactCompanyProfile(saved));
 }

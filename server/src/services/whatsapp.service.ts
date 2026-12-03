@@ -619,21 +619,75 @@ function fmtWeight(kg: number): string {
  * CompanyProfile is authoritative; the WHATSAPP_TEST_MODE / WHATSAPP_TEST_NUMBER
  * env vars are only a fallback for when the row can't be read. Never throws.
  */
-export async function resolveWhatsAppMode(): Promise<{ testMode: boolean; testNumber: string | null }> {
+export async function resolveWhatsAppMode(): Promise<{
+  testMode: boolean;
+  testNumber: string | null;
+  selfMode: boolean;
+  ownerNumber: string | null;
+}> {
   const envTestMode = process.env.WHATSAPP_TEST_MODE !== 'false'; // safety default: ON
   const envTestNumber = process.env.WHATSAPP_TEST_NUMBER?.trim() || null;
   try {
     const p = await prisma.companyProfile.findUnique({
       where: { id: 'default' },
-      select: { whatsappTestMode: true, whatsappTestNumber: true, ownerWhatsappNumber: true },
+      select: { whatsappTestMode: true, whatsappTestNumber: true, whatsappSelfMode: true, ownerWhatsappNumber: true },
     });
     return {
       testMode: p?.whatsappTestMode ?? envTestMode,
       testNumber: p?.whatsappTestNumber?.trim() || envTestNumber || p?.ownerWhatsappNumber?.trim() || null,
+      selfMode: p?.whatsappSelfMode ?? false,
+      // The owner's own phone - where self-mode redirects every external message.
+      // Same precedence as the test-number fallback so a blank owner field still
+      // lands somewhere the owner watches.
+      ownerNumber: p?.ownerWhatsappNumber?.trim() || p?.whatsappTestNumber?.trim() || envTestNumber || null,
     };
   } catch {
-    return { testMode: envTestMode, testNumber: envTestNumber };
+    return { testMode: envTestMode, testNumber: envTestNumber, selfMode: false, ownerNumber: envTestNumber };
   }
+}
+
+/**
+ * Templates that are addressed to the OWNER / internal alert members, never to
+ * an external recipient (party, broker, driver, hamali team, transporter). In
+ * self-mode these pass straight through to their real recipients; every other
+ * template (and any freeform session reply, which carries no template key) is
+ * treated as external and redirected to the owner number. Kept as an allowlist
+ * on purpose: an unknown or newly-added template defaults to "external", which
+ * is the safe side - it gets held to the owner rather than leaking to a party.
+ */
+const OWNER_INTERNAL_TEMPLATES: ReadonlySet<WaTemplateKey> = new Set<WaTemplateKey>([
+  'OWNER_DISPATCH_REMINDER',
+  'OWNER_WEEKLY_SUMMARY',
+  'OWNER_DUES_DIGEST',
+  'OWNER_DUE_TODAY_DIGEST',
+  'OWNER_BUSINESS_SNAPSHOT',
+  'SUPPORT_TICKET',
+  'SUPPORT_TICKET_TEXT',
+  'INTERNAL_KATA_ALERT',
+  'QC_OWNER_REVIEW',
+  'INBOUND_MESSAGE', // internal "a customer just messaged / market-price reminder" alert
+  'MARKET_PRICE_REMINDER', // goes to the internal members to enter the day's prices
+]);
+
+/**
+ * The number a message should actually be sent to, after test-mode and
+ * self-mode are applied. Test mode wins (everything -> single test number).
+ * Self mode redirects only EXTERNAL messages to the owner; owner/internal
+ * templates keep their real recipient. `templateKey` is null for freeform
+ * session replies, which are always external.
+ */
+function resolveSendTarget(opts: {
+  testMode: boolean;
+  testNumber: string | null;
+  selfMode: boolean;
+  ownerNumber: string | null;
+  templateKey: WaTemplateKey | null;
+  realNumber: string | null;
+}): string | null {
+  if (opts.testMode) return normalizeWhatsAppNumber(opts.testNumber);
+  const isOwnerInternal = opts.templateKey ? OWNER_INTERNAL_TEMPLATES.has(opts.templateKey) : false;
+  if (opts.selfMode && !isOwnerInternal) return normalizeWhatsAppNumber(opts.ownerNumber);
+  return opts.realNumber;
 }
 
 export async function resolveOwnerNumber(): Promise<string | null> {
@@ -781,8 +835,11 @@ export async function resolveInternalCopyRecipients(
 ): Promise<string[]> {
   const sentTo = alreadyMessaged.map(normalizeWhatsAppNumber).filter(Boolean) as string[];
   const targets = (await resolveAlertRecipients()).filter((n) => !sentTo.includes(n));
-  const { testMode } = await resolveWhatsAppMode();
-  return testMode ? targets.slice(0, 1) : targets;
+  const { testMode, selfMode } = await resolveWhatsAppMode();
+  // Test mode reroutes every copy to the one test number; self mode redirects
+  // the party template (so this fan-out too) to the owner. Either way N members
+  // would land as N identical copies - one is enough to prove the copy fired.
+  return testMode || selfMode ? targets.slice(0, 1) : targets;
 }
 
 /** Variable values are pipe-joined on the wire - strip pipes (the delimiter) from each while preserving newlines, and strip any leaked internal IDs. */
@@ -845,7 +902,10 @@ export async function sendWhatsAppTemplate(args: SendArgs): Promise<{ ok: boolea
   const phoneNumberId = process.env.FAST2SMS_PHONE_NUMBER_ID;
   const enabled = process.env.WHATSAPP_ENABLED === 'true';
   // Test mode + test number come from the Settings toggle (DB), env as fallback.
-  const { testMode, testNumber } = await resolveWhatsAppMode();
+  // Self mode redirects external templates to the owner (see resolveSendTarget).
+  const { testMode, testNumber, selfMode, ownerNumber } = await resolveWhatsAppMode();
+  const redirectedBySelfMode =
+    !testMode && selfMode && !OWNER_INTERNAL_TEMPLATES.has(args.templateKey);
 
   if (!enabled) {
     await log(args, 'SKIPPED', { error: 'WHATSAPP_ENABLED is not true' });
@@ -866,7 +926,9 @@ export async function sendWhatsAppTemplate(args: SendArgs): Promise<{ ok: boolea
 
   for (const raw of rawList) {
     const realNumber = normalizeWhatsAppNumber(raw);
-    const targetNumber = testMode ? normalizeWhatsAppNumber(testNumber) : realNumber;
+    const targetNumber = resolveSendTarget({
+      testMode, testNumber, selfMode, ownerNumber, templateKey: args.templateKey, realNumber,
+    });
     if (realNumber || targetNumber) {
       targets.push({ realNumber, targetNumber });
     }
@@ -875,6 +937,8 @@ export async function sendWhatsAppTemplate(args: SendArgs): Promise<{ ok: boolea
   if (targets.length === 0) {
     const error = testMode
       ? 'WHATSAPP_TEST_NUMBER is missing/invalid (test mode is on)'
+      : redirectedBySelfMode
+      ? 'Owner WhatsApp number is missing/invalid (self mode is on)'
       : `Recipient phone "${Array.isArray(args.to) ? args.to.join(', ') : args.to ?? ''}" is missing or not a valid Indian mobile`;
     await log(args, 'FAILED', { phone: null, error });
     return { ok: false, error };
@@ -887,6 +951,8 @@ export async function sendWhatsAppTemplate(args: SendArgs): Promise<{ ok: boolea
     if (!target) {
       const error = testMode
         ? 'WHATSAPP_TEST_NUMBER is missing/invalid (test mode is on)'
+        : redirectedBySelfMode
+        ? 'Owner WhatsApp number is missing/invalid (self mode is on)'
         : `Recipient phone "${realNumber ?? ''}" is missing or not a valid Indian mobile`;
       await log(args, 'FAILED', { phone: realNumber, error });
       results.push({ ok: false, error });
@@ -941,7 +1007,7 @@ export async function sendWhatsAppTemplate(args: SendArgs): Promise<{ ok: boolea
         /* plain-text success body */
       }
       await log(args, 'SENT', { phone: target, providerId });
-      logger.info(`[whatsapp] ${args.templateKey} sent to ${target}${testMode ? ' (test mode)' : ''}`);
+      logger.info(`[whatsapp] ${args.templateKey} sent to ${target}${testMode ? ' (test mode)' : redirectedBySelfMode ? ' (self mode -> owner)' : ''}`);
       results.push({ ok: true });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -1180,7 +1246,9 @@ export async function sendLocationWhatsAppTemplate(
   const apiKey = process.env.FAST2SMS_API_KEY;
   const phoneNumberId = process.env.FAST2SMS_PHONE_NUMBER_ID;
   const enabled = process.env.WHATSAPP_ENABLED === 'true';
-  const { testMode, testNumber } = await resolveWhatsAppMode();
+  const { testMode, testNumber, selfMode, ownerNumber } = await resolveWhatsAppMode();
+  const redirectedBySelfMode =
+    !testMode && selfMode && !OWNER_INTERNAL_TEMPLATES.has(args.templateKey);
 
   if (!enabled) {
     await log(logArgs, 'SKIPPED', { error: 'WHATSAPP_ENABLED is not true' });
@@ -1203,10 +1271,14 @@ export async function sendLocationWhatsAppTemplate(
   }
 
   const realNumber = normalizeWhatsAppNumber(args.to);
-  const targetNumber = testMode ? normalizeWhatsAppNumber(testNumber) : realNumber;
+  const targetNumber = resolveSendTarget({
+    testMode, testNumber, selfMode, ownerNumber, templateKey: args.templateKey, realNumber,
+  });
   if (!targetNumber) {
     const error = testMode
       ? 'WHATSAPP_TEST_NUMBER is missing/invalid (test mode is on)'
+      : redirectedBySelfMode
+      ? 'Owner WhatsApp number is missing/invalid (self mode is on)'
       : `Recipient phone "${args.to ?? ''}" is missing or not a valid Indian mobile`;
     await log(logArgs, 'FAILED', { phone: realNumber, error });
     return { ok: false, error };
@@ -1273,7 +1345,7 @@ export async function sendLocationWhatsAppTemplate(
       /* plain-text success body */
     }
     await log(logArgs, 'SENT', { phone: targetNumber, providerId });
-    logger.info(`[whatsapp] ${args.templateKey} (location) sent to ${targetNumber}${testMode ? ' (test mode)' : ''}`);
+    logger.info(`[whatsapp] ${args.templateKey} (location) sent to ${targetNumber}${testMode ? ' (test mode)' : redirectedBySelfMode ? ' (self mode -> owner)' : ''}`);
     return { ok: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -2756,10 +2828,14 @@ export async function sendSessionTextMessage(args: {
   const apiKey = process.env.FAST2SMS_API_KEY;
   const phoneNumberId = process.env.FAST2SMS_PHONE_NUMBER_ID;
   const enabled = process.env.WHATSAPP_ENABLED === 'true';
-  const { testMode, testNumber } = await resolveWhatsAppMode();
+  const { testMode, testNumber, selfMode, ownerNumber } = await resolveWhatsAppMode();
 
   const realNumber = normalizeWhatsAppNumber(args.to);
-  const targetNumber = testMode ? normalizeWhatsAppNumber(testNumber) : realNumber;
+  // A freeform session reply carries no template key, so it is always external:
+  // in self mode it is redirected to the owner just like a party template.
+  const targetNumber = resolveSendTarget({
+    testMode, testNumber, selfMode, ownerNumber, templateKey: null, realNumber,
+  });
 
   if (!enabled) return { ok: false, skipped: true, error: 'WHATSAPP_ENABLED is false' };
   if (!apiKey) return { ok: false, skipped: true, error: 'FAST2SMS_API_KEY not configured' };

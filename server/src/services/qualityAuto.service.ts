@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
-import { alreadyInspecting, isSeedArrival, MAX_LINK_RENEWALS, pickPoForArrival, shouldRenewLink } from '../lib/qualityAuto.js';
+import { alreadyInspecting, isSeedArrival, isSeedMaterial, MAX_LINK_RENEWALS, pickPoForArrival, shouldRenewLink } from '../lib/qualityAuto.js';
+import { normaliseLorryNo } from '../lib/qualityLorry.js';
 import { newToken } from './qualityInspection.service.js';
 import { sendUploadLink } from './qualityNotify.service.js';
 
@@ -17,6 +18,36 @@ import { sendUploadLink } from './qualityNotify.service.js';
  */
 
 const RECENT_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * How many of a party's lorries have already arrived (completed at the
+ * weighbridge in the last 30 days, loaded with seed) but are not yet inspected
+ * or stocked in. Each will claim an open PO, so a lorry now on the scale should
+ * reserve this many and take the next one - that keeps PO assignment in arrival
+ * order when the POs are entered after several lorries have come in.
+ */
+async function unprocessedArrivals(partyName: string): Promise<number> {
+  if (!partyName) return 0;
+  const tix = await prisma.weighbridgeTicket.findMany({
+    where: {
+      status: 'COMPLETED',
+      isStorageTransfer: false,
+      partyName,
+      createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+    },
+    select: { vehicleNumber: true, material: true, netWeightKg: true },
+    take: 200,
+  });
+  const loaded = tix.filter((t) => isSeedMaterial(t.material) && (t.netWeightKg ?? 0) > 0);
+  if (loaded.length === 0) return 0;
+  const lorries = loaded.map((t) => t.vehicleNumber);
+  const [insp, si] = await Promise.all([
+    prisma.qualityInspection.findMany({ where: { status: { not: 'REJECTED' }, lorryNumber: { in: lorries } }, select: { lorryNumber: true } }),
+    prisma.stockIn.findMany({ where: { lorryNumber: { in: lorries } }, select: { lorryNumber: true } }),
+  ]);
+  const taken = new Set([...insp, ...si].map((r) => normaliseLorryNo(r.lorryNumber)));
+  return loaded.filter((t) => !taken.has(normaliseLorryNo(t.vehicleNumber))).length;
+}
 
 // ── 1. auto-start on first weight ───────────────────────────────────────────
 
@@ -52,10 +83,11 @@ export async function autoStartFromTicket(ticket: ArrivalTicket): Promise<string
       },
       take: 500,
     });
+    const reserveForEarlier = await unprocessedArrivals(ticket.partyName ?? '');
     const pick = pickPoForArrival(ticket.partyName ?? '', pos.map((p) => ({
       id: p.id, partyName: p.party.name, status: p.status, poDate: p.poDate, lorryCount: p.lorryCount,
       inspections: p._count.qualityInspections, stockIns: p._count.stockIns,
-    })));
+    })), reserveForEarlier);
     if (!pick) {
       logger.info(`[quality-auto] no open PO for "${ticket.partyName}" (lorry ${ticket.vehicleNumber}) - not started`);
       return null;
@@ -115,6 +147,8 @@ export async function catchUpAutoStarts(now = new Date()): Promise<{ started: nu
         id: true, status: true, loadType: true, material: true,
         partyName: true, isStorageTransfer: true, vehicleNumber: true,
       },
+      // Oldest first, so the earliest lorry on the scale takes the lowest PO.
+      orderBy: { createdAt: 'asc' },
       take: 100,
     });
     let started = 0;

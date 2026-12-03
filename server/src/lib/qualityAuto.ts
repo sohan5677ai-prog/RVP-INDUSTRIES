@@ -21,14 +21,21 @@ export interface TicketFacts {
   vehicleNumber: string;
 }
 
+/**
+ * The material (if any) reads as black seed and not a by-product. No material
+ * typed is treated as seed - the PO match is the real gate.
+ */
+export function isSeedMaterial(material: string | null): boolean {
+  const m = (material ?? '').trim();
+  if (!m) return true;
+  return SEED_MATERIAL.test(m) && !NOT_SEED.test(m);
+}
+
 /** A loaded lorry weighed in (first weight, second pending) carrying black seed for a named party. */
 export function isSeedArrival(t: TicketFacts): boolean {
   if (t.status !== 'PENDING_SECOND' || t.loadType !== 'LOAD' || t.isStorageTransfer) return false;
   if (!t.partyName || /knm/i.test(t.partyName) || /knm/i.test(t.vehicleNumber)) return false;
-  const m = (t.material ?? '').trim();
-  // No material typed: still worth trying - the PO match below is the real gate.
-  if (!m) return true;
-  return SEED_MATERIAL.test(m) && !NOT_SEED.test(m);
+  return isSeedMaterial(t.material);
 }
 
 export interface PoCandidate {
@@ -48,8 +55,14 @@ export interface PoCandidate {
  * no PO link), still expecting lorries. Prefers POs not yet fully arrived,
  * then the OLDEST (lorries usually arrive in order). Null when nothing fits -
  * the owner then opens the inspection by hand.
+ *
+ * `reserveForEarlier` holds back that many of the still-expecting POs for the
+ * party's lorries that have already arrived (completed at the weighbridge) but
+ * are not yet inspected or stocked in: a lorry now on the scale then takes the
+ * NEXT free PO instead of one an earlier arrival will claim. 0 keeps the plain
+ * "oldest expecting PO" behaviour.
  */
-export function pickPoForArrival(partyName: string, pos: PoCandidate[]): PoCandidate | null {
+export function pickPoForArrival(partyName: string, pos: PoCandidate[], reserveForEarlier = 0): PoCandidate | null {
   const mine = pos.filter((p) => partyNamesMatch(p.partyName, partyName));
   if (mine.length === 0) return null;
   const expecting = (p: PoCandidate) => {
@@ -65,7 +78,13 @@ export function pickPoForArrival(partyName: string, pos: PoCandidate[]): PoCandi
     if (sa !== sb) return sa - sb;
     return a.poDate.getTime() - b.poDate.getTime();
   });
-  return ranked[0];
+  // Expecting POs sit at the front of `ranked`. Step past the reserved ones,
+  // but never past the last expecting PO (when arrivals outnumber open POs,
+  // take the last open one rather than a full PO).
+  const expectingCount = ranked.filter(expecting).length;
+  if (expectingCount === 0) return ranked[0];
+  const idx = Math.min(Math.max(0, reserveForEarlier), expectingCount - 1);
+  return ranked[idx];
 }
 
 /** Same lorry already has an open (or just-finished) inspection - do not start another. */

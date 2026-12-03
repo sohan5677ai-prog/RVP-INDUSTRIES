@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alreadyInspecting, isSeedArrival, MAX_LINK_RENEWALS, pickPoForArrival, shouldRenewLink } from './qualityAuto.js';
+import { alreadyInspecting, isSeedArrival, isSeedMaterial, MAX_LINK_RENEWALS, pickPoForArrival, shouldRenewLink } from './qualityAuto.js';
 
 const t = (over: Partial<Parameters<typeof isSeedArrival>[0]> = {}) => ({
   status: 'PENDING_SECOND', loadType: 'LOAD', material: 'TAMARIND SEED', partyName: 'RAMAKRISHNA',
@@ -52,6 +52,33 @@ describe('pickPoForArrival', () => {
 
   it('is null when no PO is for this party', () => {
     expect(pickPoForArrival('Unknown Party', [po('x')])).toBeNull();
+  });
+
+  it('reserves the earliest POs for lorries that already arrived', () => {
+    const pos = ['01', '02', '03', '04', '05'].map((id, i) => po(id, { poDate: d(i + 1) }));
+    // 4 earlier arrivals waiting -> a lorry on the scale now takes the 5th PO.
+    expect(pickPoForArrival('Ramakrishna', pos, 4)?.id).toBe('05');
+    // With one already taken (an inspection on 05), the next still reserves 4 -> 06.
+    const pos2 = ['01', '02', '03', '04', '05', '06'].map((id, i) => po(id, { poDate: d(i + 1), inspections: id === '05' ? 1 : 0 }));
+    expect(pickPoForArrival('Ramakrishna', pos2, 4)?.id).toBe('06');
+    // reserve 0 keeps the plain oldest-expecting behaviour.
+    expect(pickPoForArrival('Ramakrishna', pos, 0)?.id).toBe('01');
+  });
+
+  it('never reserves past the last open PO', () => {
+    const pos = ['01', '02'].map((id, i) => po(id, { poDate: d(i + 1) }));
+    // 9 arrivals but only 2 open POs: take the last open one, not nothing.
+    expect(pickPoForArrival('Ramakrishna', pos, 9)?.id).toBe('02');
+  });
+});
+
+describe('isSeedMaterial', () => {
+  it('accepts seed and blank, rejects by-products', () => {
+    expect(isSeedMaterial('TAMARIND SEED')).toBe(true);
+    expect(isSeedMaterial(null)).toBe(true);
+    expect(isSeedMaterial('')).toBe(true);
+    expect(isSeedMaterial('PRE CLEANER DUST')).toBe(false);
+    expect(isSeedMaterial('HUSK')).toBe(false);
   });
 });
 

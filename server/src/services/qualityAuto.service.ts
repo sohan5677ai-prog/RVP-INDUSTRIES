@@ -84,6 +84,68 @@ export async function autoStartFromTicket(ticket: ArrivalTicket): Promise<string
   }
 }
 
+// ── 1b. catch-up for lorries weighed in before their PO existed ─────────────
+
+/**
+ * Lorries still on the scale (first weight done, second pending) whose PO was
+ * created AFTER they weighed in: the first-weight auto-start found no open PO
+ * and skipped them, and nothing re-opens them when the PO is entered later.
+ * This sweep re-tries every such lorry of the last two days against the POs
+ * that exist now, reusing autoStartFromTicket - so its isSeedArrival, duplicate
+ * and PO-matching guards all apply, and a lorry that already has an inspection
+ * is left alone.
+ *
+ * `isSeedArrival` requires PENDING_SECOND, so the window is naturally the
+ * lorries that are being unloaded now; a lorry that has finished its second
+ * weight and left is not re-opened. Never throws.
+ */
+const CATCHUP_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+
+export async function catchUpAutoStarts(now = new Date()): Promise<{ started: number }> {
+  try {
+    if (process.env.QUALITY_AUTO_START === 'false') return { started: 0 };
+    const tickets = await prisma.weighbridgeTicket.findMany({
+      where: {
+        status: 'PENDING_SECOND',
+        loadType: 'LOAD',
+        isStorageTransfer: false,
+        createdAt: { gte: new Date(now.getTime() - CATCHUP_WINDOW_MS) },
+      },
+      select: {
+        id: true, status: true, loadType: true, material: true,
+        partyName: true, isStorageTransfer: true, vehicleNumber: true,
+      },
+      take: 100,
+    });
+    let started = 0;
+    for (const t of tickets) {
+      if (await autoStartFromTicket(t)) started++;
+    }
+    return { started };
+  } catch (err) {
+    logger.error('[quality-auto] catch-up failed', err);
+    return { started: 0 };
+  }
+}
+
+let lastCatchUp = 0;
+let catchingUp = false;
+/**
+ * Throttled catch-up (at most every 10 min, one at a time). Called when a PO is
+ * created, when the Quality page or weighbridge is used, and from the cron -
+ * so a late-entered PO opens its lorries' inspections within minutes without
+ * any single trigger being relied on. Never throws.
+ */
+export function maybeCatchUpAutoStarts(): void {
+  if (catchingUp || Date.now() - lastCatchUp < 10 * 60 * 1000) return;
+  catchingUp = true;
+  lastCatchUp = Date.now();
+  catchUpAutoStarts()
+    .then((r) => { if (r.started) logger.info(`[quality-auto] catch-up opened ${r.started} inspection(s) for late-entered PO(s)`); })
+    .catch((err) => logger.error('[quality-auto] catch-up failed', err))
+    .finally(() => { catchingUp = false; });
+}
+
 // ── 2. auto-renew unused links ──────────────────────────────────────────────
 
 export async function renewExpiredLinks(now = new Date()): Promise<{ renewed: number }> {

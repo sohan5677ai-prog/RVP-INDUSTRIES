@@ -51,7 +51,7 @@ import { flagCount, runAiCheck } from '../services/qualityAi.service.js';
 import { lorryCandidates } from '../lib/qualityLorry.js';
 import QRCode from 'qrcode';
 import { bayKey, bayKeyMatches, mintBayToken } from '../lib/qualityBay.js';
-import { maybeRenewLinks } from '../services/qualityAuto.service.js';
+import { maybeRenewLinks, maybeCatchUpAutoStarts } from '../services/qualityAuto.service.js';
 
 async function actorName(req: Request): Promise<string | null> {
   if (!req.user?.userId) return null;
@@ -414,6 +414,7 @@ export async function getQualitySummary(_req: Request, res: Response) {
   // Free Render sleeps through the 03:55 cron; opening this page catches up (at most once per ~day).
   maybeRunQualityRetention();
   maybeRenewLinks();
+  maybeCatchUpAutoStarts();
   const lastRun = await lastRetentionRun();
   res.json({
     counts,

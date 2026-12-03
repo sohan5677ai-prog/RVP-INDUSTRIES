@@ -8,6 +8,7 @@ import {
 } from '../schemas/purchase.schema.js';
 import { computeFY, derivePartyPrefix, formatPoNumber, normalizeSeriesKey, releasePoSerial, reservePoSerials } from '../lib/poNumber.js';
 import { whatsappService } from '../services/whatsapp.service.js';
+import { maybeCatchUpAutoStarts } from '../services/qualityAuto.service.js';
 import { clearCache } from '../lib/cache.js';
 import { nextRequirementCode } from '../lib/lorryCode.js';
 
@@ -120,6 +121,11 @@ export async function createPurchaseOrder(req: Request, res: Response) {
   clearCache('unified_stock_engine');
 
   res.status(201).json(createdPOs[0]);
+
+  // A lorry of this party may already be on the scale, weighed in before this
+  // PO existed: open its quality inspection now instead of waiting for the next
+  // one. Fire-and-forget, throttled, never affects the PO.
+  maybeCatchUpAutoStarts();
 }
 
 export async function bulkCreatePurchaseOrders(req: Request, res: Response) {
@@ -200,6 +206,7 @@ export async function bulkCreatePurchaseOrders(req: Request, res: Response) {
   clearCache('unified_stock_engine');
 
   res.json({ results });
+  maybeCatchUpAutoStarts();
 }
 
 export async function updatePurchaseOrder(req: Request, res: Response) {

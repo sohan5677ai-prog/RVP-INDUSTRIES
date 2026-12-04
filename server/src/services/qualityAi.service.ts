@@ -1,6 +1,7 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
+import { createGeminiClient } from '../lib/geminiClient.js';
 import { logger } from '../lib/logger.js';
 import sharp from '../lib/sharpInstance.js';
 import { SHOT_SLOTS } from '../lib/qualityRules.js';
@@ -33,7 +34,7 @@ let client: GoogleGenAI | null = null;
 function gemini(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
-  if (!client) client = new GoogleGenAI({ apiKey });
+  if (!client) client = createGeminiClient(apiKey);
   return client;
 }
 

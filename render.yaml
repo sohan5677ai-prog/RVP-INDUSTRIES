@@ -45,6 +45,12 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      # Gemini goes via the Supabase edge function - Google refuses this
+      # server's address. See supabase/functions/gemini-relay.
+      - key: GEMINI_RELAY_URL
+        sync: false
+      - key: GEMINI_RELAY_SECRET
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM_EMAIL

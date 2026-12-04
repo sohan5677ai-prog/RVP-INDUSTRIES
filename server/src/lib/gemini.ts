@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from '@google/genai';
+import { createGeminiClient } from './geminiClient.js';
 import { HttpError } from './httpError.js';
 import { logger } from './logger.js';
 
@@ -142,7 +143,7 @@ function getClient(): GoogleGenAI {
       'Invoice reading is not configured. Set GEMINI_API_KEY in the server environment.'
     );
   }
-  if (!client) client = new GoogleGenAI({ apiKey });
+  if (!client) client = createGeminiClient(apiKey);
   return client;
 }
 

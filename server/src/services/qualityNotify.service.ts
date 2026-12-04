@@ -186,10 +186,21 @@ export function reportPdfPath(inspectionId: string): string {
 }
 
 /**
- * Render and store the party's PDF report: summary page + every photo the
- * owner ticked (thumbnail if the full photo is past retention).
+ * Where the owner's PREVIEW PDF lives. Kept apart from report.pdf so previewing
+ * (before or after a send) never overwrites the file that actually went out.
+ * Retention clears it alongside report.pdf.
  */
-export async function buildReportPdf(inspectionId: string, galleryUrl: string | null): Promise<string> {
+export function reportDraftPdfPath(inspectionId: string): string {
+  return `${inspectionId}/report_draft.pdf`;
+}
+
+/**
+ * Render and store the party's PDF report: summary page + every photo the
+ * owner ticked (thumbnail if the full photo is past retention). `draft` only
+ * changes where it is stored (report_draft.pdf vs report.pdf) - the content is
+ * the same, so the owner's preview is exactly what the party receives.
+ */
+export async function buildReportPdf(inspectionId: string, galleryUrl: string | null, opts: { draft?: boolean } = {}): Promise<string> {
   const row = await prisma.qualityInspection.findUnique({
     where: { id: inspectionId },
     include: {
@@ -235,7 +246,7 @@ export async function buildReportPdf(inspectionId: string, galleryUrl: string | 
     galleryUrl,
   });
 
-  const path = reportPdfPath(row.id);
+  const path = opts.draft ? reportDraftPdfPath(row.id) : reportPdfPath(row.id);
   await uploadObject(path, pdf, 'application/pdf');
   return path;
 }

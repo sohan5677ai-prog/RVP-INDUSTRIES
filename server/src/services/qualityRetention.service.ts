@@ -101,16 +101,25 @@ export async function runQualityRetention(now = new Date()): Promise<RetentionRe
     }
   }
 
-  // The party PDF ("<id>/report.pdf", ~100 KB) is rebuilt on every send, so
-  // it goes with the videos. Only a recent window is swept: removing an
-  // already-gone object is a no-op, and older ones were swept on earlier nights.
+  // The party PDF ("<id>/report.pdf", ~100 KB) and the owner's preview copy
+  // ("<id>/report_draft.pdf") are rebuilt on demand, so they go with the
+  // videos. Only a recent window is swept: removing an already-gone object is
+  // a no-op, and older ones were swept on earlier nights. Keyed on whichever of
+  // sent/created is set so a previewed-but-never-sent inspection is cleaned too.
   const pdfCutoff = new Date(now.getTime() - cfg.videoDays * 86_400_000);
-  const oldSent = await prisma.qualityInspection.findMany({
-    where: { keepMedia: false, sentToPartyAt: { lt: pdfCutoff, gte: new Date(pdfCutoff.getTime() - 14 * 86_400_000) } },
+  const pdfWindowStart = new Date(pdfCutoff.getTime() - 14 * 86_400_000);
+  const oldPdfs = await prisma.qualityInspection.findMany({
+    where: {
+      keepMedia: false,
+      OR: [
+        { sentToPartyAt: { lt: pdfCutoff, gte: pdfWindowStart } },
+        { status: { in: [...PURGEABLE_STATUSES] }, createdAt: { lt: pdfCutoff, gte: pdfWindowStart } },
+      ],
+    },
     select: { id: true },
     take: 500,
   });
-  if (oldSent.length) await removeObjects(oldSent.map((r) => `${r.id}/report.pdf`));
+  if (oldPdfs.length) await removeObjects(oldPdfs.flatMap((r) => [`${r.id}/report.pdf`, `${r.id}/report_draft.pdf`]));
 
   await recordAudit({
     action: 'quality.retention',

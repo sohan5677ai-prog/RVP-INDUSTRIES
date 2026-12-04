@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  CheckCircle2, ClipboardCheck, Copy, HardDrive, Image as ImageIcon, Link2, Loader2, MessageCircle, Plus, QrCode, RotateCcw, Send, Settings2, ShieldCheck, Trash2, Video, XCircle,
+  CheckCircle2, ClipboardCheck, Copy, FileText, HardDrive, Image as ImageIcon, Link2, Loader2, Lock, MessageCircle, Plus, QrCode, RotateCcw, Send, Settings2, ShieldCheck, Trash2, Video, XCircle,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { PageHeader } from '@/components/PageHeader';
@@ -492,6 +492,9 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
   const [included, setIncluded] = useState<Set<string>>(new Set());
   const [reason, setReason] = useState<{ kind: 'reshoot' | 'reject'; text: string } | null>(null);
   const [viewer, setViewer] = useState<Media | null>(null);
+  // The inspector's ratings are read-only until the owner explicitly clicks
+  // "Override", so a review never silently rewrites what the team recorded.
+  const [overriding, setOverriding] = useState(false);
 
   useEffect(() => {
     if (!d) return;
@@ -501,6 +504,7 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     setDeductionKg(d.deductionKg?.toString() ?? '');
     setDeductionAmount(d.deductionAmount?.toString() ?? '');
     setIncluded(new Set(d.media.filter((m) => m.includeInReport).map((m) => m.id)));
+    setOverriding(false);
   }, [d]);
 
   const n = (v: string) => (v.trim() === '' ? null : Number(v));
@@ -562,6 +566,15 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
       return api<{ url: string | null; draft: boolean }>(`/quality-inspections/${id}/card`, { method: 'POST' });
     },
     onSuccess: (r) => { void detail.refetch(); if (r.url) window.open(r.url, '_blank', 'noopener'); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+  const pdf = useMutation({
+    mutationFn: async () => {
+      // Save first so the PDF shows what is on screen (ratings, ticked photos).
+      if (d && d.status !== 'SENT_TO_PARTY') await api(`/quality-inspections/${id}`, { method: 'PATCH', body: saveBody() });
+      return api<{ url: string | null }>(`/quality-inspections/${id}/report-pdf`, { method: 'POST', timeoutMs: 60_000 });
+    },
+    onSuccess: (r) => { if (r.url) window.open(r.url, '_blank', 'noopener'); else toast.error('Could not open the PDF.'); },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
   const [sendResult, setSendResult] = useState<PartySendResult | null>(null);
@@ -703,19 +716,38 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
 
             <div className="grid gap-6 lg:grid-cols-2">
               <section>
-                <h3 className="mb-2 text-sm font-semibold">Ratings</h3>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">
+                    Ratings <span className="font-normal text-muted-foreground">· {overriding ? 'overriding the inspector' : 'as recorded by the inspector'}</span>
+                  </h3>
+                  {!locked && !waiting && (overriding ? (
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                      onClick={() => { if (d.inspectorRatings) setRatings((r) => ({ ...r, ...d.inspectorRatings })); }}>
+                      <RotateCcw className="mr-1 h-3.5 w-3.5" />Reset to inspector
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setOverriding(true)}>
+                      <Settings2 className="mr-1 h-3.5 w-3.5" />Override
+                    </Button>
+                  ))}
+                </div>
                 <div className="space-y-2">
                   {d.parameters.filter((p) => p.active).map((p) => {
                     const orig = d.inspectorRatings?.[p.key];
+                    const editable = !locked && overriding;
                     return (
                       <div key={p.key} className="space-y-1">
                         <div className="flex items-center justify-between gap-3 text-sm">
                           <span>
                             {p.label} <span className="text-xs text-muted-foreground">×{p.weight} · {p.higherIsBetter === false ? 'lower is better' : 'higher is better'}</span>
-                            {orig !== undefined && orig !== ratings[p.key] && <span className="ml-1 text-xs text-amber-600">(inspector: {orig}%)</span>}
+                            {orig !== undefined && (
+                              <span className={`ml-1 text-xs ${orig !== ratings[p.key] ? 'font-medium text-amber-600' : 'text-muted-foreground'}`}>
+                                inspector: {orig}%{orig !== ratings[p.key] ? ' (overridden)' : ''}
+                              </span>
+                            )}
                           </span>
                           <span className="flex items-center gap-1">
-                            <Input inputMode="numeric" disabled={locked} className="h-8 w-16 text-right tabular-nums"
+                            <Input inputMode="numeric" disabled={!editable} className="h-8 w-16 text-right tabular-nums"
                               value={ratings[p.key] ?? ''}
                               onChange={(e) => {
                                 const raw = e.target.value.replace(/\D/g, '');
@@ -728,15 +760,20 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                             <span className="text-xs text-muted-foreground">%</span>
                           </span>
                         </div>
-                        <input type="range" min={0} max={100} step={5} disabled={locked}
+                        <input type="range" min={0} max={100} step={5} disabled={!editable}
                           value={ratings[p.key] ?? 50}
                           onChange={(e) => setRatings((r) => ({ ...r, [p.key]: Number(e.target.value) }))}
-                          className={`w-full ${ratings[p.key] === undefined ? 'opacity-40' : ''}`}
+                          className={`w-full ${ratings[p.key] === undefined ? 'opacity-40' : ''} ${editable ? '' : 'cursor-not-allowed'}`}
                           style={{ accentColor: ratingColor(ratings[p.key] === undefined ? undefined : p.higherIsBetter === false ? 100 - ratings[p.key] : ratings[p.key]) }} aria-label={p.label} />
                       </div>
                     );
                   })}
                 </div>
+                {!locked && !waiting && !overriding && (
+                  <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+                    <Lock className="h-3 w-3" /> Inspector's ratings are locked. Click Override to change them.
+                  </p>
+                )}
                 {d.inspectorRemarks && (
                   <p className="mt-3 rounded-md bg-muted/50 p-2 text-sm"><b>Inspector:</b> {d.inspectorRemarks}</p>
                 )}
@@ -778,11 +815,15 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
               </section>
             </div>
 
-            {(d.status === 'APPROVED' || d.status === 'SENT_TO_PARTY' || d.reportCardUrl || d.sends.length > 0) && (
+            {(d.status === 'SUBMITTED' || d.status === 'APPROVED' || d.status === 'SENT_TO_PARTY' || d.reportCardUrl || d.sends.length > 0) && (
               <section className="space-y-3 rounded-lg border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold">Report card &amp; WhatsApp</h3>
+                  <h3 className="text-sm font-semibold">Report &amp; WhatsApp</h3>
                   <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" disabled={pdf.isPending || d.score === null} onClick={() => pdf.mutate()}>
+                      {pdf.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}
+                      {d.status === 'SENT_TO_PARTY' ? 'View PDF report' : 'Preview PDF report'}
+                    </Button>
                     <Button size="sm" variant="outline" disabled={card.isPending || d.score === null} onClick={() => card.mutate()}>
                       {card.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ImageIcon className="mr-1.5 h-4 w-4" />}Preview card
                     </Button>

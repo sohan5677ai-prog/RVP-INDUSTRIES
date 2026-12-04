@@ -31,6 +31,7 @@ import {
   linkStockIns,
   listParameters,
   newToken,
+  normaliseLorry,
   removeObjects,
   scoreFor,
   signedUrls,
@@ -40,6 +41,7 @@ import {
   RELATED_TYPE,
   alertOwnersSubmitted,
   buildReportCard,
+  buildReportPdf,
   sendReportToParty,
   sendUploadLink,
   type SendOutcome,
@@ -621,6 +623,66 @@ export async function previewReportCard(req: Request, res: Response) {
   const path = await buildReportCard(row.id, { draft });
   const urls = await signedUrls([path]);
   res.json({ url: urls.get(path) ?? null, draft });
+}
+
+/**
+ * POST /quality-inspections/:id/report-pdf - build the party PDF and return a
+ * signed URL so the owner can open the real report in-app (Quality page and the
+ * Verification screen). Always written to the preview path, so it never
+ * overwrites the PDF that was actually sent to the party.
+ */
+export async function previewReportPdf(req: Request, res: Response) {
+  const row = await loadOwned(String(req.params.id));
+  if (row.score === null) throw new HttpError(400, 'Every parameter needs a rating first.');
+  const path = await buildReportPdf(row.id, null, { draft: true });
+  const urls = await signedUrls([path]);
+  res.json({ url: urls.get(path) ?? null });
+}
+
+/**
+ * GET /quality-inspections/for-stockin/:stockInId - the latest non-rejected
+ * inspection for a stocked-in lorry (null if none), so the Verification screen
+ * can show its grade and offer to view/send the report. Links lazily by
+ * PO + lorry when the inspection predates the stock-in row.
+ */
+export async function getInspectionForStockIn(req: Request, res: Response) {
+  const stockInId = String(req.params.stockInId);
+  let row = await prisma.qualityInspection.findFirst({
+    where: { stockInId, status: { not: 'REJECTED' } },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, status: true, score: true, grade: true, sentToPartyAt: true, damagedBags: true, deductionKg: true, deductionAmount: true, party: { select: { name: true, phone: true } } },
+  });
+  if (!row) {
+    // Unloading precedes the stock-in, so an inspection may not be linked yet:
+    // match it by the stock-in's PO + normalised lorry number.
+    const si = await prisma.stockIn.findUnique({ where: { id: stockInId }, select: { purchaseOrderId: true, lorryNumber: true } });
+    if (si) {
+      const cands = await prisma.qualityInspection.findMany({
+        where: { purchaseOrderId: si.purchaseOrderId, status: { not: 'REJECTED' } },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, lorryNumber: true, stockInId: true, status: true, score: true, grade: true, sentToPartyAt: true, damagedBags: true, deductionKg: true, deductionAmount: true, party: { select: { name: true, phone: true } } },
+      });
+      const hit = cands.find((c) => normaliseLorry(c.lorryNumber) === normaliseLorry(si.lorryNumber));
+      if (hit) {
+        if (!hit.stockInId) await prisma.qualityInspection.update({ where: { id: hit.id }, data: { stockInId } }).catch(() => {});
+        const { lorryNumber: _l, stockInId: _s, ...rest } = hit;
+        row = rest;
+      }
+    }
+  }
+  if (!row) return void res.json(null);
+  res.json({
+    id: row.id,
+    status: row.status,
+    score: row.score,
+    grade: row.grade,
+    sentToPartyAt: row.sentToPartyAt,
+    damagedBags: row.damagedBags,
+    deductionKg: row.deductionKg,
+    deductionAmount: row.deductionAmount === null ? null : Number(row.deductionAmount),
+    partyName: row.party.name,
+    partyPhone: row.party.phone,
+  });
 }
 
 /** POST /quality-inspections/:id/send-to-party - report card + gallery link, then the video. */

@@ -1,13 +1,16 @@
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Segmented } from '@/components/ui/segmented';
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { usePagedRows } from '@/lib/usePagedRows';
 
 /**
- * Supplier quality history: every supplier's track record from their
- * inspected lorries (rejected inspections excluded), worst average first.
+ * Supplier quality leaderboard: every supplier ranked by their average quality
+ * score across inspected lorries (rejected inspections excluded). Rank #1 is
+ * always the best supplier; the Best/Worst toggle only flips the display order.
  * Shown as the "Suppliers" view on Quality Inspections.
  */
 
@@ -30,15 +33,36 @@ function trendCell(t: number | null) {
   return { text: '0', cls: '' };
 }
 
+type RankedRow = SupplierRow & { rank: number };
+
 export default function QualitySuppliers() {
   const q = useQuery({ queryKey: ['quality-suppliers'], queryFn: () => api<SupplierRow[]>('/quality-inspections/suppliers') });
-  const paged = usePagedRows(q.data, 50);
+  const [order, setOrder] = useState<'best' | 'worst'>('best');
+
+  // Rank #1 is always the best average; the server sends worst-first, so rank
+  // off a best-first copy and only flip the visible order with the toggle.
+  const ranked = useMemo<RankedRow[]>(() => {
+    const best = [...(q.data ?? [])].sort((a, b) => b.avgScore - a.avgScore || b.lorries - a.lorries);
+    const withRank = best.map((r, i) => ({ ...r, rank: i + 1 }));
+    return order === 'best' ? withRank : [...withRank].reverse();
+  }, [q.data, order]);
+  const paged = usePagedRows(ranked, 50);
 
   return (
     <div className="rounded-xl border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+        <h3 className="text-sm font-semibold">Supplier quality ranking</h3>
+        <Segmented
+          size="sm"
+          options={[{ label: 'Best first', value: 'best' }, { label: 'Worst first', value: 'worst' }]}
+          value={order}
+          onValueChange={(v) => setOrder(v as 'best' | 'worst')}
+        />
+      </div>
       <Table>
         <TableHeader>
           <TableRow>
+            <TableHead className="w-12 text-right">#</TableHead>
             <TableHead>Supplier</TableHead>
             <TableHead className="text-right">Lorries</TableHead>
             <TableHead className="text-right">Avg score</TableHead>
@@ -51,15 +75,16 @@ export default function QualitySuppliers() {
         </TableHeader>
         <TableBody>
           {q.isLoading && (
-            <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></TableCell></TableRow>
+            <TableRow><TableCell colSpan={9} className="py-10 text-center text-muted-foreground"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></TableCell></TableRow>
           )}
           {q.data?.length === 0 && (
-            <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">No scored inspections yet.</TableCell></TableRow>
+            <TableRow><TableCell colSpan={9} className="py-10 text-center text-muted-foreground">No scored inspections yet.</TableCell></TableRow>
           )}
           {paged.pageRows.map((r) => {
             const trend = trendCell(r.trend);
             return (
               <TableRow key={r.partyId}>
+                <TableCell className="text-right tabular-nums font-semibold text-muted-foreground">{r.rank}</TableCell>
                 <TableCell className="font-medium">{r.partyName}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.lorries}</TableCell>
                 <TableCell className="text-right">

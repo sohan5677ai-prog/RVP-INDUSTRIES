@@ -21,6 +21,7 @@ import { marketInsights } from '../services/marketInsights.service.js';
 import { DEFAULT_ALERT_IDS, describeRule } from '../services/marketAlert.service.js';
 import { forecastView } from '../services/marketForecast.service.js';
 import { addDays } from '../lib/marketForecast.js';
+import { landedPricePerKg } from '../lib/calc.js';
 import { composeDigest, runWeeklyDigest } from '../services/marketDigest.service.js';
 import { destinationRatesFor } from '../services/pappuDestination.service.js';
 
@@ -59,9 +60,18 @@ function dailyWeighted(rows: Array<{ at: Date; rate: number; kg: number }>) {
 
 /**
  * Our own black-seed buying (POs) and pappu selling (sale orders), per day.
- * Pappu selling is the ex-factory net-back (rate − booked freight/kg), the same
- * basis as the typed white-pappu price; `sellingByDest` keeps each
- * destination's delivered rate for that destination's chart.
+ *
+ * Both sides are expressed at our own factory gate, so buying and selling are
+ * comparable with the typed market prices:
+ *  - Black seed BUYING is the DELIVERED (landed-at-mill) price. A DELIVERY-priced
+ *    PO already quotes that. A BASE-priced PO is quoted at the supplier's gate,
+ *    so its inward freight (Purchase.freightCharge, spread over the vehicle or
+ *    this arrival's net) is added - base + freight/kg - exactly as the Order
+ *    Planner bands it. Freight is only known once a lorry arrives; a BASE PO not
+ *    yet stocked in shows at base until it does (a re-run then lands it).
+ *  - Pappu SELLING is the ex-factory net-back (sale rate − that order's own
+ *    booked freight/kg), the same basis as the typed white-pappu price.
+ * `sellingByDest` keeps each destination's delivered rate for that destination's chart.
  */
 async function ownTradeAverages() {
   const [pos, sales] = await Promise.all([
@@ -69,13 +79,36 @@ async function ownTradeAverages() {
       // Unfixed-contract lorries sit at the floor rate, and KNM batches are
       // synthetic rows - neither is a market buy.
       where: { status: { not: 'CANCELLED' }, unfixedContractId: null, createdBy: { not: 'KNM_BATCH' } },
-      select: { poDate: true, pricePerKg: true, tonnageKg: true },
+      select: {
+        poDate: true,
+        pricePerKg: true,
+        tonnageKg: true,
+        priceType: true,
+        stockIns: { select: { purchase: { select: { netWeightKg: true, freightCharge: true, freightTonnageKg: true } } } },
+      },
     }),
     prisma.saleOrder.findMany({
       where: { product: 'PAPPU' },
       select: { saleDate: true, ratePerKg: true, tonnageKg: true, freightCharge: true, priceType: true, destination: true },
     }),
   ]);
+  // Landed black-seed price per PO: BASE adds its arrivals' inward freight/kg
+  // (weighted by each arrival's net), DELIVERY (and a not-yet-arrived BASE) is
+  // taken at the PO price as entered.
+  const buyRows: Array<{ at: Date; rate: number; kg: number }> = [];
+  for (const p of pos) {
+    const base = Number(p.pricePerKg);
+    const arrivals = p.priceType === 'BASE' ? p.stockIns.filter((s) => s.purchase && s.purchase.netWeightKg > 0) : [];
+    if (arrivals.length) {
+      for (const s of arrivals) {
+        const pu = s.purchase!;
+        const basisKg = pu.freightTonnageKg || pu.netWeightKg;
+        buyRows.push({ at: p.poDate, rate: landedPricePerKg(base, basisKg, Number(pu.freightCharge) || 0), kg: pu.netWeightKg });
+      }
+    } else {
+      buyRows.push({ at: p.poDate, rate: base, kg: p.tonnageKg });
+    }
+  }
   const netBack = (s: (typeof sales)[number]) =>
     Number(s.ratePerKg) - (s.priceType === 'BASE' || s.tonnageKg <= 0 ? 0 : Number(s.freightCharge) / s.tonnageKg);
   // Filed under the lane's display name, so "Barshi - 1" and "Barshi" are one series.
@@ -88,7 +121,7 @@ async function ownTradeAverages() {
     byDest.set(name, [...(byDest.get(name) ?? []), s]);
   }
   return {
-    buying: dailyWeighted(pos.map((p) => ({ at: p.poDate, rate: Number(p.pricePerKg), kg: p.tonnageKg }))),
+    buying: dailyWeighted(buyRows),
     selling: dailyWeighted(sales.map((s) => ({ at: s.saleDate, rate: netBack(s), kg: s.tonnageKg }))),
     sellingByDest: Object.fromEntries(
       [...byDest.entries()].map(([d, list]) => [d, dailyWeighted(list.map((s) => ({ at: s.saleDate, rate: Number(s.ratePerKg), kg: s.tonnageKg })))])

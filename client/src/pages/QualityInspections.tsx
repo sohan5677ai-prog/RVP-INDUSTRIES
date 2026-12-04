@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  CheckCircle2, ClipboardCheck, Copy, FileText, HardDrive, Image as ImageIcon, Link2, Loader2, Lock, MessageCircle, Plus, QrCode, RotateCcw, Send, Settings2, ShieldCheck, Trash2, Video, XCircle,
+  CheckCircle2, ClipboardCheck, Copy, FileText, HardDrive, Link2, Loader2, Lock, MessageCircle, Plus, QrCode, RotateCcw, Send, Settings2, ShieldCheck, Trash2, Video, XCircle,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { PageHeader } from '@/components/PageHeader';
@@ -505,6 +505,7 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     setDeductionAmount(d.deductionAmount?.toString() ?? '');
     setIncluded(new Set(d.media.filter((m) => m.includeInReport).map((m) => m.id)));
     setOverriding(false);
+    setPdfUrl(null);
   }, [d]);
 
   const n = (v: string) => (v.trim() === '' ? null : Number(v));
@@ -559,22 +560,20 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
-  const card = useMutation({
-    mutationFn: async () => {
-      // Save first so the card shows what is on screen.
-      if (d && d.status !== 'SENT_TO_PARTY') await api(`/quality-inspections/${id}`, { method: 'PATCH', body: saveBody() });
-      return api<{ url: string | null; draft: boolean }>(`/quality-inspections/${id}/card`, { method: 'POST' });
-    },
-    onSuccess: (r) => { void detail.refetch(); if (r.url) window.open(r.url, '_blank', 'noopener'); },
-    onError: (e) => toast.error(getErrorMessage(e)),
-  });
+  // The generated PDF's signed URL. Kept in state so there is always a visible
+  // link to click: a plain window.open after the request is often pop-up blocked.
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const pdf = useMutation({
     mutationFn: async () => {
       // Save first so the PDF shows what is on screen (ratings, ticked photos).
       if (d && d.status !== 'SENT_TO_PARTY') await api(`/quality-inspections/${id}`, { method: 'PATCH', body: saveBody() });
       return api<{ url: string | null }>(`/quality-inspections/${id}/report-pdf`, { method: 'POST', timeoutMs: 60_000 });
     },
-    onSuccess: (r) => { if (r.url) window.open(r.url, '_blank', 'noopener'); else toast.error('Could not open the PDF.'); },
+    onSuccess: (r) => {
+      setPdfUrl(r.url ?? null);
+      if (r.url) window.open(r.url, '_blank', 'noopener'); // may be blocked; the link below always works
+      else toast.error('Could not open the PDF.');
+    },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
   const [sendResult, setSendResult] = useState<PartySendResult | null>(null);
@@ -824,9 +823,12 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                       {pdf.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}
                       {d.status === 'SENT_TO_PARTY' ? 'View PDF report' : 'Preview PDF report'}
                     </Button>
-                    <Button size="sm" variant="outline" disabled={card.isPending || d.score === null} onClick={() => card.mutate()}>
-                      {card.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ImageIcon className="mr-1.5 h-4 w-4" />}Preview card
-                    </Button>
+                    {pdfUrl && (
+                      <a href={pdfUrl} target="_blank" rel="noreferrer"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-3 text-sm font-medium text-primary hover:bg-primary/10">
+                        <FileText className="h-4 w-4" /> Open PDF ↗
+                      </a>
+                    )}
                     <Button size="sm" disabled={send.isPending || !(d.status === 'APPROVED' || d.status === 'SENT_TO_PARTY')}
                       onClick={() => {
                         const again = d.status === 'SENT_TO_PARTY';
@@ -848,11 +850,6 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                   </div>
                 )}
                 <div className="flex gap-3">
-                  {d.reportCardUrl && (
-                    <a href={d.reportCardUrl} target="_blank" rel="noreferrer" className="shrink-0">
-                      <img src={d.reportCardUrl} alt="Report card" className="h-36 rounded border object-cover" />
-                    </a>
-                  )}
                   {d.sends.length > 0 && (
                     <ul className="min-w-0 flex-1 space-y-1 text-xs">
                       {d.sends.map((s) => (

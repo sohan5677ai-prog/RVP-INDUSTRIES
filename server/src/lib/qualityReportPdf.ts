@@ -203,35 +203,36 @@ export async function renderQualityReportPdf(input: ReportPdfInput): Promise<Buf
     /* -- quality assessment table ----------------------------------------- */
     use('bold', 9.5, INK).text('Quality Assessment', LEFT, y);
     y = doc.y + 5;
-    const col = { param: LEFT, reading: LEFT + W * 0.36, better: LEFT + W * 0.5, quality: LEFT + W * 0.66 };
-    const qualW = RIGHT - col.quality;
+    const col = { param: LEFT, better: LEFT + W * 0.42, reading: LEFT + W * 0.58 };
+    const readW = RIGHT - col.reading;
     const rowH = 22;
     fill(LEFT, y, W, 18, BAND);
     const th = (t: string, x: number, w: number, align: 'left' | 'right' | 'center' = 'left') =>
       use('bold', 6.8, '#ffffff').text(t.toUpperCase(), x + 7, y + 6, { width: w - 14, align, characterSpacing: 0.8, lineBreak: false });
-    th('Parameter', col.param, col.reading - col.param);
-    th('Reading', col.reading, col.better - col.reading, 'right');
-    th('Better when', col.better, col.quality - col.better, 'center');
-    th('Quality', col.quality, qualW);
+    th('Parameter', col.param, col.better - col.param);
+    th('Better when', col.better, col.reading - col.better, 'center');
+    th('Reading', col.reading, readW);
     y += 18;
     input.ratings.forEach((r, i) => {
       if (i % 2 === 1) fill(LEFT, y, W, rowH, ZEBRA);
+      // The number and bar length show the ACTUAL reading measured at unloading
+      // (e.g. 10% holes), so a clean load reads as a short bar. Quality (higher =
+      // better) only decides the bar COLOUR, so good is always green.
       const q = r.value === null ? null : r.higherIsBetter ? r.value : 100 - r.value;
       const ty = y + 7;
-      use('semi', 8.6, INK).text(r.label, col.param + 7, ty, { width: col.reading - col.param - 14, lineBreak: false });
-      use('bold', 8.6, INK).text(r.value === null ? '-' : `${r.value}%`, col.reading + 7, ty, { width: col.better - col.reading - 14, align: 'right', lineBreak: false });
-      use('body', 7.6, SUB).text(r.higherIsBetter ? 'Higher' : 'Lower', col.better + 7, ty + 0.6, { width: col.quality - col.better - 14, align: 'center', lineBreak: false });
-      const barX = col.quality + 7;
-      const barW = qualW - 14 - 34;
+      use('semi', 8.6, INK).text(r.label, col.param + 7, ty, { width: col.better - col.param - 14, lineBreak: false });
+      use('body', 7.6, SUB).text(r.higherIsBetter ? 'Higher' : 'Lower', col.better + 7, ty + 0.6, { width: col.reading - col.better - 14, align: 'center', lineBreak: false });
+      const barX = col.reading + 7;
+      const barW = readW - 14 - 34;
       doc.roundedRect(barX, y + 8, barW, 6, 3).fill(LINE);
-      if (q !== null && q > 0) doc.roundedRect(barX, y + 8, Math.max(6, (barW * q) / 100), 6, 3).fill(qualityColor(q));
-      use('bold', 8.2, q === null ? MUTED : qualityColor(q)).text(q === null ? '-' : `${q}%`, barX + barW + 4, ty, { width: 30, align: 'right', lineBreak: false });
+      if (r.value !== null && r.value > 0) doc.roundedRect(barX, y + 8, Math.max(6, (barW * r.value) / 100), 6, 3).fill(q === null ? MUTED : qualityColor(q));
+      use('bold', 8.2, q === null ? MUTED : qualityColor(q)).text(r.value === null ? '-' : `${r.value}%`, barX + barW + 4, ty, { width: 30, align: 'right', lineBreak: false });
       y += rowH;
     });
     hline(y, HAIR, 0.6);
     y += 5;
     use('body', 6.8, MUTED).text(
-      'Reading = what was measured at unloading. Quality = the reading where higher is better, or 100 - reading where lower is better (e.g. holes/damage, dust). Score = weighted average of quality.',
+      'Reading = what was actually measured at unloading (e.g. 10% holes, 15% dust). The bar is green when the load is good - a short bar is better where lower is better, a longer bar is better where higher is better. Score = weighted average of quality.',
       LEFT, y, { width: W },
     );
     y = doc.y + 12;

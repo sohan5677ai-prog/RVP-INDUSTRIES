@@ -48,6 +48,10 @@ function lazyWithPreload(paths: string | string[], importFn: () => Promise<any>)
 
 const Login = lazyWithPreload('/login', () => import('@/pages/Login'));
 const KataCabin = lazyWithPreload('/kata-cabin', () => import('@/pages/KataCabin'));
+const QualityInspect = lazy(() => import('@/pages/QualityInspect'));
+const QualityReport = lazy(() => import('@/pages/QualityReport'));
+const QualityBay = lazy(() => import('@/pages/QualityBay'));
+const QualityInspections = lazyWithPreload('/quality-inspections', () => import('@/pages/QualityInspections'));
 const ForgotPassword = lazyWithPreload('/forgot-password', () => import('@/pages/ForgotPassword'));
 const ResetPassword = lazyWithPreload('/reset-password', () => import('@/pages/ResetPassword'));
 const Home = lazyWithPreload('/', () => import('@/pages/Home'));
@@ -162,6 +166,9 @@ export default function App() {
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/kata-cabin" element={<KataCabin />} />
+                <Route path="/qc/bay/:key" element={<QualityBay />} />
+                <Route path="/qc/:token" element={<QualityInspect />} />
+                <Route path="/qr/:token" element={<QualityReport />} />
                 <Route element={<ProtectedRoute />}>
                   <Route element={<PasswordChangeBoundary />}>
                   <Route element={<MaintenanceBoundary />}>
@@ -196,6 +203,7 @@ export default function App() {
                         <Route path="/private-loans" element={<PrivateLoans />} />
                         <Route path="/unfixed-contracts" element={<UnfixedContracts />} />
                         <Route path="/market-prices" element={<MarketPrices />} />
+                        <Route path="/quality-inspections" element={<QualityInspections />} />
                         <Route path="/sale-orders" element={<SaleOrders />} />
                         <Route path="/sale-contracts" element={<SaleContracts />} />
                         <Route path="/sales/loading-calendar" element={<LoadingCalendar />} />

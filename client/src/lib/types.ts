@@ -838,6 +838,10 @@ export interface CompanyProfile {
   alertRecipients?: string | null;
   whatsappTestMode?: boolean;
   whatsappTestNumber?: string | null;
+  // Self mode: when ON, every message to an external recipient (parties, brokers,
+  // drivers, hamali, transporters) is redirected to the owner number; owner /
+  // internal alerts still reach their real recipients. Toggled from the top bar.
+  whatsappSelfMode?: boolean;
   // Owner daily digest on/off toggles (Settings -> WhatsApp -> Owner Daily Messages).
   ownerDuesDigestEnabled?: boolean;
   ownerDueTodayDigestEnabled?: boolean;

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ReceiptText, BadgeCheck, RotateCcw, ShieldCheck, Scale, Calculator, Clock, Loader2 } from 'lucide-react';
+import { ReceiptText, BadgeCheck, RotateCcw, ShieldCheck, Scale, Calculator, Clock, Loader2, Send, FileText } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import type { CompanyProfile, Purchase, WeightVerification } from '@/lib/types';
 import { kg, rupees, shortDate } from '@/lib/format';
@@ -59,6 +59,21 @@ const ADJUSTMENT_MODES: QualityAdjustmentMode[] = ['WEIGHT', 'PRICE', 'AMOUNT', 
 function unitOf(mode: QualityAdjustmentMode) {
   return mode === 'WEIGHT' ? '(kg)' : mode === 'PRICE' ? '(₹/kg)' : '(₹)';
 }
+
+/** The lorry's quality inspection, if one exists, as the Verification dialog shows it. */
+type QualityStatus = 'AWAITING_UPLOAD' | 'RESHOOT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'SENT_TO_PARTY';
+interface QualityLink {
+  id: string; status: QualityStatus; score: number | null; grade: string | null; sentToPartyAt: string | null;
+  damagedBags: number | null; deductionKg: number | null; deductionAmount: number | null;
+  partyName: string; partyPhone: string | null;
+}
+const QUALITY_GRADE_CLS: Record<string, string> = {
+  A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-500 text-white', D: 'bg-red-600 text-white',
+};
+const QUALITY_STATUS_LABEL: Record<QualityStatus, string> = {
+  AWAITING_UPLOAD: 'awaiting upload', RESHOOT: 're-shoot', SUBMITTED: 'to review',
+  APPROVED: 'approved', REJECTED: 'rejected', SENT_TO_PARTY: 'sent to party',
+};
 
 function getCalculationDetails(p: PurchaseRow) {
   if (!p.stockIn || !p.stockIn.purchaseOrder) return null;
@@ -153,6 +168,24 @@ export default function Verification() {
   const { data: company } = useQuery({
     queryKey: ['company'],
     queryFn: () => api<CompanyProfile>('/settings/company'),
+  });
+
+  // The quality inspection for the lorry being verified (null if none), so the
+  // owner can view the PDF report and send it to the party from right here.
+  const quality = useQuery({
+    queryKey: ['quality-for-stockin', selectedPurchase?.stockInId],
+    queryFn: () => api<QualityLink | null>(`/quality-inspections/for-stockin/${selectedPurchase!.stockInId}`),
+    enabled: open && !!selectedPurchase?.stockInId,
+  });
+  const viewQualityPdf = useMutation({
+    mutationFn: (qid: string) => api<{ url: string | null }>(`/quality-inspections/${qid}/report-pdf`, { method: 'POST', timeoutMs: 60_000 }),
+    onSuccess: (r) => { if (r.url) window.open(r.url, '_blank', 'noopener'); else toast.error('Could not open the PDF.'); },
+    onError: (e: Error) => toast.error(getErrorMessage(e)),
+  });
+  const sendQuality = useMutation({
+    mutationFn: (qid: string) => api(`/quality-inspections/${qid}/send-to-party`, { method: 'POST', timeoutMs: 120_000 }),
+    onSuccess: () => { toast.success('Quality report sent to the party'); void quality.refetch(); },
+    onError: (e: Error) => toast.error(getErrorMessage(e)),
   });
 
   const verifyMutation = useMutation({
@@ -769,6 +802,60 @@ export default function Verification() {
                   </div>
                 </div>
               </div>
+
+              {/* Quality inspection report for this lorry */}
+              {selectedPurchase.stockInId && (
+                <div className="space-y-2 border-t pt-3">
+                  <h3 className="text-sm font-semibold flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-muted-foreground" /> Quality report</h3>
+                  {quality.isLoading ? (
+                    <p className="text-xs text-muted-foreground">Checking for an inspection…</p>
+                  ) : !quality.data ? (
+                    <p className="text-xs text-muted-foreground italic">No quality inspection for this lorry.</p>
+                  ) : (
+                    <div className="rounded-lg border p-3 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex items-center gap-2">
+                          {quality.data.grade && (
+                            <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${QUALITY_GRADE_CLS[quality.data.grade] ?? ''}`}>{quality.data.grade}</span>
+                          )}
+                          <span className="tabular-nums font-semibold text-foreground">{quality.data.score ?? '-'} / 100</span>
+                          <span className="text-muted-foreground">· {QUALITY_STATUS_LABEL[quality.data.status]}</span>
+                        </span>
+                        {quality.data.sentToPartyAt && <span className="text-emerald-600 font-medium">Sent {shortDate(quality.data.sentToPartyAt)}</span>}
+                      </div>
+                      {(quality.data.damagedBags || quality.data.deductionAmount) ? (
+                        <p className="text-muted-foreground">
+                          {quality.data.damagedBags ? `${quality.data.damagedBags} bag(s) with damage / holes` : ''}
+                          {quality.data.deductionAmount ? `${quality.data.damagedBags ? ' · ' : ''}deduction ${rupees(quality.data.deductionAmount)}` : ''}
+                        </p>
+                      ) : null}
+                      <div className="flex flex-wrap gap-2 pt-0.5">
+                        {quality.data.status === 'APPROVED' || quality.data.status === 'SENT_TO_PARTY' ? (
+                          <>
+                            <Button size="sm" variant="outline" className="gap-1.5" disabled={viewQualityPdf.isPending}
+                              onClick={() => viewQualityPdf.mutate(quality.data!.id)}>
+                              {viewQualityPdf.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} View PDF
+                            </Button>
+                            <Button size="sm" className="gap-1.5" disabled={sendQuality.isPending}
+                              onClick={() => {
+                                const d = quality.data!;
+                                const again = d.status === 'SENT_TO_PARTY';
+                                if (confirm(`${again ? 'Send again' : 'Send'} the quality report to ${d.partyName}${d.partyPhone ? ` (${d.partyPhone})` : ''} on WhatsApp?${again ? ' The earlier gallery link will stop working.' : ''}`)) sendQuality.mutate(d.id);
+                              }}>
+                              {sendQuality.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                              {quality.data.status === 'SENT_TO_PARTY' ? 'Send again' : 'Send to party'}
+                            </Button>
+                          </>
+                        ) : (
+                          <Button asChild size="sm" variant="outline" className="gap-1.5">
+                            <Link to={`/quality-inspections?open=${quality.data.id}`}>Open in Quality tab to review</Link>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               </div>
             )}
           </div>

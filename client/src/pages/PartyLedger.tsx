@@ -45,6 +45,47 @@ const KIND_META: Record<LedgerKind, { label: string; cls: string }> = {
 
 const TYPE_LABEL: Record<string, string> = { SUPPLIER: 'Supplier', BUYER: 'Buyer', BOTH: 'Supplier & Buyer' };
 
+const QUALITY_GRADE_CLS: Record<string, string> = {
+  A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-500 text-white', D: 'bg-red-600 text-white',
+};
+
+/** A supplier's quality track record, from GET /quality-inspections/suppliers/:partyId. */
+interface PartyQualitySummary {
+  lorries: number; avgScore: number; grade: string; recentGrades: string[];
+}
+
+/**
+ * The party's quality rating badge in the ledger header: average grade + score
+ * from their inspected lorries, with the last few grades. Renders nothing for a
+ * party that has never had a scored inspection (e.g. buyers).
+ */
+function PartyQualityBadge({ partyId }: { partyId: string }) {
+  const q = useQuery({
+    queryKey: ['party-quality', partyId],
+    queryFn: () => api<PartyQualitySummary | null>(`/quality-inspections/suppliers/${partyId}`),
+    staleTime: 60_000,
+  });
+  const s = q.data;
+  if (!s) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs"
+      title={`${s.lorries} inspected lorr${s.lorries === 1 ? 'y' : 'ies'} · average ${s.avgScore}/100`}
+    >
+      <span className="text-muted-foreground">Quality</span>
+      <span className={`rounded px-1.5 font-bold ${QUALITY_GRADE_CLS[s.grade] ?? ''}`}>{s.grade}</span>
+      <span className="tabular-nums font-semibold">{s.avgScore}</span>
+      {s.recentGrades.length > 0 && (
+        <span className="ml-0.5 flex gap-0.5">
+          {s.recentGrades.slice(0, 5).map((g, i) => (
+            <span key={i} className={`flex h-4 w-4 items-center justify-center rounded text-[10px] font-bold ${QUALITY_GRADE_CLS[g] ?? 'bg-muted'}`}>{g}</span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /**
  * What the two WhatsApp reminder buttons may do for this party, computed server-
  * side. Both buttons are hidden unless there is actually something to remind
@@ -482,6 +523,7 @@ function PartyDetail({ partyId, onBack }: { partyId: string; onBack: () => void 
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-2xl font-bold tracking-tight">{party.name}</h1>
                 <Badge variant="outline" className="font-medium">{TYPE_LABEL[party.type] ?? party.type}</Badge>
+                <PartyQualityBadge partyId={party.id} />
               </div>
               <div className="flex flex-wrap gap-x-6 gap-y-1.5 text-sm text-muted-foreground">
                 {(party.phone || party.phone2) && (

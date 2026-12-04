@@ -53,6 +53,7 @@ import {
   ShieldCheck,
   FileSignature,
   LineChart,
+  ClipboardCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth';
@@ -61,6 +62,7 @@ import CommandPalette from '@/components/CommandPalette';
 import ShortcutCheatSheetModal from '@/components/ShortcutCheatSheetModal';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import SupportButton from '@/components/SupportButton';
+import SelfModeToggle from '@/components/SelfModeToggle';
 import FloatingNotesWidget from '@/components/FloatingNotesWidget';
 import DeveloperMaintenanceBanner from '@/components/DeveloperMaintenanceBanner';
 import ScaleTopBarWidget from '@/components/ScaleTopBarWidget';
@@ -110,6 +112,7 @@ const sections: NavSection[] = [
       { to: '/verification', label: 'Verification', icon: BadgeCheck },
       { to: '/unfixed-contracts', label: 'Unfixed Contracts', icon: FileSignature },
       { to: '/market-prices', label: 'Market Prices', icon: LineChart },
+      { to: '/quality-inspections', label: 'Quality Inspections', icon: ClipboardCheck },
     ],
   },
   {
@@ -478,6 +481,7 @@ export default function Layout() {
             </button>
 
             <DeveloperMaintenanceBanner />
+            <SelfModeToggle />
             <ScaleTopBarWidget />
             <SupportButton pageLabel={current?.label ?? 'Home'} />
             <ThemeToggle />

@@ -177,11 +177,19 @@ export default function Verification() {
     queryFn: () => api<QualityLink | null>(`/quality-inspections/for-stockin/${selectedPurchase!.stockInId}`),
     enabled: open && !!selectedPurchase?.stockInId,
   });
-  const viewQualityPdf = useMutation({
-    mutationFn: (qid: string) => api<{ url: string | null }>(`/quality-inspections/${qid}/report-pdf`, { method: 'POST', timeoutMs: 60_000 }),
-    onSuccess: (r) => { if (r.url) window.open(r.url, '_blank', 'noopener'); else toast.error('Could not open the PDF.'); },
-    onError: (e: Error) => toast.error(getErrorMessage(e)),
+  // Build the report PDF and render it inline as the last page of the dialog, so
+  // the owner reviews the actual report while verifying - no separate tab needed.
+  // The signed URL is also offered as a link, for browsers that won't frame a PDF.
+  const qid = quality.data?.id;
+  const canBuildPdf = !!quality.data && quality.data.score != null;
+  const qualityPdf = useQuery({
+    queryKey: ['quality-pdf', qid],
+    queryFn: () => api<{ url: string | null }>(`/quality-inspections/${qid}/report-pdf`, { method: 'POST', timeoutMs: 60_000 }),
+    enabled: open && !!qid && canBuildPdf,
+    staleTime: 5 * 60_000,
+    retry: false,
   });
+  const qualityPdfUrl = qualityPdf.data?.url ?? null;
   const sendQuality = useMutation({
     mutationFn: (qid: string) => api(`/quality-inspections/${qid}/send-to-party`, { method: 'POST', timeoutMs: 120_000 }),
     onSuccess: () => { toast.success('Quality report sent to the party'); void quality.refetch(); },
@@ -812,7 +820,7 @@ export default function Verification() {
                   ) : !quality.data ? (
                     <p className="text-xs text-muted-foreground italic">No quality inspection for this lorry.</p>
                   ) : (
-                    <div className="rounded-lg border p-3 space-y-2 text-xs">
+                    <div className="space-y-3 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="flex items-center gap-2">
                           {quality.data.grade && (
@@ -820,32 +828,48 @@ export default function Verification() {
                           )}
                           <span className="tabular-nums font-semibold text-foreground">{quality.data.score ?? '-'} / 100</span>
                           <span className="text-muted-foreground">· {QUALITY_STATUS_LABEL[quality.data.status]}</span>
+                          {(quality.data.damagedBags || quality.data.deductionAmount) ? (
+                            <span className="text-muted-foreground">
+                              · {quality.data.damagedBags ? `${quality.data.damagedBags} damaged bag(s)` : ''}
+                              {quality.data.deductionAmount ? `${quality.data.damagedBags ? ', ' : ''}deduction ${rupees(quality.data.deductionAmount)}` : ''}
+                            </span>
+                          ) : null}
                         </span>
                         {quality.data.sentToPartyAt && <span className="text-emerald-600 font-medium">Sent {shortDate(quality.data.sentToPartyAt)}</span>}
                       </div>
-                      {(quality.data.damagedBags || quality.data.deductionAmount) ? (
-                        <p className="text-muted-foreground">
-                          {quality.data.damagedBags ? `${quality.data.damagedBags} bag(s) with damage / holes` : ''}
-                          {quality.data.deductionAmount ? `${quality.data.damagedBags ? ' · ' : ''}deduction ${rupees(quality.data.deductionAmount)}` : ''}
-                        </p>
-                      ) : null}
+
+                      {/* The report rendered inline, so it reads as the last page of the dialog. */}
+                      {canBuildPdf ? (
+                        qualityPdf.isPending ? (
+                          <div className="flex h-[70vh] items-center justify-center gap-2 rounded-lg border bg-muted/20 text-muted-foreground">
+                            <Loader2 className="h-4 w-4 animate-spin" /> Building the report…
+                          </div>
+                        ) : qualityPdfUrl ? (
+                          <iframe src={`${qualityPdfUrl}#toolbar=0`} title="Quality report" className="h-[70vh] w-full rounded-lg border bg-white" />
+                        ) : (
+                          <p className="italic text-muted-foreground">Could not build the report PDF.</p>
+                        )
+                      ) : (
+                        <p className="italic text-muted-foreground">The inspection has no score yet, so there is no report to show.</p>
+                      )}
+
                       <div className="flex flex-wrap gap-2 pt-0.5">
+                        {qualityPdfUrl && (
+                          <a href={qualityPdfUrl} target="_blank" rel="noreferrer"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-3 text-sm font-medium text-primary hover:bg-primary/10">
+                            <FileText className="h-4 w-4" /> Open in new tab ↗
+                          </a>
+                        )}
                         {quality.data.status === 'APPROVED' || quality.data.status === 'SENT_TO_PARTY' ? (
-                          <>
-                            <Button size="sm" variant="outline" className="gap-1.5" disabled={viewQualityPdf.isPending}
-                              onClick={() => viewQualityPdf.mutate(quality.data!.id)}>
-                              {viewQualityPdf.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} View PDF
-                            </Button>
-                            <Button size="sm" className="gap-1.5" disabled={sendQuality.isPending}
-                              onClick={() => {
-                                const d = quality.data!;
-                                const again = d.status === 'SENT_TO_PARTY';
-                                if (confirm(`${again ? 'Send again' : 'Send'} the quality report to ${d.partyName}${d.partyPhone ? ` (${d.partyPhone})` : ''} on WhatsApp?${again ? ' The earlier gallery link will stop working.' : ''}`)) sendQuality.mutate(d.id);
-                              }}>
-                              {sendQuality.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                              {quality.data.status === 'SENT_TO_PARTY' ? 'Send again' : 'Send to party'}
-                            </Button>
-                          </>
+                          <Button size="sm" className="gap-1.5" disabled={sendQuality.isPending}
+                            onClick={() => {
+                              const d = quality.data!;
+                              const again = d.status === 'SENT_TO_PARTY';
+                              if (confirm(`${again ? 'Send again' : 'Send'} the quality report to ${d.partyName}${d.partyPhone ? ` (${d.partyPhone})` : ''} on WhatsApp?${again ? ' The earlier gallery link will stop working.' : ''}`)) sendQuality.mutate(d.id);
+                            }}>
+                            {sendQuality.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                            {quality.data.status === 'SENT_TO_PARTY' ? 'Send again' : 'Send to party'}
+                          </Button>
                         ) : (
                           <Button asChild size="sm" variant="outline" className="gap-1.5">
                             <Link to={`/quality-inspections?open=${quality.data.id}`}>Open in Quality tab to review</Link>

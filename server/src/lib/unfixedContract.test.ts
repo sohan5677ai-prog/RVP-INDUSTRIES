@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { advanceCap, autoFixBlocker, effectiveAdvancePct, computeFixing, istDay, daysUntil, exposureAt, finalRateFor, type UnfixedLorry } from './unfixedContract.js';
+import { advanceCap, autoFixBlocker, effectiveAdvancePct, computeFixing, istDay, daysUntil, exposureAt, finalRateFor, onAccountContractId, type UnfixedLorry } from './unfixedContract.js';
 
 // The example deal: 500 t at 27.0405, lorries billed at the PO's 2-decimal 27.04.
 const lorries: UnfixedLorry[] = Array.from({ length: 20 }, (_, i) => ({
@@ -79,5 +79,26 @@ describe('unfixed contract maths', () => {
     it('names the IST day', () => {
       expect(istDay(new Date('2028-03-31T20:00:00Z'))).toBe('2028-04-01');
     });
+  });
+});
+
+describe('on-account payment → contract', () => {
+  const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
+  const deal = { id: 'c1', dealDate: d('2026-11-28'), settled: false };
+  const pick = (over: Partial<Parameters<typeof onAccountContractId>[0]> = {}) =>
+    onAccountContractId({ paymentDate: d('2026-12-02'), contracts: [deal], regularPoDates: [], ...over });
+
+  it('counts towards the one running contract', () => {
+    expect(pick()).toBe('c1');
+    expect(pick({ paymentDate: d('2026-11-28') })).toBe('c1');
+    expect(pick({ regularPoDates: [d('2026-10-01')] })).toBe('c1');
+  });
+
+  it('stays on the party account when it could belong elsewhere', () => {
+    expect(pick({ paymentDate: d('2026-11-27') })).toBeNull();
+    expect(pick({ contracts: [] })).toBeNull();
+    expect(pick({ contracts: [deal, { ...deal, id: 'c2' }] })).toBeNull();
+    expect(pick({ contracts: [{ ...deal, settled: true }] })).toBeNull();
+    expect(pick({ regularPoDates: [d('2026-11-30')] })).toBeNull();
   });
 });

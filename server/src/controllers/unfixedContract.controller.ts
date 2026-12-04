@@ -30,6 +30,7 @@ import {
   istDay,
   daysUntil,
   exposureAt,
+  onAccountContractId,
   type UnfixedLorry,
 } from '../lib/unfixedContract.js';
 import {
@@ -1055,7 +1056,8 @@ export async function runUnfixedDeadlineReminders(now = new Date()): Promise<Rec
 
 /**
  * Over-advance guard for a new SUPPLIER payment. Returns the contract the
- * payment belongs to (explicitly, or through the lorry it pays), and throws a
+ * payment belongs to (explicitly, through the lorry it pays, or - for an
+ * on-account payment - the party's one running contract), and throws a
  * 428 asking for confirmation when it would take the contract past its
  * advance share before the price is fixed.
  */
@@ -1064,6 +1066,7 @@ export async function resolvePaymentContract(args: {
   purchaseId?: string | null;
   partyId?: string | null;
   amount: number;
+  date: Date;
   confirmOverAdvance?: boolean;
 }): Promise<string | null> {
   let contractId = args.unfixedContractId ?? null;
@@ -1073,6 +1076,8 @@ export async function resolvePaymentContract(args: {
       select: { stockIn: { select: { purchaseOrder: { select: { unfixedContractId: true } } } } },
     });
     contractId = p?.stockIn.purchaseOrder.unfixedContractId ?? null;
+  } else if (!contractId && args.partyId) {
+    contractId = await onAccountContract(args.partyId, args.date);
   }
   if (!contractId) return null;
 
@@ -1092,6 +1097,25 @@ export async function resolvePaymentContract(args: {
     );
   }
   return c.id;
+}
+
+async function onAccountContract(partyId: string, paymentDate: Date): Promise<string | null> {
+  const contracts = await prisma.unfixedContract.findMany({ where: { partyId }, include: contractInclude });
+  if (contracts.length === 0) return null;
+  const regular = await prisma.purchaseOrder.findMany({
+    where: { partyId, unfixedContractId: null, status: { not: 'CANCELLED' } },
+    select: { poDate: true },
+  });
+  return onAccountContractId({
+    paymentDate,
+    // A fixed contract keeps taking payments until its balance is cleared.
+    contracts: contracts.map((c) => ({
+      id: c.id,
+      dealDate: c.dealDate,
+      settled: c.status === 'FIXED' && summarize(c, null).balance <= 0.5,
+    })),
+    regularPoDates: regular.map((p) => p.poDate),
+  });
 }
 
 /** Fixed contracts' price differences, for the party ledger and dues. */

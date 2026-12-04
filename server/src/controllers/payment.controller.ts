@@ -349,8 +349,8 @@ export async function createPayment(req: Request, res: Response) {
     throw new HttpError(409, 'An identical payment was just recorded a moment ago. Refresh to confirm before recording it again.');
   }
 
-  // Unfixed-price contract: tie the payment to its contract (directly, or via
-  // the lorry it pays) and warn before it goes past the advance share.
+  // Unfixed-price contract: tie the payment to its contract (directly, via the
+  // lorry it pays, or the party's one running contract) and warn before it goes past the advance share.
   const unfixedContractId =
     data.type === 'SUPPLIER'
       ? await resolvePaymentContract({
@@ -358,6 +358,7 @@ export async function createPayment(req: Request, res: Response) {
           purchaseId: data.purchaseId,
           partyId: data.partyId,
           amount: data.amount,
+          date: data.date,
           confirmOverAdvance: data.confirmOverAdvance,
         })
       : null;

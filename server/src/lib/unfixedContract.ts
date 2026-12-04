@@ -142,3 +142,22 @@ export function autoFixBlocker(
   }
   return null;
 }
+
+/**
+ * Which contract an on-account payment (party only, no lorry, no contract
+ * chosen) belongs to. Only when it is unambiguous: exactly one of the party's
+ * contracts still wants money and had been struck by the payment date, and the
+ * party has no regular (off-contract) PO since that deal. Otherwise null - the
+ * payment stays on the party's account.
+ */
+export function onAccountContractId(args: {
+  paymentDate: Date;
+  contracts: { id: string; dealDate: Date; settled: boolean }[];
+  /** PO dates of the party's live POs that are on no contract. */
+  regularPoDates: Date[];
+}): string | null {
+  const open = args.contracts.filter((c) => !c.settled && istDay(c.dealDate) <= istDay(args.paymentDate));
+  if (open.length !== 1) return null;
+  const since = istDay(open[0].dealDate);
+  return args.regularPoDates.some((d) => istDay(d) >= since) ? null : open[0].id;
+}

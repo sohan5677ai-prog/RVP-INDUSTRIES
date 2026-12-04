@@ -1,4 +1,5 @@
 import { invalidatePayments } from '@/lib/invalidatePayments';
+import { postPaymentWithAdvanceCheck } from '@/lib/unfixedPayment';
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -260,17 +261,11 @@ export default function PaymentsPage() {
       }
       // With a proof screenshot the create goes multipart so the server can
       // persist the file and WhatsApp it to the party; otherwise plain JSON.
-      if (screenshotFile) {
-        const fd = new FormData();
-        for (const [k, v] of Object.entries(fields)) {
-          if (v !== null && v !== undefined) fd.append(k, String(v));
-        }
-        fd.append('screenshot', screenshotFile);
-        return api<Payment>('/payments', { method: 'POST', body: fd, multipart: true });
-      }
-      return api<Payment>('/payments', { method: 'POST', body: fields });
+      // Null = the user declined an unfixed contract's over-advance warning.
+      return postPaymentWithAdvanceCheck<Payment>(fields, screenshotFile);
     },
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      if (!saved) return;
       void invalidatePayments(qc);
       toast.success(editing ? 'Payment updated' : 'Payment recorded successfully');
       setOpen(false);

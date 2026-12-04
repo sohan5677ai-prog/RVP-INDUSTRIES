@@ -5,7 +5,7 @@ import { logger } from '../lib/logger.js';
 import { formatIstDateTime } from '../lib/istDate.js';
 import { deductionLabel, renderQualityCard } from '../lib/qualityReportCard.js';
 import { renderQualityReportPdf } from '../lib/qualityReportPdf.js';
-import { SHOT_SLOTS } from '../lib/qualityRules.js';
+import { SHOT_SLOTS, qualityOf } from '../lib/qualityRules.js';
 import { resolveAlertRecipients, sendWhatsAppTemplate } from './whatsapp.service.js';
 import {
   REPORT_LINK_TTL_MS,
@@ -23,8 +23,10 @@ import {
  * templates (docs/whatsapp-quality-inspection-templates.md).
  *
  *  QC_UPLOAD_LINK   -> hamali team, when a link is minted (create / new link / re-shoot)
- *  QC_OWNER_REVIEW  -> owners (Settings alert list), when the inspector submits
- *  QC_REPORT_PHOTO  -> party, on the owner's "Send to party": rvp_qc_report_doc,
+ *  QC_OWNER_REVIEW  -> owners (Settings alert list), when the inspector submits:
+ *                      the photo card + each parameter rating (image header)
+ *  QC_OWNER_VIDEO   -> owners, right after, carrying each unloading video for review
+ *  QC_REPORT_PHOTO  -> party, on the owner's "Send to party": qc_doc_party,
  *                      a DOCUMENT header carrying the PDF report (every photo) + gallery link
  *  QC_REPORT_VIDEO  -> party, right after, carrying the unloading video
  *
@@ -149,31 +151,69 @@ export async function sendUploadLink(args: { inspectionId: string; lorryNumber: 
   });
 }
 
-/** Owners: "submitted, please review", with the draft card as the image. Never throws. */
+/**
+ * Owners: "submitted, please review" - the photo card with the three parameter
+ * ratings in the body (image header), then each unloading video as its own
+ * message for the owner to watch before approving. Never throws; returns the
+ * review-image outcome (the videos are best-effort and logged).
+ */
 export async function alertOwnersSubmitted(inspectionId: string): Promise<SendOutcome> {
   try {
     const path = await buildReportCard(inspectionId, { draft: true });
     const row = await prisma.qualityInspection.findUnique({
       where: { id: inspectionId },
-      include: { party: { select: { name: true } } },
+      include: {
+        party: { select: { name: true } },
+        purchaseOrder: { select: { poNumber: true } },
+        media: { where: { uploaded: true, purgedAt: null, kind: 'VIDEO' }, orderBy: { createdAt: 'asc' } },
+      },
     });
     if (!row) return { ok: false, error: 'Inspection not found.' };
     const to = await resolveAlertRecipients();
     if (to.length === 0) return { ok: false, error: 'No owner numbers in Settings (alert recipients).' };
     const mediaUrl = await signedMediaUrl(path);
     if (!mediaUrl) return { ok: false, error: 'Could not sign the report card URL.' };
-    return await sendWhatsAppTemplate({
+
+    // Per-parameter quality (0-100, higher is better) for the three parameters
+    // the template names. qualityOf flips the "lower is better" ones (100-reading).
+    const ratings = (row.ratings as Record<string, number>) ?? {};
+    const q = (key: string, higherIsBetter: boolean) =>
+      typeof ratings[key] === 'number' ? String(qualityOf(ratings[key], higherIsBetter)) : '-';
+
+    const po = row.purchaseOrder.poNumber ?? '-';
+    const date = formatIstDateTime(row.submittedAt ?? row.createdAt).split(' ')[0]; // dd-mm-yyyy
+
+    const review = await sendWhatsAppTemplate({
       templateKey: 'QC_OWNER_REVIEW',
       to,
       mediaUrl,
       variables: [
-        // rvp_qc_owner_review: lorry, party, grade, score, bags with damage/holes.
-        row.lorryNumber, row.party.name, row.grade ?? '-', row.score ?? '-', row.damagedBags ?? 0,
+        // qc_owner_check: lorry, party, neatness, holes/damage, dust, grade, score, damaged bags.
+        row.lorryNumber, row.party.name,
+        q('neatness', true), q('holes_damage', false), q('dust', false),
+        row.grade ?? '-', row.score ?? '-', row.damagedBags ?? 0,
         row.id, // button: /quality-inspections?open={{1}}
       ],
       relatedType: RELATED_TYPE,
       relatedId: row.id,
     });
+
+    // Each unloading video as its own message (MP4 <= 16 MB; others stay in-app).
+    const videos = row.media.filter((m) => m.mime === 'video/mp4' && m.bytes <= WA_VIDEO_MAX_BYTES).slice(0, 2);
+    for (const v of videos) {
+      const url = await signedMediaUrl(v.storagePath);
+      if (!url) continue;
+      await sendWhatsAppTemplate({
+        templateKey: 'QC_OWNER_VIDEO',
+        to,
+        mediaUrl: url,
+        variables: [row.party.name, row.lorryNumber, po, date],
+        relatedType: RELATED_TYPE,
+        relatedId: row.id,
+      });
+    }
+
+    return review;
   } catch (err) {
     logger.error(`[quality] owner alert failed for ${inspectionId}`, err);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -330,7 +370,7 @@ export async function sendReportToParty(inspectionId: string, actor: string | nu
             to,
             language: row.party.waLanguage,
             mediaUrl: url,
-            variables: [row.lorryNumber, po, date],
+            variables: [row.party.name, row.lorryNumber, po, date],
             relatedType: RELATED_TYPE,
             relatedId: row.id,
           })

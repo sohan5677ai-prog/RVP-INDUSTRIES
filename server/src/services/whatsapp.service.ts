@@ -143,9 +143,10 @@ export type WaTemplateKey =
   // All but the video end in a dynamic URL button; its value goes LAST in
   // variables_values (Fast2SMS order: header, body, then button variables).
   | 'QC_UPLOAD_LINK' // rvp_qc_upload_link: lorry, PO; button = inspector token
-  | 'QC_OWNER_REVIEW' // rvp_qc_owner_review (image): lorry, party, grade, score, bags, damaged, wet; button = inspection id
-  | 'QC_REPORT_PHOTO' // rvp_qc_report_photo (image): party, lorry, PO, date, grade, score, bags, damaged, wet, deduction, remarks; button = report token
-  | 'QC_REPORT_VIDEO' // rvp_qc_report_video (video): lorry, PO, date
+  | 'QC_OWNER_REVIEW' // qc_owner_check (image): lorry, party, neatness, holes/damage, dust, grade, score, damaged; button = inspection id
+  | 'QC_OWNER_VIDEO' // quality_pics_inspection (video): party, lorry, PO, date - owner's review copy of each unloading video
+  | 'QC_REPORT_PHOTO' // qc_doc_party (document PDF): party, lorry, PO, date, grade, score, damaged, deduction, remarks; button = report token
+  | 'QC_REPORT_VIDEO' // qc_video_party (video): party, lorry, PO, date
   // saleorder_directmsg (Utility, en, no header, 7 vars: buyer, order date, order
   // no, quantity MT, rate /KG, dispatch date, reference). The buyer's copy of a
   // sale order the moment it is booked. Note the template's STATIC labels - the
@@ -195,6 +196,15 @@ const DEFAULT_TEMPLATE_IDS: Partial<Record<WaTemplateKey, string>> = {
   SALE_CONTRACT_MONTHLY: '49007', // sale_contract_monthly
   TRANSPORT_CODE_SHEET: '49008', // rvp_transport_code_sheet
   GST_NOTE: '49010', // e_invoice
+  // Black-seed quality inspection, submitted 2026-12-04 on the shared KNM
+  // number (+917207146094) - PENDING Meta approval. Panel names differ from the
+  // drafted rvp_qc_* (the id is what the code sends on); leave the
+  // FAST2SMS_TMPL_QC_* env vars blank on Render so these defaults apply.
+  // See docs/whatsapp-quality-inspection-templates.md.
+  QC_OWNER_REVIEW: '50174', // qc_owner_check (image): owner photo card + ratings
+  QC_OWNER_VIDEO: '50169', // quality_pics_inspection (video): owner's video copy
+  QC_REPORT_PHOTO: '50176', // qc_doc_party (document): party PDF report
+  QC_REPORT_VIDEO: '50177', // qc_video_party (video): party video
   DISPATCH_PARTY: '26405',
   DISPATCH_PARTY_BROKER: '26406',
   DISPATCH_BROKER: '26407',
@@ -665,6 +675,7 @@ const OWNER_INTERNAL_TEMPLATES: ReadonlySet<WaTemplateKey> = new Set<WaTemplateK
   'SUPPORT_TICKET_TEXT',
   'INTERNAL_KATA_ALERT',
   'QC_OWNER_REVIEW',
+  'QC_OWNER_VIDEO',
   'INBOUND_MESSAGE', // internal "a customer just messaged / market-price reminder" alert
   'MARKET_PRICE_REMINDER', // goes to the internal members to enter the day's prices
 ]);

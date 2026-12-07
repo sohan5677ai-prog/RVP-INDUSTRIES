@@ -161,7 +161,13 @@ export type WaTemplateKey =
   // rvp_sale_contract_month (Utility, no header, 7 vars - PENDING Meta approval,
   // see docs/whatsapp-sale-contract-templates.md): buyer, contract no, product,
   // month, quantity to lift this month MT, lifted so far MT, contract balance MT.
-  | 'SALE_CONTRACT_MONTHLY';
+  | 'SALE_CONTRACT_MONTHLY'
+  // gst_itc_reminder (Utility, en, no header, 5 vars: supplier, bill count,
+  // bill list, GST involved, RVP GSTIN) - GST Hub chaser to a supplier whose
+  // invoices are missing from RVP's GSTR-2B. See docs/whatsapp-gst-hub-templates.md.
+  // Pending Meta approval: until FAST2SMS_TMPL_GST_ITC_REMINDER is set the
+  // send is SKIPPED and the Hub offers the manual WhatsApp button instead.
+  | 'GST_ITC_REMINDER';
 
 const DEFAULT_TEMPLATE_IDS: Partial<Record<WaTemplateKey, string>> = {
   DISPATCH_PARTY: '26405',

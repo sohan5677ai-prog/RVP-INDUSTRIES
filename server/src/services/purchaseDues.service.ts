@@ -30,14 +30,50 @@ interface Bill {
   partyId: string;
   date: number;
   amount: number;
+  /** Set for verified grain purchases, so a caller can find one bill's balance. */
+  stockInId?: string;
 }
 
-export async function computeSupplierDues(): Promise<SupplierDuesPortfolio> {
+export interface SupplierBillLedger {
+  /** Per verified purchase (keyed by stockInId): bill amount and what is still unpaid after FIFO. */
+  bills: Map<string, { amount: number; remaining: number }>;
+  /** Per party: total still unpaid across all its bills. */
+  outstandingByParty: Map<string, number>;
+}
+
+/**
+ * Bill-level view of the same FIFO settlement computeSupplierDues() sums up.
+ * Used by the GST Hub for the 180-day payment rule and the GST hold-back,
+ * where it is advisory (a payment targeted at one bill can jump the queue on
+ * the Purchase Dues page - see the note at the top of this file).
+ */
+export async function computeSupplierBillLedger(): Promise<SupplierBillLedger> {
+  const { billsByParty, paidByParty } = await loadBillsAndPayments();
+  const bills = new Map<string, { amount: number; remaining: number }>();
+  const outstandingByParty = new Map<string, number>();
+  for (const [partyId, partyBills] of billsByParty) {
+    partyBills.sort((a, b) => a.date - b.date);
+    let paidPool = paidByParty.get(partyId) ?? 0;
+    let outstanding = 0;
+    for (const bill of partyBills) {
+      const applied = Math.min(paidPool, bill.amount);
+      paidPool -= applied;
+      const remaining = Math.max(0, bill.amount - applied);
+      outstanding += remaining;
+      if (bill.stockInId) bills.set(bill.stockInId, { amount: bill.amount, remaining });
+    }
+    outstandingByParty.set(partyId, Math.round(outstanding));
+  }
+  return { bills, outstandingByParty };
+}
+
+async function loadBillsAndPayments() {
   const [purchases, dustPurchases, payments, unfixedAdjustments] = await Promise.all([
     prisma.purchase.findMany({
       where: { verification: { isNot: null } },
       select: {
         createdAt: true,
+        stockInId: true,
         stockIn: { select: { arrivalDate: true, purchaseOrder: { select: { partyId: true } } } },
         verification: { select: { totalAmount: true } },
       },
@@ -55,6 +91,7 @@ export async function computeSupplierDues(): Promise<SupplierDuesPortfolio> {
       partyId,
       date: (p.stockIn?.arrivalDate ?? p.createdAt).getTime(),
       amount: Math.round(Number(p.verification.totalAmount)),
+      stockInId: p.stockInId,
     });
   }
   for (const d of dustPurchases) {
@@ -77,6 +114,11 @@ export async function computeSupplierDues(): Promise<SupplierDuesPortfolio> {
     arr.push(b);
     billsByParty.set(b.partyId, arr);
   }
+  return { billsByParty, paidByParty };
+}
+
+export async function computeSupplierDues(): Promise<SupplierDuesPortfolio> {
+  const { billsByParty, paidByParty } = await loadBillsAndPayments();
 
   let totalBilling = 0;
   let totalPayable = 0;

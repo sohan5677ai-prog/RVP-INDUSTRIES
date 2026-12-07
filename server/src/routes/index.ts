@@ -61,6 +61,7 @@ import archiveRoutes from './archive.routes.js';
 import weighbridgeRoutes from './weighbridge.routes.js';
 import deliveryChallanRoutes from './deliveryChallan.routes.js';
 import gstr2bRoutes from './gstr2b.routes.js';
+import gstHubRoutes from './gstHub.routes.js';
 import gpsRoutes from './gps.routes.js';
 import {
   streamCctvHandler,
@@ -263,6 +264,7 @@ router.use('/', archiveRoutes);
 router.use('/weighbridge', weighbridgeRoutes);
 router.use('/delivery-challans', deliveryChallanRoutes);
 router.use('/gstr2b', gstr2bRoutes);
+router.use('/gst-hub', gstHubRoutes);
 router.use('/', gpsRoutes);
 
 router.get('/search', asyncHandler(globalSearch));

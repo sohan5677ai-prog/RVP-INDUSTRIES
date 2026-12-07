@@ -1,0 +1,171 @@
+import { Router, type Request, type Response } from 'express';
+import { asyncHandler } from '../lib/asyncHandler.js';
+import { prisma } from '../lib/prisma.js';
+import { getCompanyProfileRow } from '../controllers/settings.controller.js';
+import { GstPortal, GstPortalError, getGstHubConfig, liveCallsThisMonth, sessionState } from '../services/gstPortal.service.js';
+import {
+  computeBills,
+  summarize,
+  holdbackByParty,
+  sync2b,
+  sync2a,
+  validPeriod,
+  previousPeriod,
+  chaserGroups,
+  chaserText,
+  runChaser,
+  recordManualReminder,
+  checkSupplier,
+  supplierHealthList,
+} from '../services/gstHub.service.js';
+
+/**
+ * GST Hub - /api/gst-hub/*. Reads need tax.view, everything else tax.manage
+ * (see lib/routePermissions.ts). Every call that reaches the GST portal says
+ * so in its name (sync, otp, login, check) because it spends TaxPro credits.
+ */
+const router = Router();
+
+async function userName(req: Request): Promise<string | null> {
+  if (!req.user?.userId) return null;
+  const u = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { name: true } });
+  return u?.name ?? null;
+}
+
+/** Portal errors carry their own status and a message meant for the user. */
+function handle(fn: (req: Request, res: Response) => Promise<unknown>) {
+  return asyncHandler(async (req: Request, res: Response) => {
+    try {
+      await fn(req, res);
+    } catch (e) {
+      if (e instanceof GstPortalError) {
+        res.status(e.status).json({ error: e.message, code: e.code });
+        return;
+      }
+      throw e;
+    }
+  });
+}
+
+function publicConfig(cfg: Awaited<ReturnType<typeof getGstHubConfig>>) {
+  const { authToken: _t, ...rest } = cfg;
+  return rest;
+}
+
+router.get(
+  '/status',
+  handle(async (_req, res) => {
+    const [cfg, company, used, totalCalls, recent, res2] = await Promise.all([
+      getGstHubConfig(),
+      getCompanyProfileRow(),
+      liveCallsThisMonth(),
+      prisma.gstApiCall.count(),
+      prisma.gstApiCall.findMany({ orderBy: { createdAt: 'desc' }, take: 25 }),
+      computeBills(),
+    ]);
+    res.json({
+      config: publicConfig(cfg),
+      session: sessionState(cfg),
+      company: { gstin: company.gstin, aspSet: !!(company.taxproGspId && company.taxproGspSecret) },
+      credits: { liveThisMonth: used, cap: cfg.liveCallCap, totalCalls },
+      recentCalls: recent,
+      suggestedPeriod: previousPeriod(),
+      summary: summarize(res2),
+    });
+  }),
+);
+
+router.put(
+  '/config',
+  handle(async (req, res) => {
+    const b = req.body ?? {};
+    const data: Record<string, unknown> = {};
+    if (b.mode !== undefined) {
+      if (!['SANDBOX', 'LIVE'].includes(b.mode)) throw new GstPortalError('Mode must be SANDBOX or LIVE');
+      data.mode = b.mode;
+    }
+    if (b.portalUsername !== undefined) data.portalUsername = String(b.portalUsername || '').trim() || null;
+    for (const k of ['auto2bEnabled', 'auto2aEnabled', 'chaserEnabled', 'holdbackEnabled'] as const) {
+      if (b[k] !== undefined) data[k] = !!b[k];
+    }
+    if (b.holdbackMode !== undefined) {
+      if (!['OVERDUE', 'ALL'].includes(b.holdbackMode)) throw new GstPortalError('Hold-back mode must be OVERDUE or ALL');
+      data.holdbackMode = b.holdbackMode;
+    }
+    const int = (k: string, min: number, max: number) => {
+      if (b[k] === undefined) return;
+      const n = Math.round(Number(b[k]));
+      if (!Number.isFinite(n) || n < min || n > max) throw new GstPortalError(`${k} must be between ${min} and ${max}`);
+      data[k] = n;
+    };
+    int('chaserIntervalDays', 1, 60);
+    int('itcAgeWarnDays', 30, 179);
+    int('liveCallCap', 0, 100000);
+    await getGstHubConfig();
+    const cfg = await prisma.gstHubConfig.update({ where: { id: 'default' }, data });
+    res.json({ config: publicConfig(cfg), session: sessionState(cfg) });
+  }),
+);
+
+router.post('/otp', handle(async (req, res) => { res.json(await GstPortal.requestOtp(await userName(req))); }));
+router.post('/login', handle(async (req, res) => { res.json(await GstPortal.login(req.body?.otp, await userName(req))); }));
+router.post('/refresh', handle(async (req, res) => { res.json(await GstPortal.refresh(await userName(req))); }));
+router.post('/logout', handle(async (_req, res) => { res.json(await GstPortal.logout()); }));
+
+router.post('/sync-2b', handle(async (req, res) => { res.json(await sync2b(validPeriod(req.body?.period), await userName(req))); }));
+router.post('/sync-2a', handle(async (req, res) => { res.json(await sync2a(validPeriod(req.body?.period), await userName(req))); }));
+
+router.get(
+  '/bills',
+  handle(async (_req, res) => {
+    const r = await computeBills();
+    res.json({ bills: r.bills, unbooked: r.unbooked, summary: summarize(r) });
+  }),
+);
+
+router.get(
+  '/holdback',
+  handle(async (req, res) => {
+    const r = await computeBills();
+    const all = holdbackByParty(r);
+    const partyId = typeof req.query.partyId === 'string' ? req.query.partyId : null;
+    res.json({
+      enabled: r.config.holdbackEnabled,
+      mode: r.config.holdbackMode,
+      parties: partyId ? all.filter((p) => p.partyId === partyId) : all,
+    });
+  }),
+);
+
+router.get(
+  '/chaser',
+  handle(async (_req, res) => {
+    const [r, company] = await Promise.all([computeBills(), getCompanyProfileRow()]);
+    const groups = chaserGroups(r).map((g) => ({ ...g, text: chaserText(g, company.gstin || '') }));
+    const history = await prisma.gstSupplierReminder.findMany({ orderBy: { createdAt: 'desc' }, take: 60 });
+    res.json({ enabled: r.config.chaserEnabled, intervalDays: r.config.chaserIntervalDays, groups, history });
+  }),
+);
+router.post(
+  '/chaser/run',
+  handle(async (req, res) => {
+    const partyIds = Array.isArray(req.body?.partyIds) ? req.body.partyIds.map(String) : undefined;
+    res.json({ results: await runChaser({ partyIds, force: !!req.body?.force, userName: await userName(req) }) });
+  }),
+);
+router.post(
+  '/chaser/manual',
+  handle(async (req, res) => { res.json(await recordManualReminder(String(req.body?.partyId || ''), await userName(req))); }),
+);
+
+router.get('/suppliers', handle(async (_req, res) => { res.json({ suppliers: await supplierHealthList() }); }));
+router.post('/suppliers/:partyId/check', handle(async (req, res) => { res.json(await checkSupplier(String(req.params.partyId), await userName(req))); }));
+
+router.get(
+  '/calls',
+  handle(async (_req, res) => {
+    res.json({ calls: await prisma.gstApiCall.findMany({ orderBy: { createdAt: 'desc' }, take: 200 }) });
+  }),
+);
+
+export default router;

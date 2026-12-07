@@ -27,6 +27,7 @@ import {
 import { Combobox } from '@/components/ui/combobox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SetOffsRegister } from '@/components/SetOffsRegister';
+import { GstHoldbackNotice } from '@/components/GstHoldbackNotice';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { LorryPaymentShareDialog } from '@/components/LorryPaymentShareDialog';
 import type { LorryPaymentData } from '@/lib/lorryPaymentTemplate';
@@ -516,6 +517,8 @@ export default function PaymentsPage() {
                 />
               </div>
             )}
+
+            {type === 'SUPPLIER' && partyId && <GstHoldbackNotice partyId={partyId} amount={Number(amount) || 0} />}
 
             {type === 'BROKER' && (
               <div className="space-y-2">

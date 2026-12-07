@@ -54,6 +54,13 @@ import {
   FileSignature,
   LineChart,
   ClipboardCheck,
+  FileCheck2,
+  ShieldAlert,
+  BellRing,
+  GitCompareArrows,
+  Hourglass,
+  KeyRound,
+  MessageCircleWarning,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth';
@@ -172,6 +179,20 @@ const sections: NavSection[] = [
       { to: '/accounts/party-ledger', label: 'Party Ledger', icon: BookOpen },
       { to: '/accounts/hamali-ledger', label: 'Hamali Report', icon: Coins },
       { to: '/reports/expenses', label: 'Income & Expenses', icon: Wallet },
+    ],
+  },
+  {
+    heading: 'GST Hub',
+    items: [
+      { to: '/gst-hub', label: 'GST Overview', icon: Landmark, end: true },
+      { to: '/gst-hub/bills', label: '2B Check', icon: FileCheck2 },
+      { to: '/gst-hub/chaser', label: 'Supplier Chaser', icon: MessageCircleWarning },
+      { to: '/gst-hub/holdback', label: 'GST Hold-back', icon: ShieldAlert },
+      { to: '/gst-hub/suppliers', label: 'Supplier Health', icon: BadgeCheck },
+      { to: '/gst-hub/early', label: 'Early Warning (2A)', icon: BellRing },
+      { to: '/gst-hub/mismatch', label: 'Mismatches', icon: GitCompareArrows },
+      { to: '/gst-hub/age', label: '180-Day Rule', icon: Hourglass },
+      { to: '/gst-hub/settings', label: 'GST Login & Settings', icon: KeyRound },
     ],
   },
   {

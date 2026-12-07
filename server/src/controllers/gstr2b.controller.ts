@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { Gstr2bReconciliationService } from '../services/gstr2bReconciliation.service.js';
+import { sync2b } from '../services/gstHub.service.js';
 
 export async function syncGstr2b(req: Request, res: Response) {
   try {
@@ -18,9 +19,17 @@ export async function syncGstr2b(req: Request, res: Response) {
       return res.status(400).json({ error: 'Valid 6-digit return period required (e.g. 082026 for Aug 2026)' });
     }
 
-    const mode = req.body?.mode === 'live' ? 'live' : 'sandbox';
-    const result = await Gstr2bReconciliationService.syncFromTaxPro(period, mode);
-    return res.json(result);
+    // Goes through the GST Hub's Taxpayer-API client: the old path reused the
+    // e-invoice token on a guessed endpoint and silently stored empty 2Bs.
+    // Mode and the OTP session come from GST Hub settings.
+    const r = await sync2b(period);
+    return res.json({
+      success: true,
+      totalInvoices: r.invoices,
+      message: r.saved
+        ? `Downloaded GSTR-2B ${period}: ${r.invoices} supplier invoices.`
+        : `Sandbox test OK: ${r.invoices} invoices in TaxPro's test GSTR-2B (not saved). Switch GST Hub to LIVE to download RVP's own.`,
+    });
   } catch (err: any) {
     return res.status(400).json({ error: err.message || 'Failed to sync GSTR-2B via TaxPro' });
   }

@@ -242,6 +242,8 @@ export const ROUTE_RULES: readonly RouteRule[] = [
   { methods: READ, path: '/search', permission: 'dashboard.view', note: 'global search spans modules; narrowed in Phase 5' },
   { methods: READ, path: '/company-profile', permission: 'settings.view' },
 
+  { methods: READ, path: '/gst-hub*', permission: 'tax.view' },
+  { methods: 'ALL', path: '/gst-hub*', permission: 'tax.manage', note: 'GST portal login and pulls spend TaxPro credits' },
   { methods: READ, path: '/gstr2b*', permission: 'tax.view' },
   { methods: 'ALL', path: '/gstr2b*', permission: 'tax.manage' },
   { methods: READ, path: '/taxpro*', permission: 'tax.view' },

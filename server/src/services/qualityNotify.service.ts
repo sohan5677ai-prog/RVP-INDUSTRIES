@@ -373,6 +373,8 @@ export interface PartySendResult {
   videos: SendOutcome[];
   videoNote?: string;
   link: string;
+  /** The owners' copy of the PDF report message; absent when not attempted. */
+  ownerCopy?: SendOutcome;
 }
 
 /**
@@ -456,11 +458,51 @@ export async function sendReportToParty(inspectionId: string, actor: string | nu
     else if (skipped > 0) videoNote = `${skipped} video(s) are not MP4 or are over 16 MB; the party can watch them from the gallery link.`;
   }
 
+  // Owners get an exact copy of what the party got (same PDF message, same
+  // videos), so they can see what went out. Only once the party's report
+  // went through; an owner number that is also the party's is skipped.
+  let ownerCopy: SendOutcome | undefined;
+  if (report.ok) {
+    const last10 = (p: string) => p.replace(/\D/g, '').slice(-10);
+    const partyNums = new Set(to.map(last10));
+    const owners = (await resolveAlertRecipients()).filter((p) => !partyNums.has(last10(p)));
+    if (owners.length > 0) {
+      ownerCopy = await sendWhatsAppTemplate({
+        templateKey: 'QC_REPORT_PHOTO',
+        to: owners,
+        language: row.party.waLanguage,
+        mediaUrl: pdfUrl,
+        documentFilename: `Quality-Report-${safeName}.pdf`,
+        variables: [
+          row.party.name, row.lorryNumber, po, date, row.grade ?? '-', row.score ?? '-',
+          row.damagedBags ?? 0, deduction,
+          (row.ownerRemarks ?? '').replace(/\s+/g, ' ').trim() || '-',
+          t.token,
+        ],
+        relatedType: RELATED_TYPE,
+        relatedId: row.id,
+      });
+      for (const v of sendable) {
+        const url = await whatsappVideoUrl(v.storagePath); // re-mux is cached, so this is cheap
+        if (!url) continue;
+        await sendWhatsAppTemplate({
+          templateKey: 'QC_REPORT_VIDEO',
+          to: owners,
+          language: row.party.waLanguage,
+          mediaUrl: url,
+          variables: [row.party.name, row.lorryNumber, po, date],
+          relatedType: RELATED_TYPE,
+          relatedId: row.id,
+        });
+      }
+    }
+  }
+
   if (report.ok) {
     await prisma.qualityInspection.update({
       where: { id: row.id },
       data: { status: 'SENT_TO_PARTY', sentToPartyAt: new Date(), sentBy: actor },
     });
   }
-  return { report, videos, videoNote, link: gallery };
+  return { report, videos, videoNote, link: gallery, ownerCopy };
 }

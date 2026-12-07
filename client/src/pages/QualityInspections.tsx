@@ -84,7 +84,7 @@ const LORRY_SOURCE_LABEL: Record<LorrySource, string> = { ON_SCALE: 'on scale no
 interface SendOutcome { ok: boolean; skipped?: boolean; error?: string }
 interface LinkResult { token: string; link: string; tokenExpiresAt: string; notified?: SendOutcome | null }
 interface SendLog { id: string; template: string; phone: string | null; status: string; errorMessage: string | null; createdAt: string }
-interface PartySendResult { report: SendOutcome; videos: SendOutcome[]; videoNote?: string; link: string }
+interface PartySendResult { report: SendOutcome; videos: SendOutcome[]; videoNote?: string; link: string; ownerCopy?: SendOutcome }
 interface OwnerVideoResult { videos: SendOutcome[]; note?: string }
 
 function outcomeText(o: SendOutcome | null | undefined): { text: string; tone: 'ok' | 'warn' | 'bad' } | null {
@@ -564,6 +564,10 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
       if (!r.report.ok) toast.error(outcomeText(r.report)?.text ?? 'Not sent');
       else if (r.videos.some((v) => !v.ok)) toast.warning('Report sent to the party; a video could not be sent');
       else toast.success(r.videos.length ? 'Report and video sent to the party' : 'Report sent to the party');
+      if (r.report.ok && r.ownerCopy) {
+        if (r.ownerCopy.ok) toast.success('Copy sent to the owners');
+        else toast.warning('Party got it, but the owners\' copy could not be sent');
+      }
       onChanged();
       void detail.refetch();
     },

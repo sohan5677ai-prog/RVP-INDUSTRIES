@@ -291,8 +291,8 @@ export async function submitInspection(req: Request, res: Response) {
   res.json({ ok: true, score, grade });
   // After the response: building the card downloads photos and renders, which
   // the inspector should not wait on. Logged, never thrown.
-  // Gemini pre-check, also after the response; advisory, stored on the row.
-  void runAiCheck(row.id);
+  // The Gemini pre-check is no longer run automatically: the owner dropped it
+  // from the review page (7-Dec-2026). The /ai-check endpoint stays for now.
   void alertOwnersSubmitted(row.id).then((r) => {
     if (!r.ok && !r.skipped) logger.warn(`[quality] owner alert for ${row.id}: ${r.error}`);
   });

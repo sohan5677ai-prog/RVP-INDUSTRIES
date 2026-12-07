@@ -20,7 +20,6 @@ import { PaginationBar } from '@/components/ui/pagination-bar';
 import { usePagedRows } from '@/lib/usePagedRows';
 import QualitySuppliers from './QualitySuppliers';
 import { BayQrDialog } from './QualityBayQr';
-import { QualityAiPanel, type AiAssessment } from './QualityAiPanel';
 
 /**
  * Quality Inspections: black-seed lorries checked at unloading by the hamali
@@ -69,7 +68,6 @@ interface Detail {
   media: Media[]; parameters: Param[]; slots: Slot[];
   keepMedia: boolean;
   origin: 'MANUAL' | 'FIRST_WEIGHT'; linkRenewals: number;
-  aiAssessment: AiAssessment | null; aiAssessedAt: string | null; aiError: string | null;
   reportCardUrl: string | null; reportLinkActive: boolean; sentToPartyAt: string | null; sentBy: string | null; sends: SendLog[];
 }
 interface Options {
@@ -88,13 +86,6 @@ interface LinkResult { token: string; link: string; tokenExpiresAt: string; noti
 interface SendLog { id: string; template: string; phone: string | null; status: string; errorMessage: string | null; createdAt: string }
 interface PartySendResult { report: SendOutcome; videos: SendOutcome[]; videoNote?: string; link: string }
 interface OwnerVideoResult { videos: SendOutcome[]; note?: string }
-
-const TEMPLATE_LABEL: Record<string, string> = {
-  QC_UPLOAD_LINK: 'Link to hamali team',
-  QC_OWNER_REVIEW: 'Owner review alert',
-  QC_REPORT_PHOTO: 'PDF report to party',
-  QC_REPORT_VIDEO: 'Video to party',
-};
 
 function outcomeText(o: SendOutcome | null | undefined): { text: string; tone: 'ok' | 'warn' | 'bad' } | null {
   if (!o) return null;
@@ -294,11 +285,6 @@ export default function QualityInspections() {
                 <TableCell>
                   <span className="inline-flex flex-wrap items-center gap-1">
                     <Badge variant={STATUS_META[r.status].variant}>{STATUS_META[r.status].label}</Badge>
-                    {r.aiFlags > 0 && (
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300" title="The AI check disagrees with the inspector or found a problem">
-                        AI ⚠ {r.aiFlags}
-                      </span>
-                    )}
                   </span>
                 </TableCell>
                 <TableCell className="text-right">
@@ -545,11 +531,6 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     onSuccess: (r) => { if (d) onLink(d.lorryNumber, r); onChanged(); },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
-  const aiCheck = useMutation({
-    mutationFn: () => api<AiAssessment>(`/quality-inspections/${id}/ai-check`, { method: 'POST', timeoutMs: 120_000 }),
-    onSuccess: (r) => { toast.success(r.flags.length ? `AI check: ${r.flags.length} thing(s) to look at` : 'AI check: no disagreements'); void detail.refetch(); onChanged(); },
-    onError: (e) => { toast.error(getErrorMessage(e)); void detail.refetch(); },
-  });
   const keep = useMutation({
     mutationFn: (v: boolean) => api(`/quality-inspections/${id}/keep`, { method: 'POST', body: { keep: v } }),
     onSuccess: (_r, v) => { toast.success(v ? 'Photos and videos will be kept' : 'Auto-cleanup applies again'); void detail.refetch(); },
@@ -577,24 +558,21 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
-  const [sendResult, setSendResult] = useState<PartySendResult | null>(null);
   const send = useMutation({
     mutationFn: () => api<PartySendResult>(`/quality-inspections/${id}/send-to-party`, { method: 'POST', timeoutMs: 120_000 }),
     onSuccess: (r) => {
-      setSendResult(r);
-      if (r.report.ok) toast.success('Report sent to the party');
-      else toast.error(outcomeText(r.report)?.text ?? 'Not sent');
+      if (!r.report.ok) toast.error(outcomeText(r.report)?.text ?? 'Not sent');
+      else if (r.videos.some((v) => !v.ok)) toast.warning('Report sent to the party; a video could not be sent');
+      else toast.success(r.videos.length ? 'Report and video sent to the party' : 'Report sent to the party');
       onChanged();
       void detail.refetch();
     },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
-  const [ownerVideoResult, setOwnerVideoResult] = useState<OwnerVideoResult | null>(null);
   const sendOwnerVideos = useMutation({
     mutationFn: () => api<OwnerVideoResult>(`/quality-inspections/${id}/send-videos-to-owners`, { method: 'POST', timeoutMs: 120_000 }),
     onSuccess: (r) => {
-      setOwnerVideoResult(r);
       if (r.videos.length === 0) toast.warning(r.note ?? 'No video to send');
       else if (r.videos.every((v) => v.ok)) toast.success(`Video${r.videos.length > 1 ? 's' : ''} sent to the owners`);
       else toast.error(outcomeText(r.videos.find((v) => !v.ok))?.text ?? 'Not sent');
@@ -624,7 +602,10 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-h-[92vh] max-w-5xl overflow-y-auto">
+      {/* One fixed, large size for every inspection: the base dialog is
+          sm:max-w-lg and a CSS grid, so long text used to stretch it to a
+          different width per lorry. minmax(0,1fr) stops content widening it. */}
+      <DialogContent className="h-[92vh] max-h-[92vh] w-[96vw] max-w-6xl sm:max-w-6xl grid-cols-[minmax(0,1fr)] content-start overflow-x-hidden overflow-y-auto">
         {!d ? (
           <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin" /></div>
         ) : (
@@ -711,21 +692,6 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                 </div>
               )}
             </section>
-
-            {!waiting && (
-              <QualityAiPanel
-                assessment={d.aiAssessment}
-                assessedAt={d.aiAssessedAt}
-                error={d.aiError}
-                parameters={d.parameters}
-                ratings={ratings}
-                locked={locked}
-                rerunning={aiCheck.isPending}
-                canRun={!waiting && d.media.some((m) => m.kind === 'PHOTO' && !m.purged)}
-                onUse={(key, value) => setRatings((r) => ({ ...r, [key]: value }))}
-                onRerun={() => aiCheck.mutate()}
-              />
-            )}
 
             <div className="grid gap-6 lg:grid-cols-2">
               <section>
@@ -860,36 +826,16 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                     </Button>
                   </div>
                 </div>
-                {d.status === 'SUBMITTED' && <p className="text-xs text-muted-foreground">Approve first; then the report can go to the party.</p>}
-                {ownerVideoResult && (
-                  <div className="space-y-1 rounded-md bg-muted/40 p-2 text-sm">
-                    {ownerVideoResult.videos.map((v, i) => { const o = outcomeText(v); return o ? <p key={i} className={TONE_CLS[o.tone]}>Owner video {i + 1}: {o.text}</p> : null; })}
-                    {ownerVideoResult.note && <p className="text-amber-700">{ownerVideoResult.note}</p>}
-                  </div>
+                {/* Only one thing matters here: has the party got the report? */}
+                {d.sentToPartyAt ? (
+                  <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4" />Report shared with the party on {fmtDate(d.sentToPartyAt)}{d.sentBy ? ` by ${d.sentBy}` : ''}
+                  </p>
+                ) : (
+                  <p className="text-sm text-amber-700">
+                    Report not shared with the party yet{d.status === 'SUBMITTED' ? ' - approve first, then send.' : '.'}
+                  </p>
                 )}
-                {d.sentToPartyAt && <p className="text-sm text-emerald-700">Sent to the party {fmtDate(d.sentToPartyAt)}{d.sentBy ? ` by ${d.sentBy}` : ''}{d.reportLinkActive ? ' · gallery link active' : ''}</p>}
-                {sendResult && (
-                  <div className="space-y-1 rounded-md bg-muted/40 p-2 text-sm">
-                    {(() => { const o = outcomeText(sendResult.report); return o ? <p className={TONE_CLS[o.tone]}>PDF report: {o.text}</p> : null; })()}
-                    {sendResult.videos.map((v, i) => { const o = outcomeText(v); return o ? <p key={i} className={TONE_CLS[o.tone]}>Video {i + 1}: {o.text}</p> : null; })}
-                    {sendResult.videoNote && <p className="text-amber-700">Videos: {sendResult.videoNote}</p>}
-                    <p className="text-xs text-muted-foreground">Gallery link: <a className="underline" href={sendResult.link.replace(/^https?:\/\/[^/]+/, window.location.origin)} target="_blank" rel="noreferrer">open</a></p>
-                  </div>
-                )}
-                <div className="flex gap-3">
-                  {d.sends.length > 0 && (
-                    <ul className="min-w-0 flex-1 space-y-1 text-xs">
-                      {d.sends.map((s) => (
-                        <li key={s.id} className="flex flex-wrap gap-x-2">
-                          <span className={s.status === 'SENT' ? 'text-emerald-700' : s.status === 'SKIPPED' ? 'text-amber-700' : 'text-red-700'}>{s.status}</span>
-                          <span>{TEMPLATE_LABEL[s.template] ?? s.template}</span>
-                          <span className="text-muted-foreground">{s.phone ?? ''} · {fmtDate(s.createdAt)}</span>
-                          {s.errorMessage && s.status !== 'SENT' && <span className="w-full truncate text-muted-foreground" title={s.errorMessage}>{s.errorMessage}</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
               </section>
             )}
 

@@ -244,6 +244,8 @@ export const EXCLUDED: ArchiveModel[] = [
     note: 'WhatsApp chaser history for missing GSTR-2B bills; reminder cadence, like PartyReminderSchedule.' },
   { name: 'GstSupplierHealth', delegate: 'gstSupplierHealth', cls: 'EXCLUDED', order: 0,
     note: 'Cached portal lookup of a supplier’s GST status; re-fetchable, belongs to no FY.' },
+  { name: 'GstReturnPull', delegate: 'gstReturnPull', cls: 'EXCLUDED', order: 0,
+    note: 'Snapshot of RVP’s own GSTR-1 on the portal for the sales check; re-fetchable from the portal.' },
   // Phase 1 identity tables. All of them are credentials or security telemetry
   // rather than the client's books, and every one carries something that must
   // not travel in a file handed to a CA.

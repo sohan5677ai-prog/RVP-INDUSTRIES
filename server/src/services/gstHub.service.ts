@@ -571,14 +571,14 @@ export async function recordManualReminder(partyId: string, userName?: string | 
 
 // ── Supplier health ──────────────────────────────────────────────────────────
 
-function fyOf(d: Date): string {
+export function fyOf(d: Date): string {
   const { year, month } = istCalendar(d);
   const s = month >= 4 ? year : year - 1;
   return `${s}-${String((s + 1) % 100).padStart(2, '0')}`;
 }
 
 /** Return periods of the FY whose GSTR-1 (11th) and 3B (20th) are already due. */
-function duePeriods(fy: string, now: Date): string[] {
+export function duePeriods(fy: string, now: Date): string[] {
   const start = Number(fy.slice(0, 4));
   const out: string[] = [];
   for (let i = 0; i < 12; i++) {
@@ -589,7 +589,12 @@ function duePeriods(fy: string, now: Date): string[] {
   return out;
 }
 
-export async function checkSupplier(partyId: string, userName?: string | null) {
+/**
+ * Portal check of any party's GSTIN (supplier or buyer): registration status
+ * (1 call) and, unless statusOnly, this FY's return filings (1 more call).
+ * Cached per party in GstSupplierHealth.
+ */
+export async function checkSupplier(partyId: string, userName?: string | null, opts: { statusOnly?: boolean } = {}) {
   const party = await prisma.party.findUnique({ where: { id: partyId }, select: { id: true, gstin: true, name: true } });
   if (!party) throw new GstPortalError('Party not found', undefined, 404);
   const gstin = Recon.normalizeGstin(party.gstin || '');
@@ -597,6 +602,17 @@ export async function checkSupplier(partyId: string, userName?: string | null) {
   const now = new Date();
   const fy = fyOf(now);
   const tp = await GstPortal.searchTaxpayer(gstin, userName);
+  if (opts.statusOnly) {
+    const reg = {
+      gstin,
+      legalName: tp?.lgnm ?? null,
+      tradeName: tp?.tradeNam ?? null,
+      registration: tp?.sts ?? null,
+      cancelledOn: tp?.cxdt || null,
+      checkedAt: now,
+    };
+    return prisma.gstSupplierHealth.upsert({ where: { partyId }, create: { partyId, ...reg }, update: reg });
+  }
   const track = await GstPortal.trackReturns(gstin, fy, userName);
   const list: any[] = Array.isArray(track?.EFiledlist) ? track.EFiledlist : Array.isArray(track?.efiledlist) ? track.efiledlist : [];
   const filings = list.map((f) => ({

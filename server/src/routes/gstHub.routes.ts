@@ -18,6 +18,7 @@ import {
   checkSupplier,
   supplierHealthList,
 } from '../services/gstHub.service.js';
+import { buyerGuard, buyerHealthList, computeSalesCheck, salesSummary, syncGstr1 } from '../services/gstSales.service.js';
 
 /**
  * GST Hub - /api/gst-hub/*. Reads need tax.view, everything else tax.manage
@@ -55,13 +56,14 @@ function publicConfig(cfg: Awaited<ReturnType<typeof getGstHubConfig>>) {
 router.get(
   '/status',
   handle(async (_req, res) => {
-    const [cfg, company, used, totalCalls, recent, res2] = await Promise.all([
+    const [cfg, company, used, totalCalls, recent, res2, sales] = await Promise.all([
       getGstHubConfig(),
       getCompanyProfileRow(),
       liveCallsThisMonth(),
       prisma.gstApiCall.count(),
       prisma.gstApiCall.findMany({ orderBy: { createdAt: 'desc' }, take: 25 }),
       computeBills(),
+      computeSalesCheck(),
     ]);
     res.json({
       config: publicConfig(cfg),
@@ -71,6 +73,7 @@ router.get(
       recentCalls: recent,
       suggestedPeriod: previousPeriod(),
       summary: summarize(res2),
+      sales: salesSummary(sales, previousPeriod()),
     });
   }),
 );
@@ -85,7 +88,7 @@ router.put(
       data.mode = b.mode;
     }
     if (b.portalUsername !== undefined) data.portalUsername = String(b.portalUsername || '').trim() || null;
-    for (const k of ['auto2bEnabled', 'auto2aEnabled', 'chaserEnabled', 'holdbackEnabled'] as const) {
+    for (const k of ['auto2bEnabled', 'auto2aEnabled', 'chaserEnabled', 'holdbackEnabled', 'gstr1AlertEnabled', 'autoGstr1Enabled', 'buyerGuardEnabled'] as const) {
       if (b[k] !== undefined) data[k] = !!b[k];
     }
     if (b.holdbackMode !== undefined) {
@@ -101,6 +104,7 @@ router.put(
     int('chaserIntervalDays', 1, 60);
     int('itcAgeWarnDays', 30, 179);
     int('liveCallCap', 0, 100000);
+    int('buyerRecheckDays', 1, 365);
     await getGstHubConfig();
     const cfg = await prisma.gstHubConfig.update({ where: { id: 'default' }, data });
     res.json({ config: publicConfig(cfg), session: sessionState(cfg) });
@@ -160,6 +164,35 @@ router.post(
 
 router.get('/suppliers', handle(async (_req, res) => { res.json({ suppliers: await supplierHealthList() }); }));
 router.post('/suppliers/:partyId/check', handle(async (req, res) => { res.json(await checkSupplier(String(req.params.partyId), await userName(req))); }));
+
+// ── Phase B: sales side ─────────────────────────────────────────────────────
+
+router.get(
+  '/sales',
+  handle(async (_req, res) => {
+    const r = await computeSalesCheck();
+    res.json({
+      eInvoiceFrom: r.eInvoiceFrom,
+      docs: r.docs,
+      extraOnPortal: r.extraOnPortal,
+      numbering: r.numbering,
+      periods: r.periods,
+      summary: salesSummary(r, previousPeriod()),
+    });
+  }),
+);
+router.post('/sync-gstr1', handle(async (req, res) => { res.json(await syncGstr1(validPeriod(req.body?.period), await userName(req))); }));
+
+router.get('/buyers', handle(async (_req, res) => { res.json({ buyers: await buyerHealthList() }); }));
+/** Free: books + cached portal status. Used by the Raise Invoice dialog. */
+router.get('/buyers/:partyId/guard', handle(async (req, res) => { res.json(await buyerGuard(String(req.params.partyId))); }));
+/** Portal check of any party (buyer or supplier). statusOnly = 1 credit, else 2 (adds the filing history). */
+router.post(
+  '/parties/:partyId/check',
+  handle(async (req, res) => {
+    res.json(await checkSupplier(String(req.params.partyId), await userName(req), { statusOnly: !!req.body?.statusOnly }));
+  }),
+);
 
 router.get(
   '/calls',

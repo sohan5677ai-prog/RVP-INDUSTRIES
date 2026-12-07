@@ -45,6 +45,7 @@ import { InvoiceDocument, InvoiceStyles, parseInvoiceLayout } from '@/components
 import { usePagedRows } from '@/lib/usePagedRows';
 import { useWeighbridgeMatch } from '@/lib/useWeighbridgeMatch';
 import ScaleCaptureButton from '@/components/ScaleCaptureButton';
+import { BuyerGstGuard } from '@/components/BuyerGstGuard';
 
 const GST_RATE = 0.05;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -2346,6 +2347,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                 <span className="block text-[11px] text-muted-foreground">Numbers under the URS series instead of the registered RVP series.</span>
               </span>
             </label>
+            {invoiceDispatch?.order.buyerId && <BuyerGstGuard partyId={invoiceDispatch.order.buyerId} unregistered={invoiceUnregistered} />}
             <div className="rounded-lg border bg-muted/40 p-3 text-sm space-y-1.5">
               <div className="flex justify-between"><span className="text-muted-foreground">Base ({invoiceDispatch ? toTonnes(invoiceDispatch.dispatch.weightKg).toFixed(2) : 0} t × {rupees(invoiceDispatch?.order.ratePerKg ?? 0)})</span><span className="font-medium">{rupees(invoiceBase)}</span></div>
               <div className="flex justify-between">

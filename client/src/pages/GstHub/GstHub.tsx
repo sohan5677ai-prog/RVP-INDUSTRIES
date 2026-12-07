@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  Landmark, KeyRound, LogOut, RefreshCw, FileCheck2, AlertTriangle, ShieldAlert, Clock, UserX, Coins, CheckCircle2, Circle,
+  Landmark, KeyRound, LogOut, RefreshCw, FileCheck2, AlertTriangle, ShieldAlert, Clock, UserX, Coins, CheckCircle2, Circle, Receipt,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { rupees as rupeesRaw, shortDate } from '@/lib/format';
@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { BillsTab, ChaserTab, EarlyWarningTab, Explainer, HoldbackTab, ItcAgeTab, MismatchTab, SuppliersTab } from './GstHubTabs';
+import { BuyersTab, SalesCheckTab } from './SalesTabs';
 import { periodLabel, recentPeriods, type HubConfig, type HubStatus } from './types';
 
 const TABS = [
@@ -29,6 +30,8 @@ const TABS = [
   { key: 'early', label: 'Early Warning (2A)' },
   { key: 'mismatch', label: 'Mismatches' },
   { key: 'age', label: '180-Day Rule' },
+  { key: 'sales', label: 'GSTR-1 Check' },
+  { key: 'buyers', label: 'Buyer Health' },
   { key: 'settings', label: 'Login & Settings' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
@@ -67,7 +70,7 @@ export default function GstHubPage() {
       <PageHeader
         icon={Landmark}
         title="GST Hub"
-        description="Protect the GST credit you pay on purchases: download your GSTR-2B and 2A, chase suppliers who haven't filed, hold back their GST, and watch the 180-day rule."
+        description="Purchases: protect the GST credit you pay, chase suppliers who haven't filed, hold back their GST. Sales: check your GSTR-1 against the books and your buyers' GSTINs before they find the mistakes."
         actions={s && <SessionBadge s={s} onClick={() => navigate('/gst-hub/settings')} />}
       />
 
@@ -98,6 +101,8 @@ export default function GstHubPage() {
         </TabsContent>
         <TabsContent value="mismatch"><MismatchTab /></TabsContent>
         <TabsContent value="age"><ItcAgeTab warnDays={s?.config.itcAgeWarnDays ?? 150} /></TabsContent>
+        <TabsContent value="sales"><SalesCheckTab sessionActive={!!s?.session.active} goSettings={() => navigate('/gst-hub/settings')} /></TabsContent>
+        <TabsContent value="buyers"><BuyersTab /></TabsContent>
         <TabsContent value="settings">{s && <SettingsTab s={s} />}</TabsContent>
       </Tabs>
     </div>
@@ -155,6 +160,8 @@ function Overview({
           <StatCard label="Not checked" value={rupees(sum.notChecked.gst + sum.notDue.gst)} hint={`${sum.notChecked.count} need a 2B, ${sum.notDue.count} not due`} icon={Circle} tone="taupe" />
         </button>
       </div>
+
+      <SalesStrip s={s} go={go} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="rounded-xl border p-5 space-y-4 lg:col-span-2">
@@ -216,11 +223,44 @@ function Overview({
   );
 }
 
+/** Phase B headline: RVP's own GSTR-1 for last month, due on the 11th. */
+function SalesStrip({ s, go }: { s: HubStatus; go: (t: string) => void }) {
+  const x = s.sales;
+  if (!x?.period || !x.row) return null;
+  const bits = [
+    x.manual ? `${x.manual} to type in by hand` : null,
+    x.noIrn ? `${x.noIrn} missing an e-invoice` : null,
+    x.irnCancelled ? `${x.irnCancelled} with a cancelled e-invoice` : null,
+    x.badGstin ? `${x.badGstin} with a wrong buyer GSTIN` : null,
+    x.notOnPortal ? `${x.notOnPortal} missing on the portal` : null,
+    x.mismatched ? `${x.mismatched} different on the portal` : null,
+    x.extra ? `${x.extra} on the portal only` : null,
+    x.gaps ? `${x.gaps} numbering gap(s) this year` : null,
+  ].filter(Boolean);
+  const bad = x.issues > 0;
+  return (
+    <button
+      onClick={() => go('sales')}
+      className={`flex w-full flex-wrap items-center gap-3 rounded-xl border p-4 text-left text-sm hover:bg-accent/40 ${bad ? 'border-rose-300 bg-rose-50/60 dark:bg-rose-950/20' : 'border-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/20'}`}
+    >
+      <Receipt className={`h-5 w-5 shrink-0 ${bad ? 'text-rose-600' : 'text-emerald-600'}`} />
+      <span className="font-semibold">
+        Your GSTR-1 for {periodLabel(x.period)}: due {new Date(x.row.due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+      </span>
+      <span className="text-muted-foreground">
+        {x.row.docs} documents{x.row.pulled.B2B ? `, ${x.row.onPortal} of ${x.row.b2b} found on the portal` : ', portal not checked yet'}
+        {bits.length ? `. ${bits.join(', ')}.` : '. No problems found.'}
+      </span>
+      <span className="ml-auto font-semibold text-primary">Open GSTR-1 Check →</span>
+    </button>
+  );
+}
+
 function Roadmap() {
   const phases = [
     { name: 'Phase A: Protect your purchase credit', live: true, items: ['Auto 2B download & check', 'Supplier WhatsApp chaser', 'GST hold-back on Payments', 'Supplier health score', 'Early warning (2A)', 'Mismatch detective', '180-day payment rule'] },
     { name: 'Phase A+: Accept/reject purchase bills (IMS)', live: false, items: ['Waiting for TaxPro to confirm they support the IMS API'] },
-    { name: 'Phase B: Sales side', live: false, items: ['GSTR-1 cross-check with e-invoices', 'Buyer GSTIN guard before dispatch', 'Buyer filing check'] },
+    { name: 'Phase B: Sales side', live: true, items: ['GSTR-1 cross-check with e-invoices', 'Buyer GSTIN guard on Raise Invoice', 'Buyer filing check', 'Invoice numbering gaps (table 13)'] },
     { name: 'Phase C: Monthly 3B & payment', live: false, items: ['3B pre-check vs portal', 'Exact cash needed by the 20th', 'Smart set-off', 'Filing with owner approval'] },
     { name: 'Phase D: Compliance alerts', live: false, items: ['Filing calendar strip', 'GST notice alerts', 'Portal vs books ledgers'] },
     { name: 'Phase E: Year-end', live: false, items: ['GSTR-9 auto-draft', 'Credit-lost report', 'Last-date-to-claim list'] },
@@ -272,7 +312,11 @@ function SettingsTab({ s }: { s: HubStatus }) {
     onSuccess: () => { toast.success('Logged out'); invalidate(); },
   });
   const set = <K extends keyof HubConfig>(k: K, v: HubConfig[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const toggle = (k: 'auto2bEnabled' | 'auto2aEnabled' | 'chaserEnabled' | 'holdbackEnabled', label: string, hint: string) => (
+  const toggle = (
+    k: 'auto2bEnabled' | 'auto2aEnabled' | 'chaserEnabled' | 'holdbackEnabled' | 'gstr1AlertEnabled' | 'autoGstr1Enabled' | 'buyerGuardEnabled',
+    label: string,
+    hint: string,
+  ) => (
     <label className="flex items-start gap-3 rounded-lg border p-3">
       <input type="checkbox" className="mt-1 h-4 w-4" checked={form[k]} onChange={(e) => save.mutate({ [k]: e.target.checked })} />
       <span>
@@ -358,6 +402,10 @@ function SettingsTab({ s }: { s: HubStatus }) {
         {toggle('auto2aEnabled', 'Download GSTR-2A on the 5th and 10th', 'Shows who hasn\'t filed before their deadline.')}
         {toggle('chaserEnabled', 'Weekly supplier reminders (Mondays)', 'WhatsApp to suppliers with missing bills. Needs the gst_itc_reminder template approved.')}
         {toggle('holdbackEnabled', 'Show GST hold-back on Payments', 'Warns when a payment includes GST the supplier hasn\'t reported.')}
+        <div className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sales side</div>
+        {toggle('gstr1AlertEnabled', 'GSTR-1 pre-check on the 9th', 'Free. WhatsApp to the owners listing what to fix before RVP\'s GSTR-1 is due on the 11th.')}
+        {toggle('autoGstr1Enabled', 'Download GSTR-1 on the 10th', 'About 2 credits. Compares the portal with the sales register, then WhatsApps the owners.')}
+        {toggle('buyerGuardEnabled', 'Buyer GSTIN guard on Raise Invoice', 'Free. Warns about a missing, mistyped or cancelled buyer GSTIN before the invoice number is taken.')}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Hold back GST</Label>
@@ -373,6 +421,7 @@ function SettingsTab({ s }: { s: HubStatus }) {
           <NumberSetting label="Remind a supplier at most every (days)" value={form.chaserIntervalDays} onSave={(v) => save.mutate({ chaserIntervalDays: v })} />
           <NumberSetting label="Warn about unpaid bills after (days)" value={form.itcAgeWarnDays} onSave={(v) => save.mutate({ itcAgeWarnDays: v })} />
           <NumberSetting label="Max LIVE calls per month (credit guard)" value={form.liveCallCap} onSave={(v) => save.mutate({ liveCallCap: v })} />
+          <NumberSetting label="Re-check a buyer's GSTIN after (days)" value={form.buyerRecheckDays} onSave={(v) => save.mutate({ buyerRecheckDays: v })} />
         </div>
       </div>
 

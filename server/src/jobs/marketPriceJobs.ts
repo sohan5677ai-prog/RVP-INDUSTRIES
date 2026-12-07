@@ -1,19 +1,14 @@
 import cron from 'node-cron';
 import { logger } from '../lib/logger.js';
 import { syncLegacyBlackSeedRates } from '../services/marketPrice.service.js';
-import { REMINDER_SLOTS, currentSlot, runMarketPriceReminder } from '../services/marketPriceWhatsapp.service.js';
 import { seedDefaultAlerts } from '../services/marketAlert.service.js';
 import { runForecastJob } from '../services/marketForecast.service.js';
 import { runWeeklyDigest } from '../services/marketDigest.service.js';
 
 /**
- * Daily market-price reminders at 11:00, 12:00, 13:00 and 14:00 IST. Each slot
- * only sends while today's black-seed or white-pappu price is still missing, so
- * the chasing stops the moment both are in. Gated by WHATSAPP_CRON_ENABLED like
- * every other scheduled WhatsApp job.
- *
- * Render may sleep through a slot, so on boot the slot "now" falls in is sent
- * if it was not already (the reminder row's unique (day, slot) makes it safe).
+ * Market-price background jobs: a legacy black-seed rate copy and default alerts
+ * on boot, nightly forecast scoring, and the weekly summary (gated by
+ * WHATSAPP_CRON_ENABLED like every other scheduled WhatsApp job).
  */
 export function registerMarketPriceCron() {
   void syncLegacyBlackSeedRates()
@@ -39,21 +34,4 @@ export function registerMarketPriceCron() {
   cron.schedule('30 9 * * 1', () => void digest('scheduled'), { timezone: 'Asia/Kolkata' });
   const nowIst = new Date(Date.now() + 5.5 * 3600_000);
   if (nowIst.getUTCDay() === 1 && nowIst.getUTCHours() * 60 + nowIst.getUTCMinutes() >= 9 * 60 + 30) void digest('boot');
-
-  const run = (slot: number, when: string) =>
-    runMarketPriceReminder(slot)
-      .then((r) => {
-        if (r.status !== 'not-needed' && r.status !== 'already-sent') {
-          logger.info(`[market-price] ${when} slot ${slot}: ${r.status}${r.error ? ` - ${r.error}` : ''}`);
-        }
-      })
-      .catch((err) => logger.error(`[market-price] ${when} reminder failed`, err));
-
-  cron.schedule(`0 ${REMINDER_SLOTS.join(',')} * * *`, () => {
-    const slot = currentSlot();
-    if (slot != null) void run(slot, 'scheduled');
-  }, { timezone: 'Asia/Kolkata' });
-
-  const bootSlot = currentSlot();
-  if (bootSlot != null) void run(bootSlot, 'boot');
 }

@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
 import { logger } from '../lib/logger.js';
 import { formatIstDateTime } from '../lib/istDate.js';
+import { mintQualityMediaUrl } from '../lib/fileAccessToken.js';
 import { deductionLabel, renderQualityCard } from '../lib/qualityReportCard.js';
 import { renderQualityReportPdf } from '../lib/qualityReportPdf.js';
 import { SHOT_SLOTS, qualityOf } from '../lib/qualityRules.js';
@@ -129,7 +130,15 @@ export async function buildReportCard(inspectionId: string, opts: { draft: boole
   return path;
 }
 
+/**
+ * The media link handed to WhatsApp: a short /api/files/qm link on our domain,
+ * not the raw Supabase signed URL - that ~460-char URL reached Meta with its
+ * token broken and every QC message failed with error 131053 (Supabase 400).
+ * Falls back to the signed URL only for a path the short link cannot carry.
+ */
 async function signedMediaUrl(path: string): Promise<string | null> {
+  const short = mintQualityMediaUrl(path, MEDIA_URL_TTL_SECONDS);
+  if (short) return short.url;
   return (await signedUrls([path], MEDIA_URL_TTL_SECONDS)).get(path) ?? null;
 }
 

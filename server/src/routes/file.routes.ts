@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { serveStoredFile } from '../controllers/file.controller.js';
+import { serveQualityMedia, serveStoredFile } from '../controllers/file.controller.js';
 
 const router = Router();
 
@@ -37,6 +37,8 @@ router.use((_req, res, next) => {
  * makes that true - a rule in the permission table would not have, since the
  * table is only consulted after authentication has already happened.
  */
+// Quality-inspection photos/videos/PDFs sent over WhatsApp (private bucket).
+router.get('/qm/:dir/:name', asyncHandler(serveQualityMedia));
 router.get('/:name', asyncHandler(serveStoredFile));
 
 export default router;

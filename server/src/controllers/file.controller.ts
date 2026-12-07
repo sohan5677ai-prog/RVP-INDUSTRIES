@@ -2,7 +2,8 @@ import type { Request, Response } from 'express';
 import { getSupabase, storageBucket } from '../lib/supabase.js';
 import { HttpError } from '../lib/httpError.js';
 import { logger } from '../lib/logger.js';
-import { verifyFileToken } from '../lib/fileAccessToken.js';
+import { verifyFileToken, verifyQualityMediaToken } from '../lib/fileAccessToken.js';
+import { qualityBucket } from '../services/qualityInspection.service.js';
 
 /**
  * Serve a stored file against an expiring token (Phase 5, PHASE-6B M2).
@@ -64,6 +65,36 @@ export async function serveStoredFile(req: Request, res: Response) {
 
   // No-store: the redirect carries a credential in its target, and a shared
   // cache holding it would hand the file to the next person through.
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect(302, data.signedUrl);
+}
+
+/**
+ * Quality-inspection media for WhatsApp: same contract as serveStoredFile, but
+ * signed over `<inspectionId>/<file>` in the private quality bucket. Exists so
+ * the provider gets a short link instead of a ~460-char Supabase signed URL,
+ * which reached Meta broken (error 131053). See fileAccessToken.ts.
+ */
+export async function serveQualityMedia(req: Request, res: Response) {
+  const path = `${String(req.params.dir ?? '')}/${String(req.params.name ?? '')}`;
+  const result = verifyQualityMediaToken({
+    path,
+    exp: typeof req.query.exp === 'string' ? req.query.exp : undefined,
+    sig: typeof req.query.sig === 'string' ? req.query.sig : undefined,
+  });
+  if (result !== 'ok') {
+    if (result === 'bad-name') throw new HttpError(404, 'No such file');
+    if (result === 'expired') throw new HttpError(403, 'That link has expired.');
+    throw new HttpError(403, 'That link is not valid.');
+  }
+
+  const { data, error } = await getSupabase().storage
+    .from(qualityBucket())
+    .createSignedUrl(path, STORAGE_SIGNED_URL_SECONDS);
+  if (error || !data?.signedUrl) {
+    logger.warn(`[files] could not sign quality media ${path}`, error ?? undefined);
+    throw new HttpError(404, 'No such file');
+  }
   res.setHeader('Cache-Control', 'no-store');
   res.redirect(302, data.signedUrl);
 }

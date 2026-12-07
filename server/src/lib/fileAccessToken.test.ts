@@ -12,6 +12,9 @@ import {
   objectNameFromStored,
   isValidObjectName,
   DEFAULT_FILE_TTL_SECONDS,
+  mintQualityMediaUrl,
+  verifyQualityMediaToken,
+  isValidQualityMediaPath,
 } from './fileAccessToken.js';
 
 const NAME = 'a'.repeat(32) + '.pdf';
@@ -157,5 +160,42 @@ describe('verifyFileToken - the parts that must not be forgeable', () => {
     expect(verifyFileToken({ objectName: NAME, exp: stale, sig: '0'.repeat(64), now })).toBe(
       'bad-signature'
     );
+  });
+});
+
+describe('quality media links (WhatsApp 131053 fix)', () => {
+  const PATH = 'cmx9y5uh20046in1zijpp4krr/e82f1b1489be2a88c68a902bbe8387af.mp4';
+  const now = Date.UTC(2026, 11, 6);
+
+  it('mints a short link that verifies', () => {
+    const link = mintQualityMediaUrl(PATH, 3600, now)!;
+    expect(link.url).toContain(`/files/qm/${PATH}?exp=`);
+    expect(link.url.length).toBeLessThan(250);
+    const { exp, sig } = parts(link.url);
+    expect(verifyQualityMediaToken({ path: PATH, exp, sig, now })).toBe('ok');
+  });
+
+  it('cannot be moved to another file or extended', () => {
+    const { exp, sig } = parts(mintQualityMediaUrl(PATH, 3600, now)!.url);
+    expect(verifyQualityMediaToken({ path: 'cmx9y5uh20046in1zijpp4krr/card_abc.jpg', exp, sig, now })).toBe('bad-signature');
+    expect(verifyQualityMediaToken({ path: PATH, exp: String(Number(exp) + 1), sig, now })).toBe('bad-signature');
+    expect(verifyQualityMediaToken({ path: PATH, exp, sig, now: now + 7200_000 })).toBe('expired');
+  });
+
+  it('is not interchangeable with an invoice-file signature', () => {
+    const { exp, sig } = parts(mintQualityMediaUrl(PATH, 3600, now)!.url);
+    expect(verifyFileToken({ objectName: NAME, exp, sig, now })).toBe('bad-signature');
+  });
+
+  it('refuses traversal and odd paths', () => {
+    for (const p of ['../x.mp4', 'a/b/c.mp4', 'cmx9y5uh20046in1zijpp4krr/x.exe', 'cmx9y5uh20046in1zijpp4krr/..%2fx.mp4']) {
+      expect(isValidQualityMediaPath(p), p).toBe(false);
+      expect(mintQualityMediaUrl(p)).toBeNull();
+    }
+  });
+
+  it('is never re-minted as an invoice link by the WhatsApp sender', () => {
+    const url = mintQualityMediaUrl('cmx9y5uh20046in1zijpp4krr/' + 'a'.repeat(32) + '.jpg', 3600, now)!.url;
+    expect(objectNameFromStored(url)).toBeNull();
   });
 });

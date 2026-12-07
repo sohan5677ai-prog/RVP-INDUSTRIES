@@ -86,6 +86,9 @@ export function objectNameFromStored(stored: string | null | undefined): string 
 
   // Take the last path segment, minus any query string, and check it.
   const withoutQuery = value.split('?')[0];
+  // A quality-media link is signed over its whole path in another bucket;
+  // re-minting it as an invoice-bucket link would point at nothing.
+  if (/\/files\/qm\//.test(withoutQuery)) return null;
   const last = withoutQuery.split('/').filter(Boolean).pop();
   if (last && isValidObjectName(last)) {
     // Only accept it when it really came from a storage or files URL, so an
@@ -161,6 +164,61 @@ export function verifyFileToken(params: {
   const b = Buffer.from(sig, 'hex');
   if (a.length !== b.length || !timingSafeEqual(a, b)) return 'bad-signature';
 
+  if (expNum * 1000 <= now) return 'expired';
+  return 'ok';
+}
+
+// ---------------------------------------------------------------------------
+// Quality-inspection media (private `quality-media` bucket).
+//
+// WhatsApp could not fetch these when handed a raw Supabase signed URL: the
+// ~460-character link (mostly the JWT) reached Meta's fetcher with its token
+// broken, Supabase answered 400, and every QC photo/video message failed with
+// Meta error 131053 even though Fast2SMS had accepted it. Invoices never had
+// the problem because they go out as short /api/files links. So QC media gets
+// the same treatment: a short HMAC link on our domain that 302s to a
+// 60-second signed URL.
+// ---------------------------------------------------------------------------
+
+/** `<inspectionId>/<file>.<ext>` - what qualityNotify stores. Strict: it reaches storage. */
+const QUALITY_PATH = /^[a-z0-9]{10,40}\/[A-Za-z0-9_]{1,64}\.(jpg|jpeg|png|webp|mp4|webm|pdf)$/;
+
+export function isValidQualityMediaPath(path: string): boolean {
+  return QUALITY_PATH.test(path);
+}
+
+function signQuality(path: string, exp: number): string {
+  return createHmac('sha256', secret()).update(`qm:${path}:${exp}`).digest('hex');
+}
+
+export function mintQualityMediaUrl(
+  path: string,
+  ttlSeconds: number = SHARED_FILE_TTL_SECONDS,
+  now: number = Date.now()
+): MintedFileLink | null {
+  if (!isValidQualityMediaPath(path)) return null;
+  const exp = Math.floor(now / 1000) + ttlSeconds;
+  return {
+    url: `${apiBase()}/files/qm/${path}?exp=${exp}&sig=${signQuality(path, exp)}`,
+    expiresAt: exp * 1000,
+  };
+}
+
+export function verifyQualityMediaToken(params: {
+  path: string;
+  exp: unknown;
+  sig: unknown;
+  now?: number;
+}): FileTokenResult {
+  const { path, exp, sig, now = Date.now() } = params;
+  if (!isValidQualityMediaPath(path)) return 'bad-name';
+  if (typeof exp !== 'string' || typeof sig !== 'string') return 'malformed';
+  const expNum = Number(exp);
+  if (!Number.isInteger(expNum) || expNum <= 0) return 'malformed';
+  if (!/^[0-9a-f]{64}$/.test(sig)) return 'malformed';
+  const a = Buffer.from(signQuality(path, expNum), 'hex');
+  const b = Buffer.from(sig, 'hex');
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return 'bad-signature';
   if (expNum * 1000 <= now) return 'expired';
   return 'ok';
 }

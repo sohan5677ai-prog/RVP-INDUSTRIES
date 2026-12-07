@@ -17,6 +17,7 @@ import {
   previewReportCard,
   previewReportPdf,
   sendToParty,
+  sendOwnerVideos,
   setKeepMedia,
   rerunAiCheck,
   getBayQr,
@@ -49,6 +50,7 @@ router.post('/quality-inspections/:id/keep', asyncHandler(setKeepMedia));
 router.post('/quality-inspections/:id/card', asyncHandler(previewReportCard));
 router.post('/quality-inspections/:id/report-pdf', asyncHandler(previewReportPdf));
 router.post('/quality-inspections/:id/send-to-party', asyncHandler(sendToParty));
+router.post('/quality-inspections/:id/send-videos-to-owners', asyncHandler(sendOwnerVideos));
 router.post('/quality-inspections/:id/approve', asyncHandler(approveQualityInspection));
 router.post('/quality-inspections/:id/reject', asyncHandler(rejectQualityInspection));
 router.delete('/quality-inspections/:id', asyncHandler(deleteQualityInspection));

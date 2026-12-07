@@ -43,6 +43,7 @@ import {
   buildReportCard,
   buildReportPdf,
   sendReportToParty,
+  sendVideosToOwners,
   sendUploadLink,
   type SendOutcome,
 } from '../services/qualityNotify.service.js';
@@ -689,6 +690,13 @@ export async function getInspectionForStockIn(req: Request, res: Response) {
 export async function sendToParty(req: Request, res: Response) {
   const result = await sendReportToParty(String(req.params.id), await actorName(req));
   res.json(result);
+}
+
+/** POST /quality-inspections/:id/send-videos-to-owners - re-send the unloading videos to the owners. */
+export async function sendOwnerVideos(req: Request, res: Response) {
+  const row = await loadOwned(String(req.params.id));
+  if (row.status === 'AWAITING_UPLOAD') throw new HttpError(409, 'Nothing uploaded yet.');
+  res.json(await sendVideosToOwners(row.id));
 }
 
 /** POST /quality-inspections/:id/approve */

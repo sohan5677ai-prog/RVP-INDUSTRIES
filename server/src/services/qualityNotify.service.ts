@@ -173,8 +173,6 @@ export async function alertOwnersSubmitted(inspectionId: string): Promise<SendOu
       where: { id: inspectionId },
       include: {
         party: { select: { name: true } },
-        purchaseOrder: { select: { poNumber: true } },
-        media: { where: { uploaded: true, purgedAt: null, kind: 'VIDEO' }, orderBy: { createdAt: 'asc' } },
       },
     });
     if (!row) return { ok: false, error: 'Inspection not found.' };
@@ -188,9 +186,6 @@ export async function alertOwnersSubmitted(inspectionId: string): Promise<SendOu
     const ratings = (row.ratings as Record<string, number>) ?? {};
     const q = (key: string, higherIsBetter: boolean) =>
       typeof ratings[key] === 'number' ? String(qualityOf(ratings[key], higherIsBetter)) : '-';
-
-    const po = row.purchaseOrder.poNumber ?? '-';
-    const date = formatIstDateTime(row.submittedAt ?? row.createdAt).split(' ')[0]; // dd-mm-yyyy
 
     const review = await sendWhatsAppTemplate({
       templateKey: 'QC_OWNER_REVIEW',
@@ -207,26 +202,63 @@ export async function alertOwnersSubmitted(inspectionId: string): Promise<SendOu
       relatedId: row.id,
     });
 
-    // Each unloading video as its own message (MP4 <= 16 MB; others stay in-app).
-    const videos = row.media.filter((m) => m.mime === 'video/mp4' && m.bytes <= WA_VIDEO_MAX_BYTES).slice(0, 2);
-    for (const v of videos) {
-      const url = await signedMediaUrl(v.storagePath);
-      if (!url) continue;
-      await sendWhatsAppTemplate({
-        templateKey: 'QC_OWNER_VIDEO',
-        to,
-        mediaUrl: url,
-        variables: [row.party.name, row.lorryNumber, po, date],
-        relatedType: RELATED_TYPE,
-        relatedId: row.id,
-      });
-    }
+    await sendVideosToOwners(row.id, to);
 
     return review;
   } catch (err) {
     logger.error(`[quality] owner alert failed for ${inspectionId}`, err);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+export interface OwnerVideoResult {
+  /** One per MP4 video sent (max 2). */
+  videos: SendOutcome[];
+  note?: string;
+}
+
+/**
+ * Owners: each unloading video as its own QC_OWNER_VIDEO message (MP4 <= 16 MB,
+ * max 2; anything else stays in-app). Runs after submit, and again whenever the
+ * owner presses "Send videos to owners" on the review page. `to` defaults to
+ * the Settings alert list.
+ */
+export async function sendVideosToOwners(inspectionId: string, to?: string[]): Promise<OwnerVideoResult> {
+  const row = await prisma.qualityInspection.findUnique({
+    where: { id: inspectionId },
+    include: {
+      party: { select: { name: true } },
+      purchaseOrder: { select: { poNumber: true } },
+      media: { where: { uploaded: true, purgedAt: null, kind: 'VIDEO' }, orderBy: { createdAt: 'asc' } },
+    },
+  });
+  if (!row) throw new HttpError(404, 'Inspection not found.');
+  const recipients = to ?? (await resolveAlertRecipients());
+  if (recipients.length === 0) throw new HttpError(400, 'No owner numbers in Settings (alert recipients).');
+  if (row.media.length === 0) return { videos: [], note: 'This inspection has no video (or it is past retention).' };
+
+  const po = row.purchaseOrder.poNumber ?? '-';
+  const date = formatIstDateTime(row.submittedAt ?? row.createdAt).split(' ')[0]; // dd-mm-yyyy
+  const sendable = row.media.filter((m) => m.mime === 'video/mp4' && m.bytes <= WA_VIDEO_MAX_BYTES).slice(0, 2);
+  const videos: SendOutcome[] = [];
+  for (const v of sendable) {
+    const url = await signedMediaUrl(v.storagePath);
+    videos.push(url
+      ? await sendWhatsAppTemplate({
+          templateKey: 'QC_OWNER_VIDEO',
+          to: recipients,
+          mediaUrl: url,
+          variables: [row.party.name, row.lorryNumber, po, date],
+          relatedType: RELATED_TYPE,
+          relatedId: row.id,
+        })
+      : { ok: false, error: 'Could not sign the video URL.' });
+  }
+  const skipped = row.media.length - sendable.length;
+  return {
+    videos,
+    note: skipped > 0 ? `${skipped} video(s) are not MP4, are over 16 MB, or are beyond the first two; watch them in the app.` : undefined,
+  };
 }
 
 /** Where an inspection's party PDF lives: one file per inspection, replaced on every send. */

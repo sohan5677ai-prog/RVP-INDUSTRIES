@@ -87,6 +87,7 @@ interface SendOutcome { ok: boolean; skipped?: boolean; error?: string }
 interface LinkResult { token: string; link: string; tokenExpiresAt: string; notified?: SendOutcome | null }
 interface SendLog { id: string; template: string; phone: string | null; status: string; errorMessage: string | null; createdAt: string }
 interface PartySendResult { report: SendOutcome; videos: SendOutcome[]; videoNote?: string; link: string }
+interface OwnerVideoResult { videos: SendOutcome[]; note?: string }
 
 const TEMPLATE_LABEL: Record<string, string> = {
   QC_UPLOAD_LINK: 'Link to hamali team',
@@ -589,6 +590,19 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
+  const [ownerVideoResult, setOwnerVideoResult] = useState<OwnerVideoResult | null>(null);
+  const sendOwnerVideos = useMutation({
+    mutationFn: () => api<OwnerVideoResult>(`/quality-inspections/${id}/send-videos-to-owners`, { method: 'POST', timeoutMs: 120_000 }),
+    onSuccess: (r) => {
+      setOwnerVideoResult(r);
+      if (r.videos.length === 0) toast.warning(r.note ?? 'No video to send');
+      else if (r.videos.every((v) => v.ok)) toast.success(`Video${r.videos.length > 1 ? 's' : ''} sent to the owners`);
+      else toast.error(outcomeText(r.videos.find((v) => !v.ok))?.text ?? 'Not sent');
+      void detail.refetch();
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
   // Live score preview, same formula as the server.
   const preview = useMemo(() => {
     if (!d) return null;
@@ -829,6 +843,13 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                         <FileText className="h-4 w-4" /> Open PDF ↗
                       </a>
                     )}
+                    {d.media.some((m) => m.kind === 'VIDEO' && !m.purged) && (
+                      <Button size="sm" variant="outline" disabled={sendOwnerVideos.isPending || d.status === 'AWAITING_UPLOAD'}
+                        onClick={() => { if (window.confirm('Send the unloading video(s) to the owners on WhatsApp?')) sendOwnerVideos.mutate(); }}>
+                        {sendOwnerVideos.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Video className="mr-1.5 h-4 w-4" />}
+                        Send videos to owners
+                      </Button>
+                    )}
                     <Button size="sm" disabled={send.isPending || !(d.status === 'APPROVED' || d.status === 'SENT_TO_PARTY')}
                       onClick={() => {
                         const again = d.status === 'SENT_TO_PARTY';
@@ -840,6 +861,12 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                   </div>
                 </div>
                 {d.status === 'SUBMITTED' && <p className="text-xs text-muted-foreground">Approve first; then the report can go to the party.</p>}
+                {ownerVideoResult && (
+                  <div className="space-y-1 rounded-md bg-muted/40 p-2 text-sm">
+                    {ownerVideoResult.videos.map((v, i) => { const o = outcomeText(v); return o ? <p key={i} className={TONE_CLS[o.tone]}>Owner video {i + 1}: {o.text}</p> : null; })}
+                    {ownerVideoResult.note && <p className="text-amber-700">{ownerVideoResult.note}</p>}
+                  </div>
+                )}
                 {d.sentToPartyAt && <p className="text-sm text-emerald-700">Sent to the party {fmtDate(d.sentToPartyAt)}{d.sentBy ? ` by ${d.sentBy}` : ''}{d.reportLinkActive ? ' · gallery link active' : ''}</p>}
                 {sendResult && (
                   <div className="space-y-1 rounded-md bg-muted/40 p-2 text-sm">

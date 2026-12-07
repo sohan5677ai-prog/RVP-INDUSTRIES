@@ -221,6 +221,7 @@ describe('GSTR-2B Purchase ITC Automated Reconciliation', () => {
         },
       ];
 
+      mockPrisma.gstr2bImport.findMany.mockResolvedValue([{ id: 'imp-1', importSource: 'TAXPRO_API' }]);
       mockPrisma.gstr2bEntry.findMany.mockResolvedValue(mockPortalEntries);
       mockPrisma.stockIn.findMany.mockResolvedValue(mockStockIns);
 

@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST for RVP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning: patient, plain words, real numbers from the ERP
+   IDEA a tax invoice and a passbook: every idea shown as a bill with its sums
+   PICTURE the money flow Supplier -> RVP -> Buyer with November 2026 GST, government collecting the difference
+   COLOUR white ground, ink, ultramarine for GST money, orange for "cash you pay" and deadlines, cool grey panels
+   TYPE Spectral 600 display + Inter text
+   LAYOUT title across the top, flow picture full width under it; phone stacks the flow vertically */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#e8e9f3);--mute:light-dark(#555b6e,#a3a8c0);--blue:light-dark(#1d2bd8,#8f98ff);--blueT:light-dark(#e9ebff,#1a1d44);--org:light-dark(#d9480f,#ff8a4c);--orgT:light-dark(#fff0e8,#3a1d10);--panel:light-dark(#f3f4f8,#161828);--line:light-dark(#d9dce6,#2b2e48);--ok:light-dark(#127a46,#5fd49a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px)}
+h3{font-size:21px}
+p{margin:0 0 .9em;max-width:68ch}
+.lede{font-size:18.5px;color:var(--mute);max-width:62ch}
+.nav{display:flex;gap:8px;overflow-x:auto;padding:10px max(5vw,16px);border-block:1px solid var(--line);background:var(--bg)}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:99px;background:var(--panel)}
+.nav a:hover,.nav a:focus-visible{background:var(--blueT);color:var(--blue);outline:none}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+.r{white-space:nowrap;font-variant-numeric:tabular-nums}
+.blue{color:var(--blue)}.org{color:var(--org)}
+/* hero flow */
+.flow{display:grid;grid-template-columns:minmax(0,1fr) 120px minmax(0,1.15fr) 120px minmax(0,1fr);align-items:stretch;margin-top:26px}
+.node{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.node.me{background:var(--blueT);border-color:var(--blue)}
+.node svg{width:64px;height:52px;display:block;margin-bottom:8px}
+.node b{display:block;font-size:17px}
+.node small{color:var(--mute);font-size:14px;display:block}
+.arr{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:13.5px;color:var(--mute);padding:6px}
+.arr .ln{width:100%;height:2px;background:var(--blue);position:relative;margin:8px 0}
+.arr .ln::after{content:"";position:absolute;right:-2px;top:-5px;border:6px solid transparent;border-left:9px solid var(--blue)}
+.arr strong{color:var(--blue);font-size:16px}
+.gov{margin-top:18px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center;background:var(--orgT);border:1px solid var(--org);border-radius:14px;padding:18px}
+.gov .big{font-family:Spectral,Georgia,serif;font-size:clamp(30px,4.4vw,46px);color:var(--org);line-height:1}
+.sum{display:grid;gap:6px;margin-top:14px}
+.bar{display:grid;grid-template-columns:11em minmax(0,1fr) 7.5em;gap:10px;align-items:center;font-size:14.5px}
+.bar i{display:block;height:18px;border-radius:4px}
+.bar span:last-child{text-align:right}
+@media(max-width:820px){.flow{grid-template-columns:minmax(0,1fr)}.arr{flex-direction:row;gap:10px;justify-content:flex-start;padding:10px 4px}.arr .ln{width:2px;height:34px;flex:none;margin:0 10px}.arr .ln::after{right:-5px;top:auto;bottom:-4px;border:6px solid transparent;border-top:9px solid var(--blue)}.gov{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:8em minmax(0,1fr) 6.5em}}
+/* glossary */
+.gl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px}
+.gl div{border-top:2px solid var(--ink);padding-top:10px}
+.gl b{font-size:17px;display:block;margin-bottom:2px}
+.gl p{font-size:15.5px;margin:0}
+.gstin{display:flex;flex-wrap:wrap;gap:4px;margin:14px 0 4px;font:600 clamp(18px,3vw,26px)/1 ui-monospace,Consolas,monospace}
+.gstin span{display:grid;text-align:center;gap:6px;padding:10px 8px;border-radius:8px;background:var(--panel)}
+.gstin span em{font:500 12.5px/1.2 Inter,sans-serif;color:var(--mute);font-style:normal}
+.gstin span.k{background:var(--blueT);color:var(--blue)}
+/* invoices */
+.invs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;margin-top:18px}
+.inv{border:1px solid var(--line);border-radius:6px;padding:18px;background:var(--bg);box-shadow:0 1px 0 var(--line),0 6px 0 -3px var(--panel)}
+.inv .hd{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13.5px;color:var(--mute);border-bottom:1px dashed var(--line);padding-bottom:8px;margin-bottom:10px}
+.inv .tag{font-weight:600;padding:2px 8px;border-radius:99px;font-size:12.5px}
+.tag.s{background:var(--blueT);color:var(--blue)}.tag.p{background:var(--orgT);color:var(--org)}
+.inv table{width:100%;border-collapse:collapse;font-size:15px}
+.inv td{padding:4px 0;vertical-align:top}
+.inv td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.inv tr.t td{border-top:1px solid var(--ink);font-weight:700;padding-top:7px}
+.inv tr.g td{color:var(--blue);font-weight:600}
+.inv .why{margin-top:10px;font-size:14.5px;background:var(--panel);border-radius:6px;padding:10px 12px}
+/* calendar */
+.calw{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:32px;align-items:start}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal div{aspect-ratio:1/0.82;border-radius:6px;background:var(--panel);font-size:14px;padding:5px 7px;color:var(--mute);position:relative}
+.cal .h{background:none;aspect-ratio:auto;font-size:12.5px;text-align:center;padding:0}
+.cal .e{background:none}
+.cal .d{background:var(--blue);color:#fff;font-weight:700}
+.cal .x{background:var(--org);color:#fff;font-weight:700}
+.cal .td{outline:2px solid var(--ink);color:var(--ink);font-weight:700}
+.cal div small{position:absolute;left:6px;bottom:4px;font-size:11px;font-weight:600;line-height:1}
+.steps{display:grid;gap:12px}
+.step{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:14px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:12px}
+.step .dt{font-family:Spectral,Georgia,serif;font-size:24px;line-height:1;white-space:nowrap}
+.step p{margin:0;font-size:15.5px}
+@media(max-width:760px){.calw{grid-template-columns:minmax(0,1fr)}}
+/* returns */
+.rets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ret{border-radius:12px;padding:18px;background:var(--panel);display:flex;flex-direction:column}
+.ret .nm{font-family:Spectral,Georgia,serif;font-size:30px;line-height:1;margin-bottom:4px}
+.ret .what{font-weight:600;margin-bottom:8px}
+.ret ul{margin:0 0 10px;padding-left:18px;font-size:15px}
+.ret .foot{margin-top:auto;font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:8px}
+@media(max-width:860px){.rets{grid-template-columns:minmax(0,1fr)}}
+/* chain */
+.chain{display:grid;gap:14px;margin-top:16px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 38px minmax(0,1fr) 38px minmax(0,1fr);align-items:center}
+.row .c{border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:15px;background:var(--bg)}
+.row .c b{display:block}
+.row .a{text-align:center;color:var(--blue);font-size:22px}
+@media(max-width:760px){.row{grid-template-columns:minmax(0,1fr)}.row .a{transform:rotate(90deg);line-height:1.4}}
+/* tables */
+.scroll{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:15px}
+table.t th{text-align:left;font-size:13.5px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px 8px 0}
+table.t td{border-bottom:1px solid var(--line);padding:10px 10px 10px 0;vertical-align:top}
+.pill{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap}
+.pill.safe{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.pill.draft{background:var(--blueT);color:var(--blue)}
+.pill.risk{background:var(--orgT);color:var(--org)}
+@media(max-width:640px){table.t{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:14px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);font-size:13px;text-align:left;flex:none;max-width:45%}}
+.note{border-left:3px solid var(--org);padding:10px 14px;background:var(--orgT);border-radius:0 8px 8px 0;font-size:15.5px;max-width:78ch;margin:14px 0}
+.grey{background:var(--panel)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+ol.plain{padding-left:20px;margin:0}ol.plain li{margin-bottom:10px}
+.small{font-size:13.5px;color:var(--mute)}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band"><div class="wrap">
+  <h1>GST at RVP, explained with your own November bills</h1>
+  <p class="lede">GST is a tax you <b>collect</b> from buyers and <b>pass on</b> to the government, after subtracting the GST you already <b>paid</b> to suppliers. That's the whole idea. Here it is with RVP's real November 2026 numbers from the ERP.</p>
+
+  <div class="flow" role="img" aria-label="Money flow: RVP paid ₹2,22,051 GST to suppliers, collected ₹14,18,595 GST from buyers, and pays the government about ₹11,96,544">
+    <div class="node">
+      <svg viewBox="0 0 64 52" aria-hidden="true"><rect x="4" y="18" width="34" height="22" rx="3" fill="currentColor" opacity=".18"/><rect x="38" y="24" width="20" height="16" rx="3" fill="currentColor" opacity=".3"/><circle cx="14" cy="43" r="5" fill="currentColor"/><circle cx="48" cy="43" r="5" fill="currentColor"/><path d="M12 18c0-8 6-12 10-12s10 4 10 12" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+      <b>Suppliers</b>
+      <small>e.g. Vrushabh Traders, HMS Traders</small>
+      <p style="margin:10px 0 0;font-size:15px">Sell seed to RVP and add 5% GST to their bill.</p>
+    </div>
+    <div class="arr"><span>RVP pays them GST of</span><div class="ln"></div><strong class="r">₹2,22,051</strong><span>5 GST bills</span></div>
+    <div class="node me">
+      <svg viewBox="0 0 64 52" aria-hidden="true"><path d="M4 48V24l14-8v8l14-8v8l14-8v32z" fill="var(--blue)" opacity=".25"/><rect x="48" y="6" width="9" height="42" fill="var(--blue)" opacity=".55"/><rect x="10" y="34" width="8" height="14" fill="var(--blue)"/><rect x="26" y="34" width="8" height="8" fill="var(--blue)" opacity=".7"/></svg>
+      <b>RVP Industries</b>
+      <small>GSTIN 37ABJFR4630H1Z1 · Andhra Pradesh</small>
+      <p style="margin:10px 0 0;font-size:15px">Holds the GST it collected, takes off the GST it paid, sends the rest to the government.</p>
+    </div>
+    <div class="arr"><span>Buyers pay RVP GST of</span><div class="ln"></div><strong class="r">₹14,18,595</strong><span>21 sale invoices</span></div>
+    <div class="node">
+      <svg viewBox="0 0 64 52" aria-hidden="true"><path d="M6 22h52l-4-12H10z" fill="currentColor" opacity=".3"/><rect x="8" y="22" width="48" height="26" fill="currentColor" opacity=".14"/><rect x="26" y="32" width="12" height="16" fill="currentColor" opacity=".45"/></svg>
+      <b>Buyers</b>
+      <small>e.g. Tirupati Agro, Soham Agro Tech</small>
+      <p style="margin:10px 0 0;font-size:15px">Buy pappu and husk, pay the price plus 5% GST.</p>
+    </div>
+  </div>
+
+  <div class="gov">
+    <div><div class="small">Cash RVP pays the government for November</div><div class="big r">≈ ₹11,96,544</div></div>
+    <div class="sum">
+      <div class="bar"><span>GST collected</span><i style="width:100%;background:var(--blue)"></i><span class="r">₹14,18,595</span></div>
+      <div class="bar"><span>minus GST paid</span><i style="width:15.65%;background:var(--ok)"></i><span class="r">− ₹2,22,051</span></div>
+      <div class="bar"><span>= you pay</span><i style="width:84.35%;background:var(--org)"></i><span class="r">₹11,96,544</span></div>
+    </div>
+  </div>
+  <p class="small" style="margin-top:10px">These are approximate figures from the ERP for 1–30 Nov 2026. The real amount also takes off November's 2 credit notes, and uses any GST credit already sitting on the portal (see "Ledgers" below).</p>
+</div></section>
+
+<nav class="nav" aria-label="Sections">
+  <a href="#words">Words you'll hear</a><a href="#bills">Your bills</a><a href="#calendar">Monthly calendar</a><a href="#returns">The 3 returns</a><a href="#chain">Why suppliers matter</a><a href="#api">What the API does</a><a href="#start">Where to start</a>
+</nav>
+
+<section class="band" id="words"><div class="wrap">
+  <h2>Words you'll hear, in plain language</h2>
+  <p>Your GSTIN is your GST ID. Every part of it means something:</p>
+  <div class="gstin" aria-label="GSTIN broken into parts">
+    <span class="k">37<em>State<br>(Andhra Pradesh)</em></span>
+    <span>ABJFR4630H<em>RVP's PAN</em></span>
+    <span>1<em>1st registration<br>in this state</em></span>
+    <span>Z<em>Always Z</em></span>
+    <span>1<em>Check digit</em></span>
+  </div>
+  <p class="small">The first two digits matter most: they decide which kind of GST goes on a bill (see IGST below).</p>
+  <div class="gl" style="margin-top:22px">
+    <div><b>Taxable value</b><p>The price before tax. 35,000 kg × ₹47 = ₹16,45,000.</p></div>
+    <div><b>GST rate: 5%</b><p>The rate on both your seed purchases and your pappu/husk sales. 5% of ₹16,45,000 = ₹82,250.</p></div>
+    <div><b>IGST</b><p>Used when the buyer is in <b>another state</b>. The full 5% goes to the central government. Example: a buyer in Maharashtra (state code 27).</p></div>
+    <div><b>CGST + SGST</b><p>Used when the buyer is in <b>your own state</b> (code 37). The 5% is split 2.5% central + 2.5% Andhra Pradesh. Same total, two lines on the bill.</p></div>
+    <div><b>Output tax</b><p>GST you <b>charged</b> on your sales. You owe it to the government.</p></div>
+    <div><b>Input tax credit (ITC)</b><p>GST you <b>paid</b> on your purchases. You can subtract it from what you owe, but only if your supplier reported the bill (more below).</p></div>
+    <div><b>Return</b><p>A monthly form you submit on gst.gov.in: "here are my sales, here is my tax". RVP files them every month.</p></div>
+    <div><b>Return period</b><p>The month a return is for, written as MMYYYY. November 2026 = <b>112026</b>.</p></div>
+    <div><b>E-invoice (IRN) &amp; e-way bill</b><p>Your ERP already makes these for every sale. They register each bill with the government as it's made. They are not returns, but they feed into GSTR-1.</p></div>
+  </div>
+</div></section>
+
+<section class="band grey" id="bills"><div class="wrap">
+  <h2>Three real bills from November, line by line</h2>
+  <p>Two sales and one purchase, taken straight from the ERP.</p>
+  <div class="invs">
+    <div class="inv">
+      <div class="hd"><span>RVP/180/26-27 · Sale</span><span class="tag s">IGST · other state</span></div>
+      <b>To: Tirupati Agro Industries</b><div class="small">GSTIN 27RDSPS3882Q1ZR · Maharashtra</div>
+      <table style="margin-top:8px">
+        <tr><td>Pappu 35,000 kg × ₹47</td><td>₹16,45,000</td></tr>
+        <tr class="g"><td>IGST 5%</td><td>₹82,250</td></tr>
+        <tr class="t"><td>Invoice total</td><td>₹17,27,250</td></tr>
+      </table>
+      <div class="why">The buyer's GSTIN starts with <b>27</b> and yours with <b>37</b>. Different states, so it's <b>IGST</b>. The ₹82,250 is <b>output tax</b>: you collected it, so you owe it.</div>
+    </div>
+    <div class="inv">
+      <div class="hd"><span>RVP/177/26-27 · Sale</span><span class="tag s">CGST+SGST · same state</span></div>
+      <b>To: SLV Enterprises - MPL</b><div class="small">GSTIN 37AMXPN8749G1Z1 · Andhra Pradesh</div>
+      <table style="margin-top:8px">
+        <tr><td>Husk 29,290 kg × ₹12</td><td>₹3,51,480</td></tr>
+        <tr class="g"><td>CGST 2.5%</td><td>₹8,787</td></tr>
+        <tr class="g"><td>SGST 2.5%</td><td>₹8,787</td></tr>
+        <tr class="t"><td>Invoice total</td><td>₹3,69,054</td></tr>
+      </table>
+      <div class="why">Both GSTINs start with <b>37</b>, so the 5% (₹17,574) is split in half. It's still output tax, just shown on two lines.</div>
+    </div>
+    <div class="inv">
+      <div class="hd"><span>Bill no. 140 · Purchase</span><span class="tag p">Your credit (ITC)</span></div>
+      <b>From: Vrushabh Traders</b><div class="small">Karnataka · <span class="org">no GSTIN saved in ERP</span></div>
+      <table style="margin-top:8px">
+        <tr><td>Seed 35,010 kg × ₹28</td><td>₹9,80,280</td></tr>
+        <tr class="g"><td>IGST 5%</td><td>₹49,014</td></tr>
+        <tr class="t"><td>Bill total</td><td>₹10,29,294</td></tr>
+      </table>
+      <div class="why">You <b>paid</b> ₹49,014 of GST here, so you can take it off what you owe. That only works if Vrushabh reports this bill to the government.</div>
+    </div>
+  </div>
+  <div class="note"><b>Found while checking your data:</b> the November GST suppliers I looked at (Vrushabh Traders, HMS Traders, Sri Ganesh Satya Sai Traders) have <b>no GSTIN saved</b> on their party record. The ERP can't match their bills against the government's list (GSTR-2B) without it. Also, only 5 of your 25 November arrivals came with a GST bill. The other 20 give no credit.</div>
+</div></section>
+
+<section class="band" id="calendar"><div class="wrap">
+  <h2>When things are due: November's returns fall in December</h2>
+  <div class="calw">
+    <div>
+      <div class="cal" id="cal" aria-label="December 2026 calendar with GST dates"></div>
+      <p class="small" style="margin-top:8px">December 2026. The outlined day is today (7 Dec).</p>
+    </div>
+    <div class="steps">
+      <div class="step"><span class="dt">1–30 Nov</span><p><b>You sell and buy.</b> The ERP already raises each sale invoice with an e-invoice (IRN) and e-way bill. Nothing is filed yet.</p></div>
+      <div class="step"><span class="dt blue">11 Dec</span><p><b>File GSTR-1</b>: the list of all 21 November sale invoices and 2 credit notes. Your buyers see these.</p></div>
+      <div class="step"><span class="dt blue">14 Dec</span><p><b>GSTR-2B appears.</b> The government builds it, you don't. It lists every purchase bill your suppliers reported for November.</p></div>
+      <div class="step"><span class="dt org">20 Dec</span><p><b>File GSTR-3B and pay.</b> GST collected minus allowed credit = cash payment (about ₹11.97 lakh for November).</p></div>
+      <div class="step"><span class="dt">31 Dec</span><p><b>Yearly return (GSTR-9)</b> for the previous financial year. Usually your CA does this one.</p></div>
+    </div>
+  </div>
+  <div class="note">If you're late: a late fee per day plus <b>18% yearly interest</b> on the unpaid tax. And until GSTR-1 is filed, your buyers can't claim the GST they paid you, so they'll call you.</div>
+</div></section>
+
+<section class="band grey" id="returns"><div class="wrap">
+  <h2>The three monthly forms, and what goes in each</h2>
+  <div class="rets">
+    <div class="ret">
+      <div class="nm blue">GSTR-1</div>
+      <div class="what">"My sales list". You file it.</div>
+      <ul>
+        <li>Each sale invoice to a registered buyer (B2B): buyer GSTIN, invoice no., date, value, GST</li>
+        <li>Credit and debit notes</li>
+        <li>An HSN summary: totals per product type (pappu, husk)</li>
+      </ul>
+      <div class="foot">November: 21 invoices, ₹2.84 crore taxable, ₹14.19 lakh GST. Your ERP already builds this data on Reports → GSTR-1.</div>
+    </div>
+    <div class="ret">
+      <div class="nm" style="color:var(--ok)">GSTR-2B</div>
+      <div class="what">"My purchases, as my suppliers reported them". Read-only.</div>
+      <ul>
+        <li>The government makes it on the 14th from your suppliers' GSTR-1</li>
+        <li>Shows how much GST credit you're <b>allowed</b> to take</li>
+        <li>You compare it with your own stock-ins (reconciliation)</li>
+      </ul>
+      <div class="foot">The ERP already has a reconciliation page for this. It just can't download the 2B automatically yet.</div>
+    </div>
+    <div class="ret">
+      <div class="nm org">GSTR-3B</div>
+      <div class="what">"The bill". You file it and pay.</div>
+      <ul>
+        <li>Total GST collected (from GSTR-1)</li>
+        <li>Minus credit allowed (from GSTR-2B)</li>
+        <li>Pay the rest in cash through the portal</li>
+      </ul>
+      <div class="foot">Once filed, it can't be changed. Mistakes are fixed in a later month.</div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="chain"><div class="wrap">
+  <h2>Why your supplier's filing decides your credit</h2>
+  <p>GST is a chain. Your <b>sales list</b> becomes your buyer's <b>purchase list</b>, and your supplier's sales list becomes yours. A missing link means lost credit.</p>
+  <div class="chain">
+    <div class="row">
+      <div class="c"><b>Vrushabh Traders</b>files GSTR-1 listing bill 140 to RVP</div><div class="a" aria-hidden="true">→</div>
+      <div class="c"><b>Shows in RVP's GSTR-2B</b>₹49,014 credit allowed</div><div class="a" aria-hidden="true">→</div>
+      <div class="c"><b>RVP's GSTR-3B</b>pays ₹49,014 less cash</div>
+    </div>
+    <div class="row">
+      <div class="c"><b>RVP</b>files GSTR-1 listing RVP/180/26-27</div><div class="a" aria-hidden="true">→</div>
+      <div class="c"><b>Shows in Tirupati Agro's GSTR-2B</b>₹82,250 credit for them</div><div class="a" aria-hidden="true">→</div>
+      <div class="c"><b>Tirupati Agro's GSTR-3B</b>they pay ₹82,250 less</div>
+    </div>
+  </div>
+  <div class="note">If Vrushabh doesn't file, the ₹49,014 never shows in your 2B and you can't claim it. You'd pay that much extra cash until they file. Spotting this every month is the most useful thing the GST API can do for you.</div>
+</div></section>
+
+<section class="band grey" id="api"><div class="wrap">
+  <h2>What the TaxPro GST API would do inside the ERP</h2>
+  <div class="two">
+    <div>
+      <h3>Today, without the API</h3>
+      <p>Someone (probably your CA or accountant) logs into gst.gov.in. They upload a GSTR-1 file, download the 2B, compare it in Excel, type the 3B numbers and pay.</p>
+    </div>
+    <div>
+      <h3>With the API</h3>
+      <p>The ERP logs in for you after one OTP to RVP's registered mobile, so the computer talks to the portal directly. It downloads the 2B, compares it automatically, uploads GSTR-1 as a draft and shows what 3B will look like. Final filing can stay with your CA.</p>
+    </div>
+  </div>
+  <div class="scroll" style="margin-top:14px">
+  <table class="t stack">
+    <thead><tr><th>Feature</th><th>What you'd see in the ERP</th><th>Risk</th><th>Credits</th></tr></thead>
+    <tbody>
+      <tr><td><b>Login</b></td><td>"Enter the OTP sent to the GST mobile". Stays logged in for some hours.</td><td><span class="pill safe">Safe</span></td><td>~2 per login</td></tr>
+      <tr><td><b>Download GSTR-2B</b></td><td>Reconciliation fills itself: matched bills ✓, bills missing in 2B (chase the supplier), bills in 2B you never entered</td><td><span class="pill safe">Read-only</span></td><td>~1 per month</td></tr>
+      <tr><td><b>Ledgers</b></td><td>Your GST cash balance, credit (ITC) balance and amount owed, as the portal shows them</td><td><span class="pill safe">Read-only</span></td><td>~1 each</td></tr>
+      <tr><td><b>Return status</b></td><td>A strip per month: GSTR-1 filed ✓ / 3B pending ✗</td><td><span class="pill safe">Read-only</span></td><td>~1</td></tr>
+      <tr><td><b>Upload GSTR-1 draft</b></td><td>"Send November sales to portal" button. Saved as a draft you can still change.</td><td><span class="pill draft">Draft only</span></td><td>~2–3</td></tr>
+      <tr><td><b>3B preview</b></td><td>The portal's own 3B figures next to the ERP's, with differences highlighted</td><td><span class="pill draft">Read / draft</span></td><td>~2</td></tr>
+      <tr><td><b>File GSTR-1 / 3B</b></td><td>Final submit with OTP. 3B also takes the payment.</td><td><span class="pill risk">Can't undo</span></td><td>don't use live credits</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="small" style="margin-top:8px">Credit counts are estimates. Ask TaxPro whether the OTP/login calls count against the 30.</p>
+</div></section>
+
+<section class="band" id="start"><div class="wrap">
+  <div class="two">
+    <div>
+      <h2>Where I'd start</h2>
+      <ol class="plain">
+        <li><b>Read-only first:</b> login, download 2B for Oct and Nov, ledgers, return status. About 10 credits, and it can't change anything on the portal.</li>
+        <li><b>Then a GSTR-1 draft</b> for one month, to check the ERP's sales list matches what the portal expects.</li>
+        <li><b>Leave filing to your CA</b> until you trust the numbers for a few months.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>What I need from you</h2>
+      <ol class="plain">
+        <li>On gst.gov.in: <b>My Profile → Manage API Access → Yes</b>, pick a duration (up to 30 days).</li>
+        <li>RVP's <b>GST portal username</b> (not the password). The OTP goes to the registered mobile.</li>
+        <li>Ask your CA: <b>who files RVP's returns today</b>, and whether they're fine with the ERP saving drafts.</li>
+        <li>Add the missing <b>supplier GSTINs</b> in Parties, so the 2B match works.</li>
+      </ol>
+    </div>
+  </div>
+  <p class="small" style="margin-top:18px">All figures are from the RVP ERP for 1–30 November 2026 and rounded. Due dates are the standard monthly ones. The government sometimes extends them.</p>
+</div></section>
+
+<script>
+{
+  const cal=document.getElementById('cal');
+  const marks={11:['d','GSTR-1'],14:['d','2B'],20:['x','3B + pay'],31:['','GSTR-9']};
+  const first=new Date(2026,11,1).getDay(); // 0=Sun
+  const off=(first+6)%7; // Monday-first
+  let h=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<div class="h">'+d+'</div>').join('');
+  for(let i=0;i<off;i++)h+='<div class="e"></div>';
+  for(let d=1;d<=31;d++){
+    const m=marks[d];let c=m?m[0]:'';if(d===7)c+=' td';
+    h+='<div class="'+c.trim()+'">'+d+(m?'<small>'+m[1]+'</small>':'')+'</div>';
+  }
+  cal.innerHTML=h;
+}
+</script>
+</body>
+</html>

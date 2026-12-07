@@ -17,6 +17,8 @@ export interface ParsedGstr2bEntry {
   itcAvailable: boolean;
   filingDate?: Date | null;
   sourceSection: 'B2B' | 'B2BA' | 'CDNR' | 'CDNRA';
+  /** GSTR-2A only: has the supplier filed the GSTR-1 this invoice is on? */
+  supplierFiled?: boolean | null;
 }
 
 export interface ReconciliationSummary {
@@ -140,162 +142,89 @@ export class Gstr2bReconciliationService {
    * Parses official GSTR-2B JSON payloads (direct portal export or GSP payload).
    */
   public static parseGstr2bJson(payload: any): { period: string; entries: ParsedGstr2bEntry[] } {
-    const raw = payload?.data ?? payload?.Data ?? payload;
-    const fp = String(raw?.fp || raw?.return_period || raw?.period || '').replace(/[^0-9]/g, '');
+    let raw = payload?.data ?? payload?.Data ?? payload;
+    if (raw?.data?.docdata) raw = raw.data;
+    const fp = String(raw?.fp || raw?.rtnprd || raw?.return_period || raw?.period || '').replace(/[^0-9]/g, '');
     const docdata = raw?.docdata || raw;
 
     const entries: ParsedGstr2bEntry[] = [];
 
-    // 1. Process B2B Invoices
-    const b2bList = Array.isArray(docdata?.b2b) ? docdata.b2b : [];
-    for (const supplier of b2bList) {
-      const ctin = this.normalizeGstin(supplier.ctin || '');
-      const trdnm = String(supplier.trdnm || supplier.tradeName || ctin).trim();
-      const invList = Array.isArray(supplier.inv) ? supplier.inv : [];
-
-      for (const inv of invList) {
-        const inum = String(inv.inum || inv.inv_num || '').trim();
-        const idt = this.parseGstDate(inv.idt || inv.inv_date);
-        const filingDate = inv.dt ? this.parseGstDate(inv.dt) : null;
-        const itcAvailable = inv.itcavl !== 'N';
-
-        let taxableValue = 0;
-        let igst = 0;
-        let cgst = 0;
-        let sgst = 0;
-        let cess = 0;
-
-        if (Array.isArray(inv.items) && inv.items.length > 0) {
-          for (const itm of inv.items) {
-            taxableValue += Number(itm.txval || 0);
-            igst += Number(itm.igst || 0);
-            cgst += Number(itm.cgst || 0);
-            sgst += Number(itm.sgst || 0);
-            cess += Number(itm.cess || 0);
-          }
-        } else {
-          taxableValue = Number(inv.val || 0);
-          igst = Number(inv.igst || 0);
-          cgst = Number(inv.cgst || 0);
-          sgst = Number(inv.sgst || 0);
+    // GSTR-2B as the portal API sends it (GET2B v4.x) and as the offline JSON
+    // download carries it: the invoice date is `dt` (older/GSP shapes use
+    // `idt`), the supplier's GSTR-1 filing date is `supfildt` on the supplier
+    // block, and the amounts sit either on the invoice itself or in `items`.
+    const sumAmounts = (doc: any) => {
+      let taxableValue = 0, igst = 0, cgst = 0, sgst = 0, cess = 0;
+      if (Array.isArray(doc.items) && doc.items.length > 0) {
+        for (const itm of doc.items) {
+          taxableValue += Number(itm.txval || 0);
+          igst += Number(itm.igst || 0);
+          cgst += Number(itm.cgst || 0);
+          sgst += Number(itm.sgst || 0);
+          cess += Number(itm.cess || 0);
         }
-
-        const totalAmount = Number(inv.val) || Math.round((taxableValue + igst + cgst + sgst + cess) * 100) / 100;
-
-        if (inum && ctin) {
-          entries.push({
-            supplierGstin: ctin,
-            supplierName: trdnm,
-            docType: 'INV',
-            invoiceNumber: inum,
-            invoiceDate: idt,
-            taxableValue: Math.round(taxableValue * 100) / 100,
-            igst: Math.round(igst * 100) / 100,
-            cgst: Math.round(cgst * 100) / 100,
-            sgst: Math.round(sgst * 100) / 100,
-            cess: Math.round(cess * 100) / 100,
-            totalAmount,
-            itcAvailable,
-            filingDate,
-            sourceSection: 'B2B',
-          });
-        }
+      } else {
+        taxableValue = Number(doc.txval || 0);
+        igst = Number(doc.igst || 0);
+        cgst = Number(doc.cgst || 0);
+        sgst = Number(doc.sgst || 0);
+        cess = Number(doc.cess || 0);
       }
-    }
+      const r = (n: number) => Math.round(n * 100) / 100;
+      const totalAmount = Number(doc.val) || r(taxableValue + igst + cgst + sgst + cess);
+      return { taxableValue: r(taxableValue), igst: r(igst), cgst: r(cgst), sgst: r(sgst), cess: r(cess), totalAmount };
+    };
+    const supplierFilingDate = (supplier: any) =>
+      supplier.supfildt ? this.parseGstDate(supplier.supfildt) : null;
 
-    // 2. Process B2BA (Amendments)
-    const b2baList = Array.isArray(docdata?.b2ba) ? docdata.b2ba : [];
-    for (const supplier of b2baList) {
-      const ctin = this.normalizeGstin(supplier.ctin || '');
-      const trdnm = String(supplier.trdnm || supplier.tradeName || ctin).trim();
-      const invList = Array.isArray(supplier.inv) ? supplier.inv : [];
-
-      for (const inv of invList) {
-        const inum = String(inv.inum || '').trim();
-        const idt = this.parseGstDate(inv.idt);
-        let taxableValue = 0;
-        let igst = 0;
-        let cgst = 0;
-        let sgst = 0;
-        let cess = 0;
-
-        if (Array.isArray(inv.items)) {
-          for (const itm of inv.items) {
-            taxableValue += Number(itm.txval || 0);
-            igst += Number(itm.igst || 0);
-            cgst += Number(itm.cgst || 0);
-            sgst += Number(itm.sgst || 0);
-            cess += Number(itm.cess || 0);
-          }
-        }
-        const totalAmount = Number(inv.val) || Math.round((taxableValue + igst + cgst + sgst + cess) * 100) / 100;
-        if (inum && ctin) {
+    // 1. B2B invoices, then 2. B2BA amendments (same shape; the amended
+    //    invoice number is `inum`, the original `oinum`).
+    for (const [section, list] of [
+      ['B2B', docdata?.b2b],
+      ['B2BA', docdata?.b2ba],
+    ] as const) {
+      for (const supplier of Array.isArray(list) ? list : []) {
+        const ctin = this.normalizeGstin(supplier.ctin || '');
+        const trdnm = String(supplier.trdnm || supplier.tradeName || ctin).trim();
+        for (const inv of Array.isArray(supplier.inv) ? supplier.inv : []) {
+          const inum = String(inv.inum || inv.inv_num || '').trim();
+          if (!inum || !ctin) continue;
+          const legacyFiling = inv.idt && inv.dt ? this.parseGstDate(inv.dt) : null;
           entries.push({
             supplierGstin: ctin,
             supplierName: trdnm,
             docType: 'INV',
             invoiceNumber: inum,
-            invoiceDate: idt,
-            taxableValue: Math.round(taxableValue * 100) / 100,
-            igst: Math.round(igst * 100) / 100,
-            cgst: Math.round(cgst * 100) / 100,
-            sgst: Math.round(sgst * 100) / 100,
-            cess: Math.round(cess * 100) / 100,
-            totalAmount,
+            invoiceDate: this.parseGstDate(inv.idt || inv.dt || inv.inv_date),
+            ...sumAmounts(inv),
             itcAvailable: inv.itcavl !== 'N',
-            filingDate: inv.dt ? this.parseGstDate(inv.dt) : null,
-            sourceSection: 'B2BA',
+            filingDate: supplierFilingDate(supplier) ?? legacyFiling,
+            sourceSection: section,
           });
         }
       }
     }
 
-    // 3. Process CDNR (Credit / Debit Notes from Suppliers)
-    const cdnrList = Array.isArray(docdata?.cdnr) ? docdata.cdnr : [];
-    for (const supplier of cdnrList) {
+    // 3. CDNR - supplier credit/debit notes (`typ` in 2B, `nt_typ` in older shapes).
+    for (const supplier of Array.isArray(docdata?.cdnr) ? docdata.cdnr : []) {
       const ctin = this.normalizeGstin(supplier.ctin || '');
       const trdnm = String(supplier.trdnm || supplier.tradeName || ctin).trim();
-      const ntList = Array.isArray(supplier.nt) ? supplier.nt : [];
-
-      for (const nt of ntList) {
+      for (const nt of Array.isArray(supplier.nt) ? supplier.nt : []) {
         const ntnum = String(nt.ntnum || nt.nt_num || '').trim();
-        const ntdt = this.parseGstDate(nt.ntdt || nt.nt_dt);
-        const docType = nt.nt_typ === 'C' ? 'CRN' : 'DBN';
-
-        let taxableValue = 0;
-        let igst = 0;
-        let cgst = 0;
-        let sgst = 0;
-        let cess = 0;
-
-        if (Array.isArray(nt.items)) {
-          for (const itm of nt.items) {
-            taxableValue += Number(itm.txval || 0);
-            igst += Number(itm.igst || 0);
-            cgst += Number(itm.cgst || 0);
-            sgst += Number(itm.sgst || 0);
-            cess += Number(itm.cess || 0);
-          }
-        }
-        const totalAmount = Number(nt.val) || Math.round((taxableValue + igst + cgst + sgst + cess) * 100) / 100;
-        if (ntnum && ctin) {
-          entries.push({
-            supplierGstin: ctin,
-            supplierName: trdnm,
-            docType,
-            invoiceNumber: ntnum,
-            invoiceDate: ntdt,
-            taxableValue: Math.round(taxableValue * 100) / 100,
-            igst: Math.round(igst * 100) / 100,
-            cgst: Math.round(cgst * 100) / 100,
-            sgst: Math.round(sgst * 100) / 100,
-            cess: Math.round(cess * 100) / 100,
-            totalAmount,
-            itcAvailable: nt.itcavl !== 'N',
-            filingDate: nt.dt ? this.parseGstDate(nt.dt) : null,
-            sourceSection: 'CDNR',
-          });
-        }
+        if (!ntnum || !ctin) continue;
+        const typ = String(nt.nt_typ || nt.typ || '').toUpperCase();
+        const legacyFiling = nt.ntdt && nt.dt ? this.parseGstDate(nt.dt) : null;
+        entries.push({
+          supplierGstin: ctin,
+          supplierName: trdnm,
+          docType: typ === 'C' ? 'CRN' : 'DBN',
+          invoiceNumber: ntnum,
+          invoiceDate: this.parseGstDate(nt.ntdt || nt.nt_dt || nt.dt),
+          ...sumAmounts(nt),
+          itcAvailable: nt.itcavl !== 'N',
+          filingDate: supplierFilingDate(supplier) ?? legacyFiling,
+          sourceSection: 'CDNR',
+        });
       }
     }
 
@@ -307,7 +236,7 @@ export class Gstr2bReconciliationService {
    */
   public static async saveGstr2bImport(
     period: string,
-    source: 'TAXPRO_API' | 'JSON_UPLOAD',
+    source: 'TAXPRO_API' | 'JSON_UPLOAD' | 'TAXPRO_2A',
     entries: ParsedGstr2bEntry[],
   ) {
     const { fy, month, year } = this.periodToDateRange(period);
@@ -378,6 +307,7 @@ export class Gstr2bReconciliationService {
           itcAvailable: e.itcAvailable,
           filingDate: e.filingDate,
           sourceSection: e.sourceSection,
+          supplierFiled: e.supplierFiled ?? null,
         })),
       });
     }
@@ -411,18 +341,18 @@ export class Gstr2bReconciliationService {
   public static async reconcile(period: string): Promise<ReconciliationSummary> {
     const { start, end, fy } = this.periodToDateRange(period);
 
-    // 1. Fetch imported GSTR-2B entries for this period
-    // Prefer TAXPRO_API if exists, otherwise JSON_UPLOAD, or combine
-    const gstr2bEntries = await prisma.gstr2bEntry.findMany({
-      where: {
-        import: {
-          financialPeriod: period,
-        },
-      },
-      include: {
-        import: true,
-      },
+    // 1. Fetch imported GSTR-2B entries for this period - from ONE import:
+    //    the API pull when there is one, else the uploaded JSON. Reading both
+    //    double-counted every bill once a period had been pulled and uploaded,
+    //    and GSTR-2A pulls (TAXPRO_2A) are a different statement altogether.
+    const imports = await prisma.gstr2bImport.findMany({
+      where: { financialPeriod: period, importSource: { in: ['TAXPRO_API', 'JSON_UPLOAD'] } },
+      select: { id: true, importSource: true },
     });
+    const chosen = imports.find((i) => i.importSource === 'TAXPRO_API') ?? imports[0];
+    const gstr2bEntries = chosen
+      ? await prisma.gstr2bEntry.findMany({ where: { importId: chosen.id }, include: { import: true } })
+      : [];
 
     // 2. Fetch ERP Books Purchases (StockIn with hasGst: true)
     const stockIns = await prisma.stockIn.findMany({

@@ -184,7 +184,13 @@ export type WaTemplateKey =
   | 'TRANSPORT_CODE_SHEET'
   // e_invoice (Utility, DOCUMENT header - the note PDF, 9 vars): party, "Credit
   // Note"/"Debit Note", note no, date, against invoice, reason, taxable, GST, total.
-  | 'GST_NOTE';
+  | 'GST_NOTE'
+  // gst_itc_reminder (Utility, en, no header, 5 vars: supplier, bill count,
+  // bill list, GST involved, RVP GSTIN) - GST Hub chaser to a supplier whose
+  // invoices are missing from RVP's GSTR-2B. See docs/whatsapp-gst-hub-templates.md.
+  // Pending Meta approval: until FAST2SMS_TMPL_GST_ITC_REMINDER is set the
+  // send is SKIPPED and the Hub offers the manual WhatsApp button instead.
+  | 'GST_ITC_REMINDER';
 
 const DEFAULT_TEMPLATE_IDS: Partial<Record<WaTemplateKey, string>> = {
   // Contract, code-sheet and GST-note templates, submitted 2026-11-30 on the

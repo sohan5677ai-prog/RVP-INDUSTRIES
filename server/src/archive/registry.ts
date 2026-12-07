@@ -236,6 +236,14 @@ export const EXCLUDED: ArchiveModel[] = [
     note: 'Floating workspace sticky notes.' },
   { name: 'MaintenanceConfig', delegate: 'maintenanceConfig', cls: 'EXCLUDED', order: 0,
     note: 'Developer maintenance mode flag and countdown config.' },
+  { name: 'GstHubConfig', delegate: 'gstHubConfig', cls: 'EXCLUDED', order: 0,
+    note: 'GST Hub settings and the live GST-portal auth token - a credential, never exported.' },
+  { name: 'GstApiCall', delegate: 'gstApiCall', cls: 'EXCLUDED', order: 0,
+    note: 'TaxPro credit usage log for the GST Hub; vendor metering, not the books.' },
+  { name: 'GstSupplierReminder', delegate: 'gstSupplierReminder', cls: 'EXCLUDED', order: 0,
+    note: 'WhatsApp chaser history for missing GSTR-2B bills; reminder cadence, like PartyReminderSchedule.' },
+  { name: 'GstSupplierHealth', delegate: 'gstSupplierHealth', cls: 'EXCLUDED', order: 0,
+    note: 'Cached portal lookup of a supplier’s GST status; re-fetchable, belongs to no FY.' },
   // Phase 1 identity tables. All of them are credentials or security telemetry
   // rather than the client's books, and every one carries something that must
   // not travel in a file handed to a CA.

@@ -432,6 +432,12 @@ app.listen(port, "0.0.0.0", () => {
     .then(({ registerUnfixedContractCron }) => registerUnfixedContractCron())
     .catch((err) => logger.error("[unfixed-cron] failed to register:", err));
 
+  // GST Hub: scheduled GSTR-2B/2A pulls, supplier chaser and owner digest.
+  // Every job is off until enabled in GST Hub settings (they spend credits).
+  import("./jobs/gstHubJobs.js")
+    .then(({ registerGstHubCron }) => registerGstHubCron())
+    .catch((err) => logger.error("[gst-hub] failed to register:", err));
+
   // Daily market prices: chase the internal members at 11/12/1/2 IST until
   // today's black-seed and white-pappu prices are in.
   import("./jobs/marketPriceJobs.js")

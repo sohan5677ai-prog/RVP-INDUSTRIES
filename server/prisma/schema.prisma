@@ -3273,6 +3273,10 @@ model Gstr2bEntry {
   itcAvailable  Boolean      @default(true)
   filingDate    DateTime?
   sourceSection String       @default("B2B") // "B2B", "B2BA", "CDNR", "CDNRA"
+  // GSTR-2A only (importSource TAXPRO_2A): the supplier's own GSTR-1 filing
+  // status for this period ("cfs"). true = filed, so the bill will reach 2B;
+  // false = saved on the portal but not filed yet. Null on 2B rows.
+  supplierFiled Boolean?
 
   @@index([importId])
   @@index([supplierGstin])
@@ -4001,4 +4005,95 @@ model QualityParameter {
   sortOrder      Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------- GST Hub
+
+// GST Hub settings plus the live GST-portal (Taxpayer API) session. One row,
+// id 'default'. The Taxpayer API is a different TaxPro product from the
+// e-invoice / e-way bill pass-through: it logs in to RVP's own account on
+// gst.gov.in with the portal username and an OTP sent to the registered
+// mobile, and the resulting auth token is what every returns call carries.
+//
+// `mode` is independent of CompanyProfile.taxproSandbox on purpose: testing
+// the returns API in sandbox must never flip live e-invoicing.
+model GstHubConfig {
+  id                 String    @id @default("default")
+  mode               String    @default("SANDBOX") // 'SANDBOX' | 'LIVE'
+  portalUsername     String? // gst.gov.in username of the RVP GSTIN (not the password)
+  sandboxGstin       String    @default("33AANCS2882A1ZG")
+  sandboxUsername    String    @default("TN_NT2.2265")
+  authToken          String?
+  tokenMode          String? // mode the token was minted in
+  tokenIssuedAt      DateTime?
+  tokenExpiresAt     DateTime?
+  otpRequestedAt     DateTime?
+  // Automations - every one costs TaxPro credits, so all start OFF.
+  auto2bEnabled      Boolean   @default(false) // pull GSTR-2B on the 14th
+  auto2aEnabled      Boolean   @default(false) // pull GSTR-2A on the 5th and 10th
+  chaserEnabled      Boolean   @default(false) // weekly WhatsApp to suppliers whose bills are missing
+  chaserIntervalDays Int       @default(7)
+  holdbackEnabled    Boolean   @default(true) // show GST hold-back on Payments
+  holdbackMode       String    @default("OVERDUE") // 'OVERDUE' (after the 11th of next month) | 'ALL'
+  itcAgeWarnDays     Int       @default(150) // warn before the 180-day payment rule bites
+  // Hard stop on LIVE calls per calendar month (IST). Starts at 25 so the
+  // 30 trial credits can't be overrun; raise it once a paid plan is bought.
+  liveCallCap        Int       @default(25)
+  updatedAt          DateTime  @updatedAt
+}
+
+// Every Taxpayer-API call the ERP makes, so the credits spent are visible.
+model GstApiCall {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  action    String // OTPREQUEST | AUTHTOKEN | REFRESHTOKEN | GET2B | GSTR2A_B2B | SEARCH_TP | RETTRACK
+  mode      String // SANDBOX | LIVE
+  period    String?
+  target    String? // GSTIN looked up, for supplier checks
+  ok        Boolean
+  error     String?
+  userName  String?
+
+  @@index([createdAt])
+  @@index([mode, createdAt])
+}
+
+// A reminder sent to a supplier whose GST bill is missing from RVP's GSTR-2B.
+// One row per bill per send, so the chaser knows when it last asked.
+model GstSupplierReminder {
+  id            String   @id @default(cuid())
+  createdAt     DateTime @default(now())
+  stockInId     String
+  partyId       String
+  invoiceNumber String
+  gstAmount     Decimal  @db.Decimal(12, 2)
+  channel       String // 'AUTO' (scheduled template) | 'MANUAL' (sent by hand from WhatsApp)
+  status        String // 'SENT' | 'FAILED' | 'SKIPPED' | 'MANUAL'
+  error         String?
+  sentByName    String?
+
+  @@index([stockInId])
+  @@index([partyId])
+  @@index([createdAt])
+}
+
+// Last known GST health of a supplier from the portal (Common Search +
+// Track Returns). Cached because each check costs two credits.
+model GstSupplierHealth {
+  id               String   @id @default(cuid())
+  partyId          String   @unique
+  gstin            String
+  legalName        String?
+  tradeName        String?
+  registration     String? // 'Active' | 'Cancelled' | 'Suspended' ...
+  cancelledOn      String?
+  lastGstr1Period  String? // MMYYYY
+  lastGstr3bPeriod String?
+  gstr1Filed12     Int      @default(0) // GSTR-1 returns filed in the periods checked
+  gstr3bFiled12    Int      @default(0)
+  periodsChecked   Int      @default(0)
+  filings          Json?
+  checkedAt        DateTime @default(now())
+
+  @@index([gstin])
 }

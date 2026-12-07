@@ -119,6 +119,7 @@ const NotesComments = lazyWithPreload(
 const IrnEwbReport = lazyWithPreload('/reports/irn-ewb', () => import('@/pages/Reports/IrnEwbReport'));
 const EmailLogs = lazyWithPreload('/reports/email-logs', () => import('@/pages/Reports/EmailLogs'));
 const Taxes = lazyWithPreload('/reports/taxes', () => import('@/pages/Reports/Taxes'));
+const GstHub = lazyWithPreload('/gst-hub', () => import('@/pages/GstHub/GstHub'));
 const WeighbridgeScreen = lazyWithPreload('/reports/weighbridge', () => import('@/pages/Reports/WeighbridgeScreen'));
 const VehicleTracking = lazyWithPreload('/reports/vehicle-tracking', () => import('@/pages/Reports/VehicleTracking'));
 const Payments = lazyWithPreload('/transactions/payments', () => import('@/pages/Payments'));
@@ -244,6 +245,8 @@ export default function App() {
                         <Route path="/reports/irn-ewb" element={<IrnEwbReport />} />
                         <Route path="/reports/email-logs" element={<EmailLogs />} />
                         <Route path="/reports/taxes" element={<Taxes />} />
+                        <Route path="/gst-hub" element={<GstHub />} />
+                        <Route path="/gst-hub/:tab" element={<GstHub />} />
                         <Route path="/reports/gst" element={<Navigate to="/reports/taxes?tab=gst" replace />} />
                         <Route path="/reports/gstr2b" element={<Navigate to="/reports/taxes?tab=gstr2b" replace />} />
                         <Route path="/gstr2b" element={<Navigate to="/reports/taxes?tab=gstr2b" replace />} />

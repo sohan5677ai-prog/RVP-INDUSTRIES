@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import { logger } from '../lib/logger.js';
 import { getGstHubConfig, sessionState } from '../services/gstPortal.service.js';
 import { computeBills, digestText, notifyOwners, previousPeriod, runChaser, summarize, sync2a, sync2b } from '../services/gstHub.service.js';
+import { computeSalesCheck, gstr1DigestText, salesSummary, syncGstr1 } from '../services/gstSales.service.js';
 
 /**
  * GST Hub automations. Each one is OFF until switched on in GST Hub → Settings,
@@ -12,6 +13,10 @@ import { computeBills, digestText, notifyOwners, previousPeriod, runChaser, summ
  *    filed before the 11th GSTR-1 deadline.
  *  - Mondays, 11:00 IST: WhatsApp chaser to suppliers with missing bills, and
  *    an owner digest (missing bills, hold-back, 180-day rule).
+ *  - 9th, 10:00 IST: GSTR-1 pre-check from the books (free) to the owners,
+ *    two days before RVP's own GSTR-1 is due.
+ *  - 10th, 10:00 IST: pull last month's GSTR-1 from the portal (~2 credits)
+ *    and send the owners what differs from the sales register.
  *
  * The portal needs an OTP login that lasts hours, not days, so a pull that
  * finds no live session tells the owners to log in instead of failing quietly.
@@ -50,6 +55,31 @@ async function weekly() {
   }
 }
 
+async function gstr1Check(withPull: boolean) {
+  const cfg = await getGstHubConfig();
+  if (withPull ? !cfg.autoGstr1Enabled : !cfg.gstr1AlertEnabled) return;
+  const period = previousPeriod();
+  const label = `${period.slice(0, 2)}/${period.slice(2)}`;
+  if (withPull) {
+    if (!sessionState(cfg).active) {
+      await notifyOwners(
+        `GST Hub: login needed for GSTR-1 ${label}`,
+        'The automatic GSTR-1 check could not download from the GST portal because it is not logged in. Open GST Hub, log in with the OTP, then press Download GSTR-1 in Sales Check.',
+      );
+      return;
+    }
+    try {
+      await syncGstr1(period, 'scheduler');
+    } catch (err: any) {
+      logger.error('[gst-hub] scheduled GSTR-1 pull failed', err);
+      await notifyOwners(`GST Hub: GSTR-1 ${label} download failed`, String(err?.message || err).slice(0, 400));
+      return;
+    }
+  }
+  const sum = salesSummary(await computeSalesCheck(), period);
+  await notifyOwners(`GST Hub: GSTR-1 ${label} check (due 11th)`, gstr1DigestText(sum));
+}
+
 export function registerGstHubCron() {
   if (process.env.NODE_ENV === 'test') return;
   const tz = { timezone: 'Asia/Kolkata' } as const;
@@ -58,5 +88,7 @@ export function registerGstHubCron() {
   cron.schedule('0 10 14 * *', safe('2B pull', () => pull('2B')), tz);
   cron.schedule('0 10 5,10 * *', safe('2A pull', () => pull('2A')), tz);
   cron.schedule('0 11 * * 1', safe('weekly', weekly), tz);
-  logger.info('[gst-hub] cron registered (2B on 14th, 2A on 5th/10th, weekly Monday) - each runs only if enabled in GST Hub settings');
+  cron.schedule('0 10 9 * *', safe('GSTR-1 pre-check', () => gstr1Check(false)), tz);
+  cron.schedule('0 10 10 * *', safe('GSTR-1 pull', () => gstr1Check(true)), tz);
+  logger.info('[gst-hub] cron registered (2B on 14th, 2A on 5th/10th, GSTR-1 on 9th/10th, weekly Monday) - each runs only if enabled in GST Hub settings');
 }

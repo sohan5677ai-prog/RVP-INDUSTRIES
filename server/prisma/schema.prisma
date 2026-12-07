@@ -4039,6 +4039,12 @@ model GstHubConfig {
   // Hard stop on LIVE calls per calendar month (IST). Starts at 25 so the
   // 30 trial credits can't be overrun; raise it once a paid plan is bought.
   liveCallCap        Int       @default(25)
+  // Phase B (sales side). The GSTR-1 pre-check is ERP-only and free; the
+  // portal pull costs ~2 credits a month (B2B + credit/debit notes).
+  gstr1AlertEnabled  Boolean   @default(false) // WhatsApp the owners the GSTR-1 pre-check on the 9th
+  autoGstr1Enabled   Boolean   @default(false) // pull last month's GSTR-1 from the portal on the 10th
+  buyerGuardEnabled  Boolean   @default(true) // GSTIN warning in the Raise Invoice dialog
+  buyerRecheckDays   Int       @default(30) // a buyer's portal status counts as stale after this
   updatedAt          DateTime  @updatedAt
 }
 
@@ -4096,4 +4102,22 @@ model GstSupplierHealth {
   checkedAt        DateTime @default(now())
 
   @@index([gstin])
+}
+
+// What RVP's own GSTR-1 looks like on the portal for one month and section
+// (B2B invoices, CDNR credit/debit notes), as pulled through the Taxpayer API.
+// E-invoices land there automatically; the GST Hub compares this snapshot
+// with the sales register before the 11th. LIVE pulls only - sandbox data
+// belongs to TaxPro's test GSTIN and is previewed, never stored.
+model GstReturnPull {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  returnType String // 'GSTR1'
+  section    String // 'B2B' | 'CDNR'
+  period     String // MMYYYY
+  docCount   Int
+  payload    Json // parsed documents, see gstSales.service.ts PortalSaleDoc
+  pulledBy   String?
+
+  @@index([returnType, period, createdAt])
 }

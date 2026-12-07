@@ -301,6 +301,29 @@ export const GstPortal = {
     return { mode: c.mode, data: json?.data ?? json };
   },
 
+  /**
+   * RVP's own GSTR-1 for a period, one section: B2B invoices or CDNR notes.
+   * E-invoices are auto-populated here by the portal. "No invoices found" is
+   * an answer, not a failure: it means the section is empty on the portal.
+   */
+  async getGstr1(section: 'B2B' | 'CDNR', period: string, userName?: string | null) {
+    const { cfg, c, token } = await this.requireSession();
+    try {
+      const json = await call(
+        cfg,
+        `GSTR1_${section}`,
+        `${c.base}/taxpayerapi/dec/v2.0/returns/gstr1?${qs({ action: section, ...authParams(c), authtoken: token, ret_period: period })}`,
+        { period, userName },
+      );
+      return { mode: c.mode, data: json?.data ?? json, empty: false };
+    } catch (e) {
+      if (e instanceof GstPortalError && /no (invoice|document|record|data)s? (found|available)|no data|not found/i.test(e.message)) {
+        return { mode: c.mode, data: null, empty: true };
+      }
+      throw e;
+    }
+  },
+
   /** Registration details of any GSTIN. No OTP session needed. */
   async searchTaxpayer(gstin: string, userName?: string | null) {
     const cfg = await getGstHubConfig();

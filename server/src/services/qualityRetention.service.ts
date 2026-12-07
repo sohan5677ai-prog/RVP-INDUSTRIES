@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { recordAudit } from './audit.service.js';
 import { removeObjects, sweepStaleUploads } from './qualityInspection.service.js';
+import { waCopyPath } from '../lib/waVideo.js';
 
 /**
  * Quality-inspection media retention (phase 3): what keeps the free 1 GB
@@ -92,7 +93,8 @@ export async function runQualityRetention(now = new Date()): Promise<RetentionRe
   let bytes = 0;
   for (let i = 0; i < due.length; i += BATCH) {
     const batch = due.slice(i, i + BATCH);
-    await removeObjects(batch.map((m) => m.storagePath));
+    // The WhatsApp re-mux of a video (<name>_wa.mp4) goes with it.
+    await removeObjects(batch.flatMap((m) => (m.kind === 'VIDEO' ? [m.storagePath, waCopyPath(m.storagePath)] : [m.storagePath])));
     // The row, its thumbnail and its byte count stay: only the big file goes.
     await prisma.qualityMedia.updateMany({ where: { id: { in: batch.map((m) => m.id) } }, data: { purgedAt: now } });
     for (const m of batch) {

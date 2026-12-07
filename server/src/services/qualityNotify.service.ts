@@ -7,10 +7,12 @@ import { mintQualityMediaUrl } from '../lib/fileAccessToken.js';
 import { deductionLabel, renderQualityCard } from '../lib/qualityReportCard.js';
 import { renderQualityReportPdf } from '../lib/qualityReportPdf.js';
 import { SHOT_SLOTS, qualityOf } from '../lib/qualityRules.js';
+import { isFragmentedMp4, remuxToProgressiveMp4, waCopyPath } from '../lib/waVideo.js';
 import { resolveAlertRecipients, sendWhatsAppTemplate } from './whatsapp.service.js';
 import {
   REPORT_LINK_TTL_MS,
   downloadObject,
+  headObject,
   listParameters,
   newToken,
   removeObjects,
@@ -142,6 +144,38 @@ async function signedMediaUrl(path: string): Promise<string | null> {
   return (await signedUrls([path], MEDIA_URL_TTL_SECONDS)).get(path) ?? null;
 }
 
+/**
+ * The stored path WhatsApp should get for a video. Browser recordings are
+ * fragmented MP4s, which Meta rejects (131053 "media file scrutiny failed"),
+ * so they are re-muxed once into `<name>_wa.mp4` and that copy is sent from
+ * then on. Falls back to the original if the conversion fails, so a broken
+ * ffmpeg never blocks the send - it just behaves as before.
+ */
+async function whatsappVideoPath(storagePath: string): Promise<{ path: string; bytes: number } | null> {
+  const copy = waCopyPath(storagePath);
+  if (copy !== storagePath) {
+    const existing = await headObject(copy);
+    if (existing) return { path: copy, bytes: existing.size };
+  }
+  const original = await downloadObject(storagePath);
+  if (!original) return null;
+  if (copy === storagePath || !isFragmentedMp4(original)) return { path: storagePath, bytes: original.length };
+  try {
+    const progressive = await remuxToProgressiveMp4(original);
+    await uploadObject(copy, progressive, 'video/mp4');
+    return { path: copy, bytes: progressive.length };
+  } catch (err) {
+    logger.warn(`[quality] could not re-mux ${storagePath} for WhatsApp; sending the original`, err);
+    return { path: storagePath, bytes: original.length };
+  }
+}
+
+/** A WhatsApp-ready link for a stored video (re-muxed copy when needed). */
+async function whatsappVideoUrl(storagePath: string): Promise<string | null> {
+  const v = await whatsappVideoPath(storagePath);
+  return v ? signedMediaUrl(v.path) : null;
+}
+
 async function hamaliNumbers(): Promise<string[]> {
   const teams = await prisma.party.findMany({ where: { type: 'HAMALI_TEAM' }, select: { phone: true, phone2: true } });
   return teams.flatMap((t) => [t.phone, t.phone2]).filter((p): p is string => !!p && p.trim() !== '');
@@ -242,7 +276,7 @@ export async function sendVideosToOwners(inspectionId: string, to?: string[]): P
   const sendable = row.media.filter((m) => m.mime === 'video/mp4' && m.bytes <= WA_VIDEO_MAX_BYTES).slice(0, 2);
   const videos: SendOutcome[] = [];
   for (const v of sendable) {
-    const url = await signedMediaUrl(v.storagePath);
+    const url = await whatsappVideoUrl(v.storagePath);
     videos.push(url
       ? await sendWhatsAppTemplate({
           templateKey: 'QC_OWNER_VIDEO',
@@ -404,7 +438,7 @@ export async function sendReportToParty(inspectionId: string, actor: string | nu
     videoNote = row.media.length ? 'Videos not sent because the report message failed.' : undefined;
   } else {
     for (const v of sendable) {
-      const url = await signedMediaUrl(v.storagePath);
+      const url = await whatsappVideoUrl(v.storagePath);
       videos.push(url
         ? await sendWhatsAppTemplate({
             templateKey: 'QC_REPORT_VIDEO',

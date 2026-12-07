@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Prisma, QualityInspectionStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
+import { waCopyPath } from '../lib/waVideo.js';
 import { HttpError } from '../lib/httpError.js';
 import {
   MAX_PHOTO_BYTES,
@@ -733,7 +734,7 @@ export async function deleteQualityInspection(req: Request, res: Response) {
   const row = await loadOwned(String(req.params.id));
   if (row.status === 'SENT_TO_PARTY') throw new HttpError(409, 'Already sent to the party; keep it as the record.');
   const media = await prisma.qualityMedia.findMany({ where: { inspectionId: row.id }, select: { storagePath: true, thumbPath: true } });
-  await removeObjects(media.flatMap((m) => [m.storagePath, m.thumbPath ?? '']));
+  await removeObjects(media.flatMap((m) => [m.storagePath, waCopyPath(m.storagePath), m.thumbPath ?? '']));
   await prisma.qualityInspection.delete({ where: { id: row.id } });
   res.json({ ok: true });
 }

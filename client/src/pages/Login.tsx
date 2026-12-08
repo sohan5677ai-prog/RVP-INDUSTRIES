@@ -148,7 +148,7 @@ export default function Login() {
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center mb-8">
           <BrandLogo
-            tone="light"
+            tone="dark"
             className="h-28 sm:h-32 mb-5 drop-shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
           />
           <p className="text-zinc-400 text-xs sm:text-sm tracking-[0.22em] uppercase">Enterprise Resource Planning</p>

@@ -20,6 +20,20 @@ import {
 } from '../services/gstHub.service.js';
 import { buyerGuard, buyerHealthList, computeSalesCheck, salesSummary, syncGstr1 } from '../services/gstSales.service.js';
 import { compute3b, decide3b, prepare3b, sync3b, syncLedger } from '../services/gst3b.service.js';
+import {
+  complianceOverview,
+  createNotice,
+  deleteNotice,
+  dueFor,
+  ledgerCheck,
+  markFiled,
+  syncPortalLedgers,
+  syncTracker,
+  unmarkFiled,
+  updateNotice,
+  validFy,
+  type ReturnType_,
+} from '../services/gstCompliance.service.js';
 
 /**
  * GST Hub - /api/gst-hub/*. Reads need tax.view, everything else tax.manage
@@ -89,7 +103,7 @@ router.put(
       data.mode = b.mode;
     }
     if (b.portalUsername !== undefined) data.portalUsername = String(b.portalUsername || '').trim() || null;
-    for (const k of ['auto2bEnabled', 'auto2aEnabled', 'chaserEnabled', 'holdbackEnabled', 'gstr1AlertEnabled', 'autoGstr1Enabled', 'buyerGuardEnabled', 'cashAlertEnabled'] as const) {
+    for (const k of ['auto2bEnabled', 'auto2aEnabled', 'chaserEnabled', 'holdbackEnabled', 'gstr1AlertEnabled', 'autoGstr1Enabled', 'buyerGuardEnabled', 'cashAlertEnabled', 'noticeAlertEnabled'] as const) {
       if (b[k] !== undefined) data[k] = !!b[k];
     }
     if (b.holdbackMode !== undefined) {
@@ -218,6 +232,60 @@ router.post(
     );
   }),
 );
+
+// ── Phase D: compliance ─────────────────────────────────────────────────────
+
+const returnTypeOf = (raw: unknown): ReturnType_ => {
+  const rt = String(raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (rt !== 'GSTR1' && rt !== 'GSTR3B') throw new GstPortalError('Return must be GSTR1 or GSTR3B.');
+  return rt;
+};
+const optionalDate = (raw: unknown): Date | null => {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const d = new Date(String(raw));
+  if (Number.isNaN(d.getTime())) throw new GstPortalError('Filing date is not a valid date.');
+  return d;
+};
+
+router.get('/compliance', handle(async (req, res) => { res.json(await complianceOverview(validFy(req.query.fy))); }));
+/** The portal's return tracker for RVP's own GSTIN, 1 credit. */
+router.post('/compliance/track', handle(async (req, res) => { res.json(await syncTracker(validFy(req.body?.fy), await userName(req))); }));
+router.post(
+  '/filing',
+  handle(async (req, res) => {
+    const rt = returnTypeOf(req.body?.returnType);
+    res.json(await markFiled(rt, validPeriod(req.body?.period), { filedOn: optionalDate(req.body?.filedOn), arn: req.body?.arn }, await userName(req)));
+  }),
+);
+/** Several months at once, each marked as filed on its due date ("filed on time"). */
+router.post(
+  '/filing/bulk',
+  handle(async (req, res) => {
+    const items: any[] = Array.isArray(req.body?.items) ? req.body.items.slice(0, 60) : [];
+    if (!items.length) throw new GstPortalError('Nothing to mark.');
+    const who = await userName(req);
+    const now = new Date();
+    let marked = 0;
+    for (const it of items) {
+      const rt = returnTypeOf(it?.returnType);
+      const period = validPeriod(it?.period);
+      const due = dueFor(rt, period);
+      if (due > now) continue;
+      await markFiled(rt, period, { filedOn: due }, who);
+      marked += 1;
+    }
+    res.json({ marked });
+  }),
+);
+router.delete('/filing/:returnType/:period', handle(async (req, res) => { res.json(await unmarkFiled(returnTypeOf(req.params.returnType), validPeriod(req.params.period))); }));
+
+router.post('/notices', handle(async (req, res) => { res.json(await createNotice(req.body, await userName(req))); }));
+router.patch('/notices/:id', handle(async (req, res) => { res.json(await updateNotice(String(req.params.id), req.body)); }));
+router.delete('/notices/:id', handle(async (req, res) => { res.json(await deleteNotice(String(req.params.id))); }));
+
+router.get('/ledgers', handle(async (req, res) => { res.json(await ledgerCheck(validFy(req.query.fy))); }));
+/** Cash, credit and liability ledgers for the FY, 3 credits. */
+router.post('/ledgers/sync', handle(async (req, res) => { res.json(await syncPortalLedgers(validFy(req.body?.fy), await userName(req))); }));
 
 router.get(
   '/calls',

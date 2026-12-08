@@ -30,7 +30,7 @@ export interface Heads {
 }
 const zero = (): Heads => ({ igst: 0, cgst: 0, sgst: 0 });
 const add = (a: Heads, b: Heads, sign = 1): Heads => ({ igst: r2(a.igst + sign * b.igst), cgst: r2(a.cgst + sign * b.cgst), sgst: r2(a.sgst + sign * b.sgst) });
-const total = (h: Heads) => r2(h.igst + h.cgst + h.sgst);
+export const total = (h: Heads) => r2(h.igst + h.cgst + h.sgst);
 
 export function periodRange(period: string) {
   const m = Number(period.slice(0, 2));
@@ -166,7 +166,7 @@ export async function syncLedger(period: string, userName?: string | null) {
   return { mode: r.mode, saved: r.mode === 'LIVE', period, ...parsed };
 }
 
-async function latestPull(returnType: string, section: string, period?: string) {
+export async function latestPull(returnType: string, section: string, period?: string) {
   return prisma.gstReturnPull.findFirst({
     where: { returnType, section, ...(period ? { period } : {}) },
     orderBy: { createdAt: 'desc' },
@@ -202,7 +202,7 @@ type ErpMonth = { liability: Heads; bookItc: Heads; taxable: number };
  * date: one report call, not one per month. `opening` is the report's credit
  * brought into April 2026 (the FY 2025-26 closing credit).
  */
-async function erpRange(last: string) {
+export async function erpRange(last: string) {
   const { from } = periodRange(GST_START_PERIOD);
   const { to } = periodRange(last);
   let out: any;
@@ -228,7 +228,7 @@ async function erpRange(last: string) {
 }
 
 /** GSTR-2B credit for one month (API import preferred over an uploaded JSON). */
-async function itcFrom2b(period: string): Promise<Heads | null> {
+export async function itcFrom2b(period: string): Promise<Heads | null> {
   const imports = await prisma.gstr2bImport.findMany({ where: { financialPeriod: period, importSource: { in: ['TAXPRO_API', 'JSON_UPLOAD'] } }, orderBy: { uploadedAt: 'desc' } });
   const pick = imports.find((i) => i.importSource === 'TAXPRO_API') ?? imports[0];
   if (!pick) return null;
@@ -239,17 +239,26 @@ async function itcFrom2b(period: string): Promise<Heads | null> {
 
 // ── The month ───────────────────────────────────────────────────────────────
 
-export async function compute3b(period: string, now = new Date()) {
+type ErpRange = Awaited<ReturnType<typeof erpRange>>;
+
+/**
+ * `opts.range`: an erpRange already read (it may run past `period`).
+ * `opts.lite`: skip the invoice lists behind the pre-check (the filing
+ * calendar only needs the money).
+ */
+export async function compute3b(period: string, now = new Date(), opts: { range?: Promise<ErpRange>; lite?: boolean } = {}) {
   const months = periodsBetween(GST_START_PERIOD, period);
+  const noBills = { bills: [], unbooked: [] } as unknown as Awaited<ReturnType<typeof computeBills>>;
+  const noSales = { docs: [] } as unknown as Awaited<ReturnType<typeof computeSalesCheck>>;
   const [cfg, range, itc2bByMonth, autoliabPull, retsumPull, ledgerPull, bills, sales] = await Promise.all([
     getGstHubConfig(),
-    erpRange(period),
+    opts.range ?? erpRange(period),
     Promise.all(months.map((m) => itcFrom2b(m))),
     latestPull('GSTR3B', 'AUTOLIAB', period),
     latestPull('GSTR3B', 'RETSUM', period),
     latestPull('LEDGER', 'BAL'),
-    computeBills(now),
-    computeSalesCheck(now),
+    opts.lite ? noBills : computeBills(now),
+    opts.lite ? noSales : computeSalesCheck(now),
   ]);
   const portalAuto = (autoliabPull?.payload as any)?.parsed as ReturnType<typeof parse3b> | undefined;
   const portalSaved = (retsumPull?.payload as any)?.parsed as ReturnType<typeof parse3b> | undefined;
@@ -408,7 +417,14 @@ export async function decide3b(id: string, decision: 'APPROVED' | 'REJECTED' | '
   if (!row) throw new GstPortalError('Approval not found', undefined, 404);
   if (decision === 'FILED') {
     if (row.status !== 'APPROVED') throw new GstPortalError('Only an approved 3B can be marked as filed.');
-    return prisma.gstr3bApproval.update({ where: { id }, data: { status: 'FILED', filedAt: new Date(), arn: extra.arn?.trim() || null } });
+    const filedAt = new Date();
+    const arn = extra.arn?.trim() || null;
+    // The filing calendar (phase D) reads this mark; a portal mark, if any, wins.
+    const mark = { filedOn: filedAt, arn, source: 'APPROVAL', markedBy: user.name };
+    const existing = await prisma.gstFilingStatus.findUnique({ where: { returnType_period: { returnType: 'GSTR3B', period: row.period } } });
+    if (!existing) await prisma.gstFilingStatus.create({ data: { returnType: 'GSTR3B', period: row.period, ...mark } });
+    else if (existing.source !== 'PORTAL') await prisma.gstFilingStatus.update({ where: { id: existing.id }, data: mark });
+    return prisma.gstr3bApproval.update({ where: { id }, data: { status: 'FILED', filedAt, arn } });
   }
   if (row.status !== 'PREPARED') throw new GstPortalError(`This preparation is already ${row.status.toLowerCase()}.`);
   if (!OWNER_ROLES.has(String(user.role ?? ''))) throw new GstPortalError('Only an owner or admin can approve or reject the 3B.', 'FORBIDDEN', 403);

@@ -4048,6 +4048,9 @@ model GstHubConfig {
   // Phase C (3B and payment). The cash forecast on the 15th is free from the
   // books; with a live portal session it also reads the ledger balance (1 call).
   cashAlertEnabled   Boolean   @default(false) // WhatsApp the owners the cash needed by the 20th, on the 15th
+  // Phase D (compliance). Daily, free: notice-risk alarms and notice reply
+  // deadlines to the owners on WhatsApp, each alarm sent once.
+  noticeAlertEnabled Boolean   @default(false)
   updatedAt          DateTime  @updatedAt
 }
 
@@ -4115,8 +4118,8 @@ model GstSupplierHealth {
 model GstReturnPull {
   id         String   @id @default(cuid())
   createdAt  DateTime @default(now())
-  returnType String // 'GSTR1' | 'GSTR3B' | 'LEDGER'
-  section    String // GSTR1: 'B2B' | 'CDNR'; GSTR3B: 'RETSUM' | 'AUTOLIAB'; LEDGER: 'BAL'
+  returnType String // 'GSTR1' | 'GSTR3B' | 'LEDGER' | 'TRACK'
+  section    String // GSTR1: 'B2B' | 'CDNR'; GSTR3B: 'RETSUM' | 'AUTOLIAB'; LEDGER: 'BAL' | 'CASH' | 'ITC' | 'TAX'; TRACK: 'RETTRACK'
   period     String // MMYYYY
   docCount   Int
   payload    Json // parsed documents, see gstSales.service.ts PortalSaleDoc
@@ -4143,4 +4146,49 @@ model Gstr3bApproval {
   arn         String? // acknowledgement number once filed on the portal
 
   @@index([period, preparedAt])
+}
+
+// Whether RVP's own GSTR-1 / GSTR-3B for a month is filed, for the GST Hub
+// filing calendar: from the portal's return tracker, from a 3B approval marked
+// filed, or marked by hand (the portal tracker is not always reachable).
+model GstFilingStatus {
+  id         String   @id @default(cuid())
+  returnType String // 'GSTR1' | 'GSTR3B'
+  period     String // MMYYYY
+  filedOn    DateTime
+  arn        String?
+  source     String // 'PORTAL' | 'APPROVAL' | 'MANUAL'
+  markedBy   String?
+  updatedAt  DateTime @updatedAt
+
+  @@unique([returnType, period])
+}
+
+// A GST notice RVP received (ASMT-10, DRC-01, GSTR-3A, DRC-01B/01C, REG-17 ...),
+// logged by hand: notices are not readable through the taxpayer API. The Hub
+// reminds the owners before the reply date.
+model GstNotice {
+  id          String    @id @default(cuid())
+  formType    String // e.g. 'ASMT-10', 'DRC-01B', 'OTHER'
+  refNo       String?
+  issuedOn    DateTime
+  replyBy     DateTime?
+  period      String? // the tax period it is about, MMYYYY or a FY "2026-27"
+  amount      Decimal?  @db.Decimal(14, 2)
+  description String
+  status      String    @default("OPEN") // OPEN | REPLIED | CLOSED
+  repliedOn   DateTime?
+  replyRef    String?
+  note        String?
+  createdBy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, replyBy])
+}
+
+// Which GST Hub alarm has already been sent to the owners (sent once each).
+model GstAlertLog {
+  key    String   @id
+  sentAt DateTime @default(now())
 }

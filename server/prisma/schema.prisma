@@ -4045,6 +4045,9 @@ model GstHubConfig {
   autoGstr1Enabled   Boolean   @default(false) // pull last month's GSTR-1 from the portal on the 10th
   buyerGuardEnabled  Boolean   @default(true) // GSTIN warning in the Raise Invoice dialog
   buyerRecheckDays   Int       @default(30) // a buyer's portal status counts as stale after this
+  // Phase C (3B and payment). The cash forecast on the 15th is free from the
+  // books; with a live portal session it also reads the ledger balance (1 call).
+  cashAlertEnabled   Boolean   @default(false) // WhatsApp the owners the cash needed by the 20th, on the 15th
   updatedAt          DateTime  @updatedAt
 }
 
@@ -4112,12 +4115,32 @@ model GstSupplierHealth {
 model GstReturnPull {
   id         String   @id @default(cuid())
   createdAt  DateTime @default(now())
-  returnType String // 'GSTR1'
-  section    String // 'B2B' | 'CDNR'
+  returnType String // 'GSTR1' | 'GSTR3B' | 'LEDGER'
+  section    String // GSTR1: 'B2B' | 'CDNR'; GSTR3B: 'RETSUM' | 'AUTOLIAB'; LEDGER: 'BAL'
   period     String // MMYYYY
   docCount   Int
   payload    Json // parsed documents, see gstSales.service.ts PortalSaleDoc
   pulledBy   String?
 
   @@index([returnType, period, createdAt])
+}
+
+// Owner sign-off on a month's GSTR-3B as the GST Hub prepared it: the figures
+// (liability, credit, set-off, cash) are frozen into `figures` when prepared,
+// and the approval records who agreed to file exactly those. Filing itself
+// stays on the portal (CA / owner with OTP); this is the two-person check.
+model Gstr3bApproval {
+  id          String    @id @default(cuid())
+  period      String // MMYYYY
+  status      String    @default("PREPARED") // PREPARED | APPROVED | REJECTED | FILED
+  figures     Json
+  preparedBy  String?
+  preparedAt  DateTime  @default(now())
+  decidedBy   String?
+  decidedAt   DateTime?
+  note        String?
+  filedAt     DateTime?
+  arn         String? // acknowledgement number once filed on the portal
+
+  @@index([period, preparedAt])
 }

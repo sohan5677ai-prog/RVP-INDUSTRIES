@@ -239,6 +239,8 @@ export const EXCLUDED: ArchiveModel[] = [
     note: 'Cached portal lookup of a supplier’s GST status; re-fetchable, belongs to no FY.' },
   { name: 'GstReturnPull', delegate: 'gstReturnPull', cls: 'EXCLUDED', order: 0,
     note: 'Snapshot of RVP’s own GSTR-1 on the portal for the sales check; re-fetchable from the portal.' },
+  { name: 'Gstr3bApproval', delegate: 'gstr3bApproval', cls: 'EXCLUDED', order: 0,
+    note: 'Owner sign-off on a month’s prepared GSTR-3B; workflow state - the filed return lives on the portal.' },
   // Phase 1 identity tables. All of them are credentials or security telemetry
   // rather than the client's books, and every one carries something that must
   // not travel in a file handed to a CA.

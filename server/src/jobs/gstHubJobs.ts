@@ -121,5 +121,5 @@ export function registerGstHubCron() {
   cron.schedule('0 10 10 * *', safe('GSTR-1 pull', () => gstr1Check(true)), tz);
   cron.schedule('0 10 15 * *', safe('3B cash forecast', cashForecast), tz);
   cron.schedule('30 9 * * *', safe('compliance alarms', complianceAlarms), tz);
-  logger.info('[gst-hub] cron registered (2B on 14th, 2A on 5th/10th, GSTR-1 on 9th/10th, 3B cash on 15th, weekly Monday) - each runs only if enabled in GST Hub settings');
+  logger.info('[gst-hub] cron registered (2B on 14th, 2A on 5th/10th, GSTR-1 on 9th/10th, 3B cash on 15th, compliance alarms daily 09:30, weekly Monday) - each runs only if enabled in GST Hub settings');
 }

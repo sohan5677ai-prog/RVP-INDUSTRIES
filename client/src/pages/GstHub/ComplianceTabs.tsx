@@ -16,7 +16,7 @@ const sum = (h: Heads | null | undefined) => (h ? h.igst + h.cgst + h.sgst : 0);
 
 /** GST tracking in the ERP starts with FY 2026-27. */
 const FIRST_FY_START = 2026;
-function fyOptions(): string[] {
+export function fyOptions(): string[] {
   const d = new Date();
   const cur = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
   const out: string[] = [];
@@ -24,7 +24,7 @@ function fyOptions(): string[] {
   return out;
 }
 
-function FySelect({ id, fy, setFy }: { id: string; fy: string; setFy: (v: string) => void }) {
+export function FySelect({ id, fy, setFy }: { id: string; fy: string; setFy: (v: string) => void }) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="text-sm font-medium">Financial year</label>

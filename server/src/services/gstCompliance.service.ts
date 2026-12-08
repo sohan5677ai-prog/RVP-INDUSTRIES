@@ -15,6 +15,7 @@ import {
   total,
   type Heads,
 } from './gst3b.service.js';
+import { gstr9DueDate, yearEndRisks } from './gstYearEnd.service.js';
 
 /**
  * GST Hub, phase D: compliance.
@@ -41,7 +42,7 @@ const DIFF_THRESHOLD = 100;
 const NOTICE_AMOUNT = 25_00_000;
 const NOTICE_PCT = 0.2;
 
-export type ReturnType_ = 'GSTR1' | 'GSTR3B';
+export type ReturnType_ = 'GSTR1' | 'GSTR3B' | 'GSTR9';
 
 // ── Periods ─────────────────────────────────────────────────────────────────
 
@@ -66,6 +67,10 @@ export function gstr1DueFor(period: string): Date {
 }
 
 export function dueFor(rt: ReturnType_, period: string): Date {
+  if (rt === 'GSTR9') {
+    const y = Number(period.slice(2));
+    return gstr9DueDate(`${y - 1}-${String(y % 100).padStart(2, '0')}`);
+  }
   return rt === 'GSTR1' ? gstr1DueFor(period) : gstr3bDueDate(period);
 }
 
@@ -239,7 +244,7 @@ export async function complianceOverview(fy: string, now = new Date()) {
   const meterInterest = calendar.filter((m) => m.gstr3b.state === 'UNCONFIRMED').reduce((s, m) => s + m.interest, 0);
 
   const notices = await openNotices();
-  const risks = [...(await filingRisks(calendar)), ...noticeRisks(notices, now)];
+  const risks: Risk[] = [...(await filingRisks(calendar)), ...noticeRisks(notices, now), ...(await yearEndRisks(now))];
   risks.sort((a, b) => ['HIGH', 'MEDIUM', 'LOW'].indexOf(a.severity) - ['HIGH', 'MEDIUM', 'LOW'].indexOf(b.severity));
 
   return {

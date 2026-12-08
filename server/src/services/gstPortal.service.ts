@@ -383,6 +383,21 @@ export const GstPortal = {
     }
   },
 
+  /**
+   * The portal's auto-calculated GSTR-9 for a FY (ret_period = March, e.g.
+   * 032027). The portal refuses it until every GSTR-1 and 3B of the year is filed.
+   */
+  async getGstr9(period: string, userName?: string | null) {
+    const { cfg, c, token } = await this.requireSession();
+    const json = await call(
+      cfg,
+      'GSTR9_CALRCDS',
+      `${c.base}/taxpayerapi/dec/v1.1/returns/gstr9?${qs({ action: 'CALRCDS', ...authParams(c), authtoken: token, ret_period: period })}`,
+      { period, userName },
+    );
+    return { mode: c.mode, data: json?.data ?? json };
+  },
+
   /** RVP's own return filings for one FY ("2026-27"), from the portal's return tracker. */
   async trackOwnReturns(fy: string, userName?: string | null) {
     const cfg = await getGstHubConfig();

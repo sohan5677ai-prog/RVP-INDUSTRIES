@@ -34,6 +34,7 @@ import {
   validFy,
   type ReturnType_,
 } from '../services/gstCompliance.service.js';
+import { creditLost, gstr9Draft, lastDateToClaim, syncGstr9 } from '../services/gstYearEnd.service.js';
 
 /**
  * GST Hub - /api/gst-hub/*. Reads need tax.view, everything else tax.manage
@@ -237,7 +238,7 @@ router.post(
 
 const returnTypeOf = (raw: unknown): ReturnType_ => {
   const rt = String(raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (rt !== 'GSTR1' && rt !== 'GSTR3B') throw new GstPortalError('Return must be GSTR1 or GSTR3B.');
+  if (rt !== 'GSTR1' && rt !== 'GSTR3B' && rt !== 'GSTR9') throw new GstPortalError('Return must be GSTR1, GSTR3B or GSTR9.');
   return rt;
 };
 const optionalDate = (raw: unknown): Date | null => {
@@ -286,6 +287,14 @@ router.delete('/notices/:id', handle(async (req, res) => { res.json(await delete
 router.get('/ledgers', handle(async (req, res) => { res.json(await ledgerCheck(validFy(req.query.fy))); }));
 /** Cash, credit and liability ledgers for the FY, 3 credits. */
 router.post('/ledgers/sync', handle(async (req, res) => { res.json(await syncPortalLedgers(validFy(req.body?.fy), await userName(req))); }));
+
+// ── Phase E: year end ───────────────────────────────────────────────────────
+
+router.get('/year-end/gstr9', handle(async (req, res) => { res.json(await gstr9Draft(validFy(req.query.fy))); }));
+/** The portal's auto-calculated GSTR-9, 1 credit; only once the year's returns are all filed. */
+router.post('/year-end/gstr9/sync', handle(async (req, res) => { res.json(await syncGstr9(validFy(req.body?.fy), await userName(req))); }));
+router.get('/year-end/credit-lost', handle(async (req, res) => { res.json(await creditLost(validFy(req.query.fy))); }));
+router.get('/year-end/claim', handle(async (_req, res) => { res.json(await lastDateToClaim()); }));
 
 router.get(
   '/calls',

@@ -21,6 +21,7 @@ import { BillsTab, ChaserTab, EarlyWarningTab, Explainer, HoldbackTab, ItcAgeTab
 import { BuyersTab, SalesCheckTab } from './SalesTabs';
 import { ThreeBTab } from './ThreeBTab';
 import { CalendarTab, LedgersTab } from './ComplianceTabs';
+import { ClaimTab, CreditLostTab, Gstr9Tab } from './YearEndTabs';
 import { periodLabel, recentPeriods, type HubConfig, type HubStatus } from './types';
 
 const TABS = [
@@ -37,6 +38,9 @@ const TABS = [
   { key: '3b', label: '3B & Payment' },
   { key: 'calendar', label: 'Calendar & Notices' },
   { key: 'ledgers', label: 'Portal vs Books' },
+  { key: 'gstr9', label: 'GSTR-9 Draft' },
+  { key: 'lost', label: 'Credit Lost' },
+  { key: 'claim', label: 'Last Date to Claim' },
   { key: 'settings', label: 'Login & Settings' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
@@ -75,7 +79,7 @@ export default function GstHubPage() {
       <PageHeader
         icon={Landmark}
         title="GST Hub"
-        description="Purchases: protect the GST credit you pay, chase suppliers who haven't filed, hold back their GST. Sales: check your GSTR-1 and your buyers' GSTINs. Monthly: know the exact cash for GSTR-3B by the 20th. Compliance: filing calendar, notice alarms, portal ledgers vs books."
+        description="Purchases: protect the GST credit you pay, chase suppliers who haven't filed, hold back their GST. Sales: check your GSTR-1 and your buyers' GSTINs. Monthly: know the exact cash for GSTR-3B by the 20th. Compliance: filing calendar, notice alarms, portal ledgers vs books. Year end: GSTR-9 draft, credit lost, last date to claim."
         actions={s && <SessionBadge s={s} onClick={() => navigate('/gst-hub/settings')} />}
       />
 
@@ -110,6 +114,9 @@ export default function GstHubPage() {
         <TabsContent value="buyers"><BuyersTab /></TabsContent>
         <TabsContent value="3b"><ThreeBTab goSettings={() => navigate('/gst-hub/settings')} /></TabsContent>
         <TabsContent value="calendar"><CalendarTab /></TabsContent>
+        <TabsContent value="gstr9"><Gstr9Tab sessionActive={!!s?.session.active} goSettings={() => navigate('/gst-hub/settings')} /></TabsContent>
+        <TabsContent value="lost"><CreditLostTab /></TabsContent>
+        <TabsContent value="claim"><ClaimTab /></TabsContent>
         <TabsContent value="ledgers"><LedgersTab sessionActive={!!s?.session.active} goSettings={() => navigate('/gst-hub/settings')} /></TabsContent>
         <TabsContent value="settings">{s && <SettingsTab s={s} />}</TabsContent>
       </Tabs>
@@ -271,7 +278,7 @@ function Roadmap() {
     { name: 'Phase B: Sales side', live: true, items: ['GSTR-1 cross-check with e-invoices', 'Buyer GSTIN guard on Raise Invoice', 'Buyer filing check', 'Invoice numbering gaps (table 13)'] },
     { name: 'Phase C: Monthly 3B & payment', live: true, items: ['3B pre-check vs portal', 'Exact cash needed by the 20th', 'Smart set-off', 'Owner approval before filing'] },
     { name: 'Phase D: Compliance alerts', live: true, items: ['Filing calendar strip', 'GST notice alerts', 'Portal vs books ledgers'] },
-    { name: 'Phase E: Year-end', live: false, items: ['GSTR-9 auto-draft', 'Credit-lost report', 'Last-date-to-claim list'] },
+    { name: 'Phase E: Year-end', live: true, items: ['GSTR-9 auto-draft', 'Credit-lost report', 'Last-date-to-claim list'] },
   ];
   return (
     <div className="space-y-3">

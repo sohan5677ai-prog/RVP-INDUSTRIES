@@ -19,6 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { BillsTab, ChaserTab, EarlyWarningTab, Explainer, HoldbackTab, ItcAgeTab, MismatchTab, SuppliersTab } from './GstHubTabs';
 import { BuyersTab, SalesCheckTab } from './SalesTabs';
+import { ThreeBTab } from './ThreeBTab';
 import { periodLabel, recentPeriods, type HubConfig, type HubStatus } from './types';
 
 const TABS = [
@@ -32,6 +33,7 @@ const TABS = [
   { key: 'age', label: '180-Day Rule' },
   { key: 'sales', label: 'GSTR-1 Check' },
   { key: 'buyers', label: 'Buyer Health' },
+  { key: '3b', label: '3B & Payment' },
   { key: 'settings', label: 'Login & Settings' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
@@ -70,7 +72,7 @@ export default function GstHubPage() {
       <PageHeader
         icon={Landmark}
         title="GST Hub"
-        description="Purchases: protect the GST credit you pay, chase suppliers who haven't filed, hold back their GST. Sales: check your GSTR-1 against the books and your buyers' GSTINs before they find the mistakes."
+        description="Purchases: protect the GST credit you pay, chase suppliers who haven't filed, hold back their GST. Sales: check your GSTR-1 and your buyers' GSTINs. Monthly: know the exact cash for GSTR-3B by the 20th."
         actions={s && <SessionBadge s={s} onClick={() => navigate('/gst-hub/settings')} />}
       />
 
@@ -103,6 +105,7 @@ export default function GstHubPage() {
         <TabsContent value="age"><ItcAgeTab warnDays={s?.config.itcAgeWarnDays ?? 150} /></TabsContent>
         <TabsContent value="sales"><SalesCheckTab sessionActive={!!s?.session.active} goSettings={() => navigate('/gst-hub/settings')} /></TabsContent>
         <TabsContent value="buyers"><BuyersTab /></TabsContent>
+        <TabsContent value="3b"><ThreeBTab goSettings={() => navigate('/gst-hub/settings')} /></TabsContent>
         <TabsContent value="settings">{s && <SettingsTab s={s} />}</TabsContent>
       </Tabs>
     </div>
@@ -261,7 +264,7 @@ function Roadmap() {
     { name: 'Phase A: Protect your purchase credit', live: true, items: ['Auto 2B download & check', 'Supplier WhatsApp chaser', 'GST hold-back on Payments', 'Supplier health score', 'Early warning (2A)', 'Mismatch detective', '180-day payment rule'] },
     { name: 'Phase A+: Accept/reject purchase bills (IMS)', live: false, items: ['Waiting for TaxPro to confirm they support the IMS API'] },
     { name: 'Phase B: Sales side', live: true, items: ['GSTR-1 cross-check with e-invoices', 'Buyer GSTIN guard on Raise Invoice', 'Buyer filing check', 'Invoice numbering gaps (table 13)'] },
-    { name: 'Phase C: Monthly 3B & payment', live: false, items: ['3B pre-check vs portal', 'Exact cash needed by the 20th', 'Smart set-off', 'Filing with owner approval'] },
+    { name: 'Phase C: Monthly 3B & payment', live: true, items: ['3B pre-check vs portal', 'Exact cash needed by the 20th', 'Smart set-off', 'Owner approval before filing'] },
     { name: 'Phase D: Compliance alerts', live: false, items: ['Filing calendar strip', 'GST notice alerts', 'Portal vs books ledgers'] },
     { name: 'Phase E: Year-end', live: false, items: ['GSTR-9 auto-draft', 'Credit-lost report', 'Last-date-to-claim list'] },
   ];
@@ -313,7 +316,7 @@ function SettingsTab({ s }: { s: HubStatus }) {
   });
   const set = <K extends keyof HubConfig>(k: K, v: HubConfig[K]) => setForm((f) => ({ ...f, [k]: v }));
   const toggle = (
-    k: 'auto2bEnabled' | 'auto2aEnabled' | 'chaserEnabled' | 'holdbackEnabled' | 'gstr1AlertEnabled' | 'autoGstr1Enabled' | 'buyerGuardEnabled',
+    k: 'auto2bEnabled' | 'auto2aEnabled' | 'chaserEnabled' | 'holdbackEnabled' | 'gstr1AlertEnabled' | 'autoGstr1Enabled' | 'buyerGuardEnabled' | 'cashAlertEnabled',
     label: string,
     hint: string,
   ) => (
@@ -406,6 +409,8 @@ function SettingsTab({ s }: { s: HubStatus }) {
         {toggle('gstr1AlertEnabled', 'GSTR-1 pre-check on the 9th', 'Free. WhatsApp to the owners listing what to fix before RVP\'s GSTR-1 is due on the 11th.')}
         {toggle('autoGstr1Enabled', 'Download GSTR-1 on the 10th', 'About 2 credits. Compares the portal with the sales register, then WhatsApps the owners.')}
         {toggle('buyerGuardEnabled', 'Buyer GSTIN guard on Raise Invoice', 'Free. Warns about a missing, mistyped or cancelled buyer GSTIN before the invoice number is taken.')}
+        <div className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">GSTR-3B & payment</div>
+        {toggle('cashAlertEnabled', 'Cash-needed WhatsApp on the 15th', 'How much to deposit by the 20th, per IGST/CGST/SGST. Free from the books; reads the portal balance (1 credit) when logged in.')}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Hold back GST</Label>

@@ -71,6 +71,7 @@ export interface HubConfig {
   autoGstr1Enabled: boolean;
   buyerGuardEnabled: boolean;
   buyerRecheckDays: number;
+  cashAlertEnabled: boolean;
 }
 
 export interface ApiCall {

@@ -196,6 +196,7 @@ const sections: NavSection[] = [
       { to: '/gst-hub/age', label: '180-Day Rule', icon: Hourglass },
       { to: '/gst-hub/sales', label: 'GSTR-1 Check', icon: ReceiptText },
       { to: '/gst-hub/buyers', label: 'Buyer Health', icon: UserCheck },
+      { to: '/gst-hub/3b', label: '3B & Payment', icon: Wallet },
       { to: '/gst-hub/settings', label: 'GST Login & Settings', icon: KeyRound },
     ],
   },

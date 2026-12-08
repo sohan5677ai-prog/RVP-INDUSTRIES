@@ -19,6 +19,7 @@ import {
   supplierHealthList,
 } from '../services/gstHub.service.js';
 import { buyerGuard, buyerHealthList, computeSalesCheck, salesSummary, syncGstr1 } from '../services/gstSales.service.js';
+import { compute3b, decide3b, prepare3b, sync3b, syncLedger } from '../services/gst3b.service.js';
 
 /**
  * GST Hub - /api/gst-hub/*. Reads need tax.view, everything else tax.manage
@@ -88,7 +89,7 @@ router.put(
       data.mode = b.mode;
     }
     if (b.portalUsername !== undefined) data.portalUsername = String(b.portalUsername || '').trim() || null;
-    for (const k of ['auto2bEnabled', 'auto2aEnabled', 'chaserEnabled', 'holdbackEnabled', 'gstr1AlertEnabled', 'autoGstr1Enabled', 'buyerGuardEnabled'] as const) {
+    for (const k of ['auto2bEnabled', 'auto2aEnabled', 'chaserEnabled', 'holdbackEnabled', 'gstr1AlertEnabled', 'autoGstr1Enabled', 'buyerGuardEnabled', 'cashAlertEnabled'] as const) {
       if (b[k] !== undefined) data[k] = !!b[k];
     }
     if (b.holdbackMode !== undefined) {
@@ -191,6 +192,30 @@ router.post(
   '/parties/:partyId/check',
   handle(async (req, res) => {
     res.json(await checkSupplier(String(req.params.partyId), await userName(req), { statusOnly: !!req.body?.statusOnly }));
+  }),
+);
+
+// ── Phase C: GSTR-3B and payment ────────────────────────────────────────────
+
+const periodOrPrevious = (raw: unknown) => (raw === undefined || raw === '' ? previousPeriod() : validPeriod(raw));
+
+router.get('/3b', handle(async (req, res) => { res.json(await compute3b(periodOrPrevious(req.query.period))); }));
+/** Portal 3B views (auto-calculated + saved), ~2 credits. */
+router.post('/sync-3b', handle(async (req, res) => { res.json(await sync3b(validPeriod(req.body?.period), await userName(req))); }));
+/** Cash and credit ledger balance, 1 credit. */
+router.post('/ledger', handle(async (req, res) => { res.json(await syncLedger(validPeriod(req.body?.period), await userName(req))); }));
+router.post('/3b/prepare', handle(async (req, res) => { res.json(await prepare3b(validPeriod(req.body?.period), await userName(req))); }));
+router.post(
+  '/3b/:id/decide',
+  handle(async (req, res) => {
+    const decision = String(req.body?.decision || '');
+    if (!['APPROVED', 'REJECTED', 'FILED'].includes(decision)) throw new GstPortalError('decision must be APPROVED, REJECTED or FILED');
+    res.json(
+      await decide3b(String(req.params.id), decision as 'APPROVED' | 'REJECTED' | 'FILED', { name: await userName(req), role: req.user?.role ?? null }, {
+        note: req.body?.note,
+        arn: req.body?.arn,
+      }),
+    );
   }),
 );
 

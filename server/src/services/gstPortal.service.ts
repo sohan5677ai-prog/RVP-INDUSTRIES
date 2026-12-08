@@ -324,6 +324,41 @@ export const GstPortal = {
     }
   },
 
+  /**
+   * GSTR-3B for a period. RETSUM = what is saved/filed on the portal (with
+   * the portal's own auto-drafted values once GSTR-1 and 2B exist);
+   * AUTOLIAB = the auto-calculated liability the portal derives from GSTR-1.
+   */
+  async getGstr3b(action: 'RETSUM' | 'AUTOLIAB', period: string, userName?: string | null) {
+    const { cfg, c, token } = await this.requireSession();
+    try {
+      const json = await call(
+        cfg,
+        `GSTR3B_${action}`,
+        `${c.base}/taxpayerapi/dec/v0.3/returns/gstr3b?${qs({ action, ...authParams(c), authtoken: token, ret_period: period })}`,
+        { period, userName },
+      );
+      return { mode: c.mode, data: json?.data ?? json, empty: false };
+    } catch (e) {
+      if (e instanceof GstPortalError && /no (invoice|document|record|data)s? (found|available)|no data|not found/i.test(e.message)) {
+        return { mode: c.mode, data: null, empty: true };
+      }
+      throw e;
+    }
+  },
+
+  /** Cash and ITC balance in the electronic ledgers (per IGST/CGST/SGST/cess). */
+  async getLedgerBalance(period: string, userName?: string | null) {
+    const { cfg, c, token } = await this.requireSession();
+    const json = await call(
+      cfg,
+      'LEDGER_BAL',
+      `${c.base}/taxpayerapi/dec/v0.3/ledgers?${qs({ action: 'BAL', ...authParams(c), authtoken: token, ret_period: period })}`,
+      { period, userName },
+    );
+    return { mode: c.mode, data: json?.data ?? json };
+  },
+
   /** Registration details of any GSTIN. No OTP session needed. */
   async searchTaxpayer(gstin: string, userName?: string | null) {
     const cfg = await getGstHubConfig();

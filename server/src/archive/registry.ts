@@ -241,6 +241,12 @@ export const EXCLUDED: ArchiveModel[] = [
     note: 'Snapshot of RVP’s own GSTR-1 on the portal for the sales check; re-fetchable from the portal.' },
   { name: 'Gstr3bApproval', delegate: 'gstr3bApproval', cls: 'EXCLUDED', order: 0,
     note: 'Owner sign-off on a month’s prepared GSTR-3B; workflow state - the filed return lives on the portal.' },
+  { name: 'GstFilingStatus', delegate: 'gstFilingStatus', cls: 'EXCLUDED', order: 0,
+    note: 'Filed/not-filed marks for RVP’s own returns; the filed returns themselves live on the portal.' },
+  { name: 'GstNotice', delegate: 'gstNotice', cls: 'EXCLUDED', order: 0,
+    note: 'GST notices and replies can run for years past the FY they are about; they stay live, never archived.' },
+  { name: 'GstAlertLog', delegate: 'gstAlertLog', cls: 'EXCLUDED', order: 0,
+    note: 'Which GST Hub alarms were already sent; operational state.' },
   // Phase 1 identity tables. All of them are credentials or security telemetry
   // rather than the client's books, and every one carries something that must
   // not travel in a file handed to a CA.

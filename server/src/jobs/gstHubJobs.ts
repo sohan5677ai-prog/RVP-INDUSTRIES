@@ -4,6 +4,7 @@ import { getGstHubConfig, sessionState } from '../services/gstPortal.service.js'
 import { computeBills, digestText, notifyOwners, previousPeriod, runChaser, summarize, sync2a, sync2b } from '../services/gstHub.service.js';
 import { computeSalesCheck, gstr1DigestText, salesSummary, syncGstr1 } from '../services/gstSales.service.js';
 import { cashDigestText, compute3b, syncLedger } from '../services/gst3b.service.js';
+import { sendNewAlarms } from '../services/gstCompliance.service.js';
 
 /**
  * GST Hub automations. Each one is OFF until switched on in GST Hub → Settings,
@@ -21,6 +22,9 @@ import { cashDigestText, compute3b, syncLedger } from '../services/gst3b.service
  *  - 15th, 10:00 IST: how much cash must be in the GST cash ledger by the
  *    20th, per IGST/CGST/SGST. Reads the portal balance (1 credit) when the
  *    portal is logged in, otherwise estimates from the books.
+ *  - Daily, 09:30 IST: compliance alarms (returns past due and not marked
+ *    filed, DRC-01B/01C mismatch triggers, notice reply dates), each sent once.
+ *    Free: reads only what is already in the ERP.
  *
  * The portal needs an OTP login that lasts hours, not days, so a pull that
  * finds no live session tells the owners to log in instead of failing quietly.
@@ -99,6 +103,12 @@ async function cashForecast() {
   await notifyOwners(`GST Hub: cash for GSTR-3B ${period.slice(0, 2)}/${period.slice(2)}`, cashDigestText(x));
 }
 
+async function complianceAlarms() {
+  const cfg = await getGstHubConfig();
+  if (!cfg.noticeAlertEnabled) return;
+  await sendNewAlarms();
+}
+
 export function registerGstHubCron() {
   if (process.env.NODE_ENV === 'test') return;
   const tz = { timezone: 'Asia/Kolkata' } as const;
@@ -110,5 +120,6 @@ export function registerGstHubCron() {
   cron.schedule('0 10 9 * *', safe('GSTR-1 pre-check', () => gstr1Check(false)), tz);
   cron.schedule('0 10 10 * *', safe('GSTR-1 pull', () => gstr1Check(true)), tz);
   cron.schedule('0 10 15 * *', safe('3B cash forecast', cashForecast), tz);
+  cron.schedule('30 9 * * *', safe('compliance alarms', complianceAlarms), tz);
   logger.info('[gst-hub] cron registered (2B on 14th, 2A on 5th/10th, GSTR-1 on 9th/10th, 3B cash on 15th, weekly Monday) - each runs only if enabled in GST Hub settings');
 }

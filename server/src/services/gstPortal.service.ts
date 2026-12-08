@@ -359,6 +359,37 @@ export const GstPortal = {
     return { mode: c.mode, data: json?.data ?? json };
   },
 
+  /**
+   * Electronic ledgers over a date range. CASH and ITC take dd-mm-yyyy dates;
+   * TAX (the liability ledger) takes MMYYYY return periods. One call each.
+   * "No data found for the selected period" is an empty ledger, not a failure.
+   */
+  async getLedger(kind: 'CASH' | 'ITC' | 'TAX', from: string, to: string, userName?: string | null) {
+    const { cfg, c, token } = await this.requireSession();
+    const version = kind === 'TAX' ? 'v1.0' : 'v0.3';
+    try {
+      const json = await call(
+        cfg,
+        `LEDGER_${kind}`,
+        `${c.base}/taxpayerapi/dec/${version}/ledgers?${qs({ action: kind, ...authParams(c), authtoken: token, fr_dt: from, to_dt: to })}`,
+        { period: to, userName },
+      );
+      return { mode: c.mode, data: json?.data ?? json, empty: false };
+    } catch (e) {
+      if (e instanceof GstPortalError && /no (invoice|document|record|data)s? (found|available)|no data/i.test(e.message)) {
+        return { mode: c.mode, data: null, empty: true };
+      }
+      throw e;
+    }
+  },
+
+  /** RVP's own return filings for one FY ("2026-27"), from the portal's return tracker. */
+  async trackOwnReturns(fy: string, userName?: string | null) {
+    const cfg = await getGstHubConfig();
+    const c = await resolveCreds(cfg);
+    return { mode: c.mode, data: await this.trackReturns(c.gstin, fy, userName) };
+  },
+
   /** Registration details of any GSTIN. No OTP session needed. */
   async searchTaxpayer(gstin: string, userName?: string | null) {
     const cfg = await getGstHubConfig();

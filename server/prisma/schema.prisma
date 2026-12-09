@@ -4217,6 +4217,20 @@ model Gstr3bApproval {
   @@index([period, preparedAt])
 }
 
+/// GSTR-3B table 5 amounts typed in by hand for a month: nil-rated farmer
+/// purchases billed outside the ERP (old Tally bills), added to what the
+/// Cut Bills give. Value only - no tax.
+model Gstr3bTable5Manual {
+  id         String   @id @default(cuid())
+  period     String   @unique // MMYYYY
+  interState Decimal  @default(0) @db.Decimal(14, 2)
+  intraState Decimal  @default(0) @db.Decimal(14, 2)
+  note       String?
+  updatedBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
 // Whether RVP's own GSTR-1 / GSTR-3B for a month is filed, for the GST Hub
 // filing calendar: from the portal's return tracker, from a 3B approval marked
 // filed, or marked by hand (the portal tracker is not always reachable).

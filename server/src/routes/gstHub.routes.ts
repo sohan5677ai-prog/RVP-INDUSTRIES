@@ -19,7 +19,7 @@ import {
   supplierHealthList,
 } from '../services/gstHub.service.js';
 import { buyerGuard, buyerHealthList, computeSalesCheck, salesSummary, syncGstr1 } from '../services/gstSales.service.js';
-import { compute3b, decide3b, prepare3b, sync3b, syncLedger } from '../services/gst3b.service.js';
+import { compute3b, decide3b, prepare3b, saveTable5Manual, sync3b, syncLedger } from '../services/gst3b.service.js';
 import {
   complianceOverview,
   createNotice,
@@ -219,6 +219,13 @@ router.get('/3b', handle(async (req, res) => { res.json(await compute3b(periodOr
 router.post('/sync-3b', handle(async (req, res) => { res.json(await sync3b(validPeriod(req.body?.period), await userName(req))); }));
 /** Cash and credit ledger balance, 1 credit. */
 router.post('/ledger', handle(async (req, res) => { res.json(await syncLedger(validPeriod(req.body?.period), await userName(req))); }));
+/** Hand-typed table 5 values (nil-rated purchases billed outside the ERP). No portal call. */
+router.put(
+  '/3b/table5',
+  handle(async (req, res) => {
+    res.json(await saveTable5Manual(validPeriod(req.body?.period), req.body ?? {}, await userName(req)));
+  }),
+);
 router.post('/3b/prepare', handle(async (req, res) => { res.json(await prepare3b(validPeriod(req.body?.period), await userName(req))); }));
 router.post(
   '/3b/:id/decide',

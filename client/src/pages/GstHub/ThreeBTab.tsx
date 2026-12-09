@@ -59,8 +59,13 @@ type ThreeB = {
     cashTotal: number;
     lateCostPerDay: number;
   };
-  /** Table 5: nil-rated inward supplies from the books (Cut Bills to farmers). */
-  table5?: { interState: number; intraState: number };
+  /** Table 5: nil-rated inward supplies. interState/intraState = Cut Bills + hand-typed. */
+  table5?: {
+    books: { interState: number; intraState: number };
+    manual: { interState: number; intraState: number; note: string | null; updatedBy: string | null; updatedAt: string } | null;
+    interState: number;
+    intraState: number;
+  };
   warnings: string[];
   history: { period: string; liability: number; itc: number; itcFrom: '2B' | 'BOOKS'; cash: number; carriedOut: number }[];
   openingApril: number;
@@ -172,18 +177,7 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
         <PrecheckCard pc={pc} />
       </div>
 
-      {data.table5 && data.table5.interState + data.table5.intraState > 0 && (
-        <div className="rounded-xl border p-4 text-sm">
-          <div className="font-semibold">Table 5: exempt, nil-rated and non-GST inward supplies</div>
-          <div className="mt-1 text-muted-foreground">
-            From the Cut Bills raised to farmers this month. Type these into table 5 on the portal (no tax, only the value):
-          </div>
-          <div className="mt-2 flex flex-wrap gap-6 font-mono">
-            <span>Inter-state {rupees(data.table5.interState)}</span>
-            <span>Intra-state {rupees(data.table5.intraState)}</span>
-          </div>
-        </div>
-      )}
+      {data.table5 && <Table5Card key={period} t5={data.table5} period={period} />}
 
       <ApprovalCard data={data} period={period} />
 
@@ -307,6 +301,80 @@ function MiniList({ title, rows }: { title: string; rows: { k: string; a: string
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function Table5Card({ t5, period }: { t5: NonNullable<ThreeB['table5']>; period: string }) {
+  const qc = useQueryClient();
+  const toText = (n: number | undefined) => (n ? String(n) : '');
+  const [inter, setInter] = useState(toText(t5.manual?.interState));
+  const [intra, setIntra] = useState(toText(t5.manual?.intraState));
+  const [note, setNote] = useState(t5.manual?.note ?? '');
+  const num = (s: string) => (s.trim() === '' ? 0 : Number(s));
+  const bad = [inter, intra].some((s) => s.trim() !== '' && (!Number.isFinite(Number(s)) || Number(s) < 0));
+  const dirty =
+    num(inter) !== (t5.manual?.interState ?? 0) || num(intra) !== (t5.manual?.intraState ?? 0) || note.trim() !== (t5.manual?.note ?? '');
+  const save = useMutation({
+    mutationFn: () => api('/gst-hub/3b/table5', { method: 'PUT', body: { period, interState: num(inter), intraState: num(intra), note } }),
+    onSuccess: (r) => {
+      toast.success(r ? 'Table 5 amounts saved' : 'Table 5 manual entry cleared');
+      void qc.invalidateQueries({ queryKey: ['gst-hub', '3b', period] });
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+  // Live total while typing, so the figure to type on the portal is right before saving.
+  const totalInter = t5.books.interState + (bad ? 0 : num(inter));
+  const totalIntra = t5.books.intraState + (bad ? 0 : num(intra));
+  return (
+    <div className="space-y-3 rounded-xl border p-5 text-sm">
+      <div>
+        <h3 className="font-semibold">Table 5: exempt, nil-rated and non-GST inward supplies</h3>
+        <p className="mt-1 text-muted-foreground">
+          Value only, no tax. Cut Bills raised in the ERP come in by themselves. For nil-rated farmer bills made outside the ERP (old Tally bills), type
+          the month's total below - don't also enter those bills as Cut Bills, or they count twice.
+        </p>
+      </div>
+      <div className="overflow-x-auto rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead />
+              <TableHead className="text-right">Inter-state</TableHead>
+              <TableHead className="text-right">Intra-state</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell className="text-muted-foreground">Cut Bills (ERP)</TableCell>
+              <TableCell className="text-right">{rupees(t5.books.interState)}</TableCell>
+              <TableCell className="text-right">{rupees(t5.books.intraState)}</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell className="text-muted-foreground">Typed in (Tally bills)</TableCell>
+              <TableCell className="text-right">
+                <Input aria-label="Manual inter-state value" inputMode="decimal" value={inter} onChange={(e) => setInter(e.target.value)} placeholder="0" className="ml-auto h-8 w-36 text-right" />
+              </TableCell>
+              <TableCell className="text-right">
+                <Input aria-label="Manual intra-state value" inputMode="decimal" value={intra} onChange={(e) => setIntra(e.target.value)} placeholder="0" className="ml-auto h-8 w-36 text-right" />
+              </TableCell>
+            </TableRow>
+            <TableRow className="bg-muted/40 font-semibold">
+              <TableCell>Type on the portal</TableCell>
+              <TableCell className="text-right">{rupees(totalInter)}</TableCell>
+              <TableCell className="text-right">{rupees(totalIntra)}</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note, e.g. Tally bills 120-134" className="w-72" />
+        <Button onClick={() => save.mutate()} disabled={save.isPending || bad || !dirty}>Save</Button>
+        {bad && <span className="text-xs text-rose-600">Amounts must be numbers of 0 or more.</span>}
+        {t5.manual?.updatedAt && !dirty && (
+          <span className="text-xs text-muted-foreground">Saved by {t5.manual.updatedBy ?? '?'} on {shortDate(t5.manual.updatedAt)}</span>
+        )}
+      </div>
     </div>
   );
 }

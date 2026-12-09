@@ -243,6 +243,47 @@ export async function itcFrom2b(period: string): Promise<Heads | null> {
   return rows.reduce((a: Heads, e) => add(a, { igst: Number(e.igst), cgst: Number(e.cgst), sgst: Number(e.sgst) }, e.docType === 'CRN' ? -1 : 1), zero());
 }
 
+// ── Table 5 ─────────────────────────────────────────────────────────────────
+
+type Table5ManualRow = { interState: unknown; intraState: unknown; note: string | null; updatedBy: string | null; updatedAt: Date } | null;
+
+function table5Of(erp: ErpMonth, manual: Table5ManualRow) {
+  const m = manual
+    ? { interState: r2(Number(manual.interState)), intraState: r2(Number(manual.intraState)), note: manual.note, updatedBy: manual.updatedBy, updatedAt: manual.updatedAt.toISOString() }
+    : null;
+  return {
+    books: { interState: erp.nilInter, intraState: erp.nilIntra },
+    manual: m,
+    interState: r2(erp.nilInter + (m?.interState ?? 0)),
+    intraState: r2(erp.nilIntra + (m?.intraState ?? 0)),
+  };
+}
+
+/**
+ * Save the hand-typed table 5 amounts for a month (nil-rated purchases billed
+ * outside the ERP). Both zero and no note = remove the entry.
+ */
+export async function saveTable5Manual(period: string, input: { interState?: unknown; intraState?: unknown; note?: unknown }, userName?: string | null) {
+  const amt = (v: unknown, label: string) => {
+    const n = v === undefined || v === null || v === '' ? 0 : Number(v);
+    if (!Number.isFinite(n) || n < 0) throw new GstPortalError(`${label} must be a number of 0 or more.`);
+    if (n > 1e11) throw new GstPortalError(`${label} is too large.`);
+    return r2(n);
+  };
+  const interState = amt(input.interState, 'Inter-state value');
+  const intraState = amt(input.intraState, 'Intra-state value');
+  const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 500) : null;
+  if (interState === 0 && intraState === 0 && !note) {
+    await prisma.gstr3bTable5Manual.deleteMany({ where: { period } });
+    return null;
+  }
+  return prisma.gstr3bTable5Manual.upsert({
+    where: { period },
+    create: { period, interState, intraState, note, updatedBy: userName ?? null },
+    update: { interState, intraState, note, updatedBy: userName ?? null },
+  });
+}
+
 // ── The month ───────────────────────────────────────────────────────────────
 
 type ErpRange = Awaited<ReturnType<typeof erpRange>>;
@@ -256,7 +297,7 @@ export async function compute3b(period: string, now = new Date(), opts: { range?
   const months = periodsBetween(GST_START_PERIOD, period);
   const noBills = { bills: [], unbooked: [] } as unknown as Awaited<ReturnType<typeof computeBills>>;
   const noSales = { docs: [] } as unknown as Awaited<ReturnType<typeof computeSalesCheck>>;
-  const [cfg, range, itc2bByMonth, autoliabPull, retsumPull, ledgerPull, bills, sales] = await Promise.all([
+  const [cfg, range, itc2bByMonth, autoliabPull, retsumPull, ledgerPull, bills, sales, table5Manual] = await Promise.all([
     getGstHubConfig(),
     opts.range ?? erpRange(period),
     Promise.all(months.map((m) => itcFrom2b(m))),
@@ -265,6 +306,7 @@ export async function compute3b(period: string, now = new Date(), opts: { range?
     latestPull('LEDGER', 'BAL'),
     opts.lite ? noBills : computeBills(now),
     opts.lite ? noSales : computeSalesCheck(now),
+    prisma.gstr3bTable5Manual.findUnique({ where: { period } }),
   ]);
   const portalAuto = (autoliabPull?.payload as any)?.parsed as ReturnType<typeof parse3b> | undefined;
   const portalSaved = (retsumPull?.payload as any)?.parsed as ReturnType<typeof parse3b> | undefined;
@@ -373,8 +415,10 @@ export async function compute3b(period: string, now = new Date(), opts: { range?
       // Paying late: 18% a year on the cash part, plus ₹50 a day late fee (₹25 CGST + ₹25 SGST).
       lateCostPerDay: r2((cashTotal * 0.18) / 365 + 50),
     },
-    // GSTR-3B table 5 "exempt, nil-rated and non-GST inward supplies" (books).
-    table5: { interState: erp.nilInter, intraState: erp.nilIntra },
+    // GSTR-3B table 5 "exempt, nil-rated and non-GST inward supplies":
+    // Cut Bills from the books + amounts typed in by hand (old Tally bills).
+    // interState/intraState are the totals to type on the portal.
+    table5: table5Of(erp, table5Manual),
     warnings,
     history,
     openingApril: range.opening,
@@ -410,6 +454,7 @@ export async function prepare3b(period: string, userName?: string | null) {
     cashNeeded: x.forecast.cashNeeded,
     deposit: x.forecast.deposit,
     depositTotal: x.forecast.depositTotal,
+    table5: x.table5,
     sources: x.sources,
     warnings: x.warnings,
   };

@@ -249,6 +249,8 @@ export const EXCLUDED: ArchiveModel[] = [
     note: 'Snapshot of RVP’s own GSTR-1 on the portal for the sales check; re-fetchable from the portal.' },
   { name: 'Gstr3bApproval', delegate: 'gstr3bApproval', cls: 'EXCLUDED', order: 0,
     note: 'Owner sign-off on a month’s prepared GSTR-3B; workflow state - the filed return lives on the portal.' },
+  { name: 'Gstr3bTable5Manual', delegate: 'gstr3bTable5Manual', cls: 'EXCLUDED', order: 0,
+    note: 'Hand-typed GSTR-3B table 5 values per month (old Tally farmer bills); tiny, kept live with the other 3B workflow rows.' },
   { name: 'GstFilingStatus', delegate: 'gstFilingStatus', cls: 'EXCLUDED', order: 0,
     note: 'Filed/not-filed marks for RVP’s own returns; the filed returns themselves live on the portal.' },
   { name: 'GstNotice', delegate: 'gstNotice', cls: 'EXCLUDED', order: 0,

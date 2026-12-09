@@ -101,3 +101,44 @@ export async function resolveEwbDistance(
   return { km, source: 'calculated', detail: `road distance ${fromPin} → ${toPin}` };
 }
 
+
+/**
+ * Distance for a Cut Bill's inward E-Way Bill: farmer's PIN code -> RVP's
+ * dispatch PIN. Same order as a sale: typed > the last cut bill from the same
+ * PIN > official NIC PIN-to-PIN > road routing.
+ */
+export async function resolveCutBillDistance(
+  farmerPincode: string | number,
+  manualKm?: number | null,
+  excludeId?: string,
+): Promise<EwbDistance | null> {
+  if (manualKm && manualKm > 0) {
+    return { km: Math.round(manualKm), source: 'manual', detail: 'entered manually' };
+  }
+  const pin = String(farmerPincode ?? '').replace(/\D/g, '');
+  if (!/^[1-9]\d{5}$/.test(pin)) return null;
+
+  const previous = await prisma.cutBill.findFirst({
+    where: { farmerPincode: Number(pin), distanceKm: { gt: 0 }, ewbNumber: { not: null }, ...(excludeId ? { id: { not: excludeId } } : {}) },
+    orderBy: { billDate: 'desc' },
+    select: { distanceKm: true, billNumber: true, billFy: true },
+  });
+  if (previous) {
+    return { km: previous.distanceKm, source: 'previous-ewb', detail: `same as invoice ${previous.billNumber} (${previous.billFy}) from this PIN` };
+  }
+
+  const company = await getCompanyProfileRow();
+  const toPin = company.dispatchFromPincode || company.pincode;
+  if (!toPin) return null;
+  try {
+    const officialKm = await TaxproService.getOfficialDistance(pin, toPin);
+    if (officialKm && officialKm > 0) {
+      return { km: officialKm, source: 'official', detail: `official NIC PIN-to-PIN distance (${pin} → ${toPin})` };
+    }
+  } catch {
+    // fall back to road routing
+  }
+  const km = await roadDistanceKm(pin, toPin);
+  if (!km) return null;
+  return { km, source: 'calculated', detail: `road distance ${pin} → ${toPin}` };
+}

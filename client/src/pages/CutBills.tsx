@@ -1,0 +1,627 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Ban, FileText, Loader2, Pencil, Plus, Printer, Scissors, Sparkles, Truck, Wallet, XCircle } from 'lucide-react';
+import { api, getErrorMessage, getToken } from '@/lib/api';
+import { kg, rupees, shortDate } from '@/lib/format';
+import type { Party } from '@/lib/types';
+import { usePagedRows } from '@/lib/usePagedRows';
+import { renderEwbCountdown } from '@/pages/Reports/IrnEwbReport';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
+import { PaginationBar } from '@/components/ui/pagination-bar';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Combobox } from '@/components/ui/combobox';
+import { SearchInput } from '@/components/ui/search-input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+
+// Cut Bill: RVP's purchase invoice (+ inward E-Way Bill) for a farmer (URP)
+// purchase, on the approximate weight/price known when the lorry leaves the
+// farm. Nil-rated Bill of Supply, like the old Tally bills. Not linked to Stock
+// In; the difference is settled later with a credit/debit note. Shows in the
+// GST report as nil-rated inward supplies (GSTR-3B table 5).
+
+interface CutBill {
+  id: string;
+  billNumber: string;
+  billFy: string;
+  billDate: string;
+  partyId: string | null;
+  farmerName: string;
+  farmerAddress: string;
+  farmerPlace: string;
+  farmerPincode: number;
+  farmerStateCode: number;
+  weightKg: number;
+  ratePerKg: string;
+  totalValue: string;
+  vehicleNumber: string | null;
+  distanceKm: number;
+  ewbNumber: string | null;
+  ewbValidUpto: string | null;
+  ewbStatus: string | null;
+  status: 'ACTIVE' | 'CANCELLED';
+}
+
+type SaveResult = { bill: CutBill; ewbNumber?: string; ewbError?: string };
+
+const STATES: [number, string][] = [
+  [37, 'Andhra Pradesh'], [33, 'Tamil Nadu'], [29, 'Karnataka'], [36, 'Telangana'], [27, 'Maharashtra'],
+  [32, 'Kerala'], [21, 'Odisha'], [22, 'Chhattisgarh'], [23, 'Madhya Pradesh'], [24, 'Gujarat'],
+  [8, 'Rajasthan'], [9, 'Uttar Pradesh'], [10, 'Bihar'], [19, 'West Bengal'], [20, 'Jharkhand'],
+  [30, 'Goa'], [34, 'Puducherry'], [7, 'Delhi'], [6, 'Haryana'], [3, 'Punjab'],
+];
+
+const STATE_OPTIONS = STATES.map(([c, n]) => ({ value: String(c), label: n, hint: String(c).padStart(2, '0') }));
+
+/** State from the first two digits of an Indian PIN code (postal circles). */
+function stateFromPin(pin: string): number | null {
+  if (!/^\d{6}$/.test(pin)) return null;
+  const p = Number(pin.slice(0, 2));
+  if (pin.startsWith('403')) return 30; // Goa
+  if (p >= 60 && p <= 66) return 33; // Tamil Nadu
+  if (p >= 67 && p <= 69) return 32; // Kerala
+  if (p === 50) return 36; // Telangana
+  if (p >= 51 && p <= 53) return 37; // Andhra Pradesh
+  if (p >= 56 && p <= 59) return 29; // Karnataka
+  if (p >= 40 && p <= 44) return 27; // Maharashtra
+  if (p >= 75 && p <= 77) return 21; // Odisha
+  if (p === 49) return 22; // Chhattisgarh
+  if (p >= 45 && p <= 48) return 23; // Madhya Pradesh
+  if (p >= 36 && p <= 39) return 24; // Gujarat
+  if (p >= 30 && p <= 34) return 8; // Rajasthan
+  if (p >= 20 && p <= 28) return 9; // Uttar Pradesh
+  if (p >= 80 && p <= 85) return 10; // Bihar / Jharkhand (Bihar default)
+  if (p >= 70 && p <= 74) return 19; // West Bengal
+  if (p === 11) return 7; // Delhi
+  if (p >= 12 && p <= 13) return 6; // Haryana
+  if (p >= 14 && p <= 16) return 3; // Punjab
+  return null;
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const EMPTY = {
+  invoiceNo: '',
+  billDate: today(),
+  partyId: '',
+  farmerName: '',
+  farmerAddress: '',
+  farmerPlace: '',
+  farmerPincode: '',
+  farmerStateCode: '37',
+  weightKg: '',
+  ratePerKg: '',
+  vehicleNumber: '',
+  distanceKm: '',
+};
+type Form = typeof EMPTY;
+
+const ewbActive = (b: CutBill) => !!b.ewbNumber && b.ewbStatus !== 'CANCELLED';
+
+/** Fetch a PDF with the auth header and open it in a new tab. */
+async function openPdf(path: string) {
+  const base = import.meta.env.VITE_API_URL ?? '/api';
+  const token = getToken();
+  const res = await fetch(`${base}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    let msg = 'Failed to load PDF';
+    try { msg = (await res.json())?.error ?? msg; } catch { /* not JSON */ }
+    toast.error(msg);
+    return;
+  }
+  window.open(URL.createObjectURL(await res.blob()), '_blank');
+}
+
+export default function CutBills() {
+  const qc = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'CANCELLED' | ''>('ACTIVE');
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<CutBill | null>(null);
+  const [form, setForm] = useState<Form>(EMPTY);
+  const [busy, setBusy] = useState<'invoice' | 'both' | null>(null);
+  const [ewbFor, setEwbFor] = useState<CutBill | null>(null);
+  const [ewbVehicle, setEwbVehicle] = useState('');
+  const [ewbDistance, setEwbDistance] = useState('');
+  const [cancelEwbFor, setCancelEwbFor] = useState<CutBill | null>(null);
+  const [cancelReason, setCancelReason] = useState('3');
+  const [cancelRemarks, setCancelRemarks] = useState('Data entry mistake');
+
+  const { data: bills = [], isLoading } = useQuery({
+    queryKey: ['cut-bills', statusFilter],
+    queryFn: () => api<CutBill[]>(`/cut-bills${statusFilter ? `?status=${statusFilter}` : ''}`),
+  });
+  const { data: parties = [] } = useQuery({ queryKey: ['parties'], queryFn: () => api<Party[]>('/parties') });
+  const partyOptions = useMemo(
+    () => parties.filter((p) => p.type === 'SUPPLIER' || p.type === 'BOTH').map((p) => ({ value: p.id, label: p.name, hint: p.city ?? undefined })),
+    [parties],
+  );
+
+  // Next invoice number for the chosen date's FY (new bills only).
+  const nextNo = useQuery({
+    queryKey: ['cut-bills', 'next', form.billDate],
+    queryFn: () => api<{ fy: string; next: number }>(`/cut-bills/next-number?date=${form.billDate}`),
+    enabled: formOpen && !editing,
+  });
+  useEffect(() => {
+    if (formOpen && !editing && nextNo.data) setForm((f) => ({ ...f, invoiceNo: String(nextNo.data.next) }));
+  }, [nextNo.data, formOpen, editing]);
+
+  // Approx distance farmer PIN -> RVP, worked out like a sale's E-Way Bill
+  // (earlier bill from the same PIN, else official NIC, else road routing).
+  const [distanceTyped, setDistanceTyped] = useState(false);
+  const pinReady = /^\d{6}$/.test(form.farmerPincode);
+  const distanceQ = useQuery({
+    queryKey: ['cut-bills', 'distance', form.farmerPincode],
+    queryFn: () => api<{ km: number | null; source: string | null; detail: string | null }>(`/cut-bills/distance?pincode=${form.farmerPincode}`, { timeoutMs: 30_000 }),
+    enabled: formOpen && pinReady,
+    staleTime: Infinity,
+  });
+  useEffect(() => {
+    if (formOpen && !distanceTyped && distanceQ.data?.km) setForm((f) => ({ ...f, distanceKm: String(distanceQ.data!.km) }));
+  }, [distanceQ.data, formOpen, distanceTyped]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return bills;
+    return bills.filter((b) =>
+      [b.billNumber, b.farmerName, b.farmerPlace, b.vehicleNumber ?? '', b.ewbNumber ?? ''].some((s) => s.toLowerCase().includes(q)),
+    );
+  }, [bills, search]);
+
+  const stats = useMemo(() => {
+    const active = filtered.filter((b) => b.status === 'ACTIVE');
+    return {
+      count: active.length,
+      weight: active.reduce((a, b) => a + b.weightKg, 0),
+      value: active.reduce((a, b) => a + Number(b.totalValue), 0),
+      ewb: active.filter(ewbActive).length,
+    };
+  }, [filtered]);
+
+  const { page, setPage, pageSize, setPageSize, totalPages, total, pageRows = [] } = usePagedRows(filtered, 50);
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ['cut-bills'] });
+    void qc.invalidateQueries({ queryKey: ['gst-report'] });
+  };
+
+  const genEwb = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      api<{ message: string; ewbNumber: string }>(`/cut-bills/${id}/ewb`, { method: 'POST', body, timeoutMs: 90_000 }),
+    onSuccess: (r) => { toast.success(`E-Way Bill ${r.ewbNumber} generated`); setEwbFor(null); invalidate(); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+  const cancelEwb = useMutation({
+    mutationFn: (id: string) =>
+      api(`/cut-bills/${id}/ewb/cancel`, { method: 'POST', body: { cancelReason, cancelRemarks }, timeoutMs: 90_000 }),
+    onSuccess: () => { toast.success('E-Way Bill cancelled'); setCancelEwbFor(null); invalidate(); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+  const cancelBill = useMutation({
+    mutationFn: (id: string) => api(`/cut-bills/${id}/cancel`, { method: 'POST' }),
+    onSuccess: () => { toast.success('Cut bill cancelled'); invalidate(); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  const openNew = () => { setEditing(null); setDistanceTyped(false); setForm({ ...EMPTY, billDate: today() }); setFormOpen(true); };
+  const openEdit = (b: CutBill) => {
+    setEditing(b);
+    setDistanceTyped(b.distanceKm > 0);
+    setForm({
+      invoiceNo: b.billNumber,
+      billDate: b.billDate.slice(0, 10),
+      partyId: b.partyId ?? '',
+      farmerName: b.farmerName,
+      farmerAddress: b.farmerAddress,
+      farmerPlace: b.farmerPlace,
+      farmerPincode: String(b.farmerPincode),
+      farmerStateCode: String(b.farmerStateCode),
+      weightKg: String(b.weightKg),
+      ratePerKg: String(Number(b.ratePerKg)),
+      vehicleNumber: b.vehicleNumber ?? '',
+      distanceKm: b.distanceKm ? String(b.distanceKm) : '',
+    });
+    setFormOpen(true);
+  };
+
+  /** Picking a party fills the farmer's details from the Parties master. */
+  const pickParty = (id: string) => {
+    const p = parties.find((x) => x.id === id);
+    if (!p) { set('partyId', ''); return; }
+    const code = p.gstin && /^\d{2}/.test(p.gstin)
+      ? Number(p.gstin.slice(0, 2))
+      : STATES.find(([, n]) => n.toLowerCase() === (p.state ?? '').toLowerCase())?.[0];
+    setForm((f) => ({
+      ...f,
+      partyId: id,
+      farmerName: p.name,
+      farmerAddress: p.address ?? f.farmerAddress,
+      farmerPlace: p.city ?? f.farmerPlace,
+      farmerPincode: p.pincode ?? f.farmerPincode,
+      farmerStateCode: code ? String(code) : f.farmerStateCode,
+    }));
+  };
+
+  const weight = Number(form.weightKg) || 0;
+  const rate = Number(form.ratePerKg) || 0;
+  const amount = Math.round(weight * rate * 100) / 100;
+
+  const submit = async (mode: 'invoice' | 'both') => {
+    if (!form.farmerName.trim()) return toast.error('Farmer name is required');
+    if (!form.farmerAddress.trim() || !form.farmerPlace.trim()) return toast.error('Village and town are required');
+    if (!/^\d{6}$/.test(form.farmerPincode.trim())) return toast.error('Enter a 6-digit pincode');
+    if (weight <= 0 || rate <= 0) return toast.error('Enter the weight and the rate');
+    if (mode === 'both' && !form.vehicleNumber.trim()) return toast.error('The E-Way Bill needs the vehicle number');
+    const body = {
+      billDate: form.billDate,
+      partyId: form.partyId || null,
+      farmerName: form.farmerName,
+      farmerAddress: form.farmerAddress,
+      farmerPlace: form.farmerPlace,
+      farmerPincode: Number(form.farmerPincode),
+      farmerStateCode: Number(form.farmerStateCode),
+      weightKg: Math.round(weight),
+      ratePerKg: rate,
+      vehicleNumber: form.vehicleNumber || null,
+      distanceKm: Number(form.distanceKm) || 0,
+      withEwb: mode === 'both',
+    };
+    setBusy(mode);
+    try {
+      const r = editing
+        ? await api<SaveResult>(`/cut-bills/${editing.id}`, { method: 'PUT', body })
+        : await api<SaveResult>('/cut-bills', { method: 'POST', body, timeoutMs: 90_000 });
+      if (editing) toast.success(`Invoice ${r.bill.billNumber} updated`);
+      else if (r.ewbNumber) toast.success(`Invoice ${r.bill.billNumber} raised with E-Way Bill ${r.ewbNumber}`);
+      else if (r.ewbError) toast.error(`Invoice ${r.bill.billNumber} raised, but the E-Way Bill failed: ${r.ewbError}. Retry from the E-Way Bill button on the row.`, { duration: 12_000 });
+      else toast.success(`Invoice ${r.bill.billNumber} raised`);
+      setFormOpen(false);
+      invalidate();
+    } catch (e) {
+      toast.error(getErrorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const openEwb = (b: CutBill) => { setEwbFor(b); setEwbVehicle(b.vehicleNumber ?? ''); setEwbDistance(b.distanceKm ? String(b.distanceKm) : ''); };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        icon={Scissors}
+        title="Cut Bill"
+        description="Invoice and inward E-Way Bill for farmer (URP) purchases, on the approximate weight and price at loading. Separate from Stock In: settle the difference later with a credit/debit note."
+        actions={<Button onClick={openNew}><Plus className="h-4 w-4" /> Raise Invoice</Button>}
+      />
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 stagger">
+        <StatCard label="Invoices" value={String(stats.count)} icon={FileText} tone="amber" />
+        <StatCard label="Billed weight" value={kg(stats.weight)} icon={Truck} tone="forest" />
+        <StatCard label="Billed value" value={rupees(stats.value)} icon={Wallet} tone="taupe" />
+        <StatCard label="Active E-Way Bills" value={String(stats.ewb)} icon={Sparkles} tone="gold" />
+      </div>
+
+      <div className="rounded-2xl border bg-card shadow-sm overflow-hidden">
+        <div className="flex flex-wrap items-center gap-3 border-b p-3">
+          <SearchInput value={search} onValueChange={setSearch} placeholder="Search invoice, farmer, place, vehicle, EWB…" className="w-72" />
+          <div className="flex gap-1">
+            {([['ACTIVE', 'Active'], ['CANCELLED', 'Cancelled'], ['', 'All']] as const).map(([v, l]) => (
+              <Button key={l} size="sm" variant={statusFilter === v ? 'default' : 'outline'} onClick={() => setStatusFilter(v)}>{l}</Button>
+            ))}
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Inv No.</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead>Farmer</TableHead>
+                <TableHead className="text-right">Weight</TableHead>
+                <TableHead className="text-right">Rate</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>Vehicle</TableHead>
+                <TableHead>E-Way Bill</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading && (
+                <TableRow><TableCell colSpan={9} className="py-8 text-center text-muted-foreground">Loading…</TableCell></TableRow>
+              )}
+              {!isLoading && filtered.length === 0 && (
+                <TableRow><TableCell colSpan={9} className="py-8 text-center text-muted-foreground">No invoices yet. Click "Raise Invoice".</TableCell></TableRow>
+              )}
+              {pageRows.map((b) => {
+                const cancelled = b.status === 'CANCELLED';
+                return (
+                  <TableRow key={b.id} className={cancelled ? 'opacity-60' : ''}>
+                    <TableCell className="whitespace-nowrap">
+                      <span className="font-mono text-sm font-semibold">{b.billNumber}</span>
+                      <span className="ml-1 text-[11px] text-muted-foreground">{b.billFy}</span>
+                      {cancelled && <Badge variant="destructive" className="ml-2 text-[10px]">Cancelled</Badge>}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{shortDate(b.billDate)}</TableCell>
+                    <TableCell>
+                      <div className="font-medium">{b.farmerName}</div>
+                      <div className="text-xs text-muted-foreground">{b.farmerAddress}, {b.farmerPlace}</div>
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{kg(b.weightKg)}</TableCell>
+                    <TableCell className="text-right font-mono">{Number(b.ratePerKg).toFixed(2)}</TableCell>
+                    <TableCell className="text-right font-mono">{rupees(b.totalValue)}</TableCell>
+                    <TableCell className="text-xs whitespace-nowrap">
+                      <div>{b.vehicleNumber || '-'}</div>
+                      <div className="text-muted-foreground">{b.distanceKm ? `${b.distanceKm} km` : ''}</div>
+                    </TableCell>
+                    <TableCell>
+                      {b.ewbNumber ? (
+                        <div className="flex flex-col gap-0.5">
+                          <Badge variant={b.ewbStatus === 'CANCELLED' ? 'destructive' : 'success'} className="w-fit font-mono text-[10px]">
+                            {b.ewbNumber}
+                          </Badge>
+                          {renderEwbCountdown(b.ewbValidUpto, b.ewbStatus === 'CANCELLED')}
+                        </div>
+                      ) : (
+                        <Badge variant="secondary" className="text-[10px] font-normal">No EWB</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button size="sm" variant="outline" title="Print invoice" onClick={() => void openPdf(`/cut-bills/${b.id}/pdf`)}>
+                          <Printer className="h-3.5 w-3.5" /> Invoice
+                        </Button>
+                        {ewbActive(b) && (
+                          <Button size="sm" variant="outline" title="Print E-Way Bill" onClick={() => void openPdf(`/cut-bills/${b.id}/ewb/pdf`)}>
+                            <Printer className="h-3.5 w-3.5" /> EWB
+                          </Button>
+                        )}
+                        {!cancelled && !ewbActive(b) && (
+                          <>
+                            <Button size="sm" onClick={() => openEwb(b)}><Sparkles className="h-3.5 w-3.5" /> E-Way Bill</Button>
+                            <Button size="sm" variant="ghost" title="Edit" onClick={() => openEdit(b)}><Pencil className="h-3.5 w-3.5" /></Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title="Cancel invoice"
+                              disabled={cancelBill.isPending}
+                              onClick={() => {
+                                if (window.confirm(`Cancel invoice ${b.billNumber}? The number is kept and it drops out of the GST report.`)) cancelBill.mutate(b.id);
+                              }}
+                            >
+                              <Ban className="h-3.5 w-3.5 text-rose-600" />
+                            </Button>
+                          </>
+                        )}
+                        {ewbActive(b) && (
+                          <Button size="sm" variant="ghost" title="Cancel E-Way Bill" onClick={() => setCancelEwbFor(b)}>
+                            <XCircle className="h-3.5 w-3.5 text-rose-600" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+        <PaginationBar page={page} setPage={setPage} pageSize={pageSize} setPageSize={setPageSize} totalPages={totalPages} total={total} />
+      </div>
+
+      {/* Raise / edit invoice */}
+      <Dialog open={formOpen} onOpenChange={(o) => !busy && setFormOpen(o)}>
+        <DialogContent className="sm:max-w-5xl max-h-[92vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editing ? `Edit Invoice ${editing.billNumber}` : 'Raise Invoice - Cut Bill'}</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-6">
+            <section className="grid gap-4 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label>Invoice No.</Label>
+                <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 font-mono font-semibold">
+                  {form.invoiceNo || '…'}
+                  {!editing && nextNo.data && <span className="ml-2 text-xs font-normal text-muted-foreground">FY {nextNo.data.fy}, automatic</span>}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Date</Label>
+                <Input type="date" value={form.billDate} onChange={(e) => set('billDate', e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Pick from Parties (optional)</Label>
+                <Combobox options={partyOptions} value={form.partyId} onChange={pickParty} placeholder="Or type the farmer below" searchPlaceholder="Search party…" className="w-full" />
+              </div>
+            </section>
+
+            <section className="space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Supplier (Bill from)</h3>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label>Farmer name</Label>
+                  <Input value={form.farmerName} onChange={(e) => set('farmerName', e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Village (dispatch from)</Label>
+                  <Input value={form.farmerAddress} onChange={(e) => set('farmerAddress', e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Town</Label>
+                  <Input value={form.farmerPlace} onChange={(e) => set('farmerPlace', e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Pincode</Label>
+                  <Input
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={form.farmerPincode}
+                    onChange={(e) => {
+                      const pin = e.target.value.replace(/\D/g, '');
+                      const st = stateFromPin(pin);
+                      setForm((f) => ({ ...f, farmerPincode: pin, ...(st ? { farmerStateCode: String(st) } : {}) }));
+                    }}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>State</Label>
+                  <Combobox
+                    options={STATE_OPTIONS}
+                    value={form.farmerStateCode}
+                    onChange={(v) => v && set('farmerStateCode', v)}
+                    placeholder="Select state"
+                    searchPlaceholder="Search state…"
+                    className="w-full"
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section className="space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tamarind Seed (HSN 1207, nil-rated)</h3>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label>Weight (kg)</Label>
+                  <Input inputMode="numeric" value={form.weightKg} onChange={(e) => set('weightKg', e.target.value.replace(/\D/g, ''))} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Rate (Rs/kg)</Label>
+                  <Input inputMode="decimal" value={form.ratePerKg} onChange={(e) => set('ratePerKg', e.target.value.replace(/[^\d.]/g, ''))} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Amount</Label>
+                  <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 font-mono font-semibold">{rupees(amount)}</div>
+                </div>
+              </div>
+            </section>
+
+            <section className="space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lorry (needed for the E-Way Bill)</h3>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label>Vehicle number</Label>
+                  <Input value={form.vehicleNumber} onChange={(e) => set('vehicleNumber', e.target.value.toUpperCase().replace(/\s+/g, ''))} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Distance to RVP (km)</Label>
+                  <div className="relative">
+                    <Input
+                      inputMode="numeric"
+                      value={form.distanceKm}
+                      onChange={(e) => { setDistanceTyped(true); set('distanceKm', e.target.value.replace(/\D/g, '')); }}
+                      placeholder={pinReady ? (distanceQ.isFetching ? 'Working out…' : 'Enter by hand') : 'Fills in from the pincode'}
+                    />
+                    {distanceQ.isFetching && <Loader2 className="absolute right-2 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {distanceTyped
+                      ? <>Typed by hand. <button type="button" className="text-primary hover:underline" onClick={() => { setDistanceTyped(false); if (distanceQ.data?.km) set('distanceKm', String(distanceQ.data.km)); }}>Use automatic</button></>
+                      : distanceQ.data?.km
+                        ? `Automatic: ${distanceQ.data.detail}`
+                        : pinReady && !distanceQ.isFetching
+                          ? "Couldn't work it out for this pincode. Type it in."
+                          : 'Worked out from the pincode, like on sales.'}
+                  </p>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button variant="outline" onClick={() => setFormOpen(false)} disabled={!!busy}>Close</Button>
+            {editing ? (
+              <Button onClick={() => void submit('invoice')} disabled={!!busy}>
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save changes
+              </Button>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" className="h-auto py-2 text-left" onClick={() => void submit('invoice')} disabled={!!busy}>
+                  {busy === 'invoice' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                  <div>
+                    <div className="font-medium">Invoice only</div>
+                    <div className="text-[11px] font-normal text-muted-foreground">E-Way Bill can be raised later</div>
+                  </div>
+                </Button>
+                <Button className="h-auto py-2 text-left bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => void submit('both')} disabled={!!busy}>
+                  {busy === 'both' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  <div>
+                    <div className="font-medium">Invoice + E-Way Bill</div>
+                    <div className="text-[11px] font-normal text-white/80">Raises both in one go</div>
+                  </div>
+                </Button>
+              </div>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Generate EWB later */}
+      <Dialog open={!!ewbFor} onOpenChange={(o) => !o && setEwbFor(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader><DialogTitle>E-Way Bill for Invoice {ewbFor?.billNumber}</DialogTitle></DialogHeader>
+          {ewbFor && (
+            <div className="space-y-4 text-sm">
+              <p className="text-muted-foreground">
+                Inward from {ewbFor.farmerName} (URP), {kg(ewbFor.weightKg)} worth {rupees(ewbFor.totalValue)}.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Vehicle number</Label>
+                  <Input value={ewbVehicle} onChange={(e) => setEwbVehicle(e.target.value.toUpperCase().replace(/\s+/g, ''))} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Approx distance (km, blank = automatic)</Label>
+                  <Input inputMode="numeric" value={ewbDistance} onChange={(e) => setEwbDistance(e.target.value.replace(/\D/g, ''))} />
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEwbFor(null)}>Close</Button>
+            <Button
+              disabled={genEwb.isPending || !ewbVehicle.trim()}
+              onClick={() => ewbFor && genEwb.mutate({ id: ewbFor.id, body: { vehicleNumber: ewbVehicle, transDistance: Number(ewbDistance) || undefined, transMode: '1' } })}
+            >
+              {genEwb.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Generate E-Way Bill
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel EWB */}
+      <Dialog open={!!cancelEwbFor} onOpenChange={(o) => !o && setCancelEwbFor(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader><DialogTitle>Cancel E-Way Bill {cancelEwbFor?.ewbNumber}</DialogTitle></DialogHeader>
+          <div className="space-y-4 text-sm">
+            <p className="text-muted-foreground">An E-Way Bill can only be cancelled within 24 hours of generating it. The invoice stays; edit or cancel it afterwards.</p>
+            <div className="space-y-1.5">
+              <Label>Reason</Label>
+              <select value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+                <option value="1">Duplicate</option>
+                <option value="2">Order cancelled</option>
+                <option value="3">Data entry mistake</option>
+                <option value="4">Others</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Remarks</Label>
+              <Input value={cancelRemarks} onChange={(e) => setCancelRemarks(e.target.value)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCancelEwbFor(null)}>Close</Button>
+            <Button variant="destructive" disabled={cancelEwb.isPending} onClick={() => cancelEwbFor && cancelEwb.mutate(cancelEwbFor.id)}>
+              {cancelEwb.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Cancel E-Way Bill
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

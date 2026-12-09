@@ -1407,6 +1407,8 @@ export interface GstPurchaseLine {
   invoiceTotal: number;
   /** Supplementary invoice for a fixed unfixed-price contract's price difference. */
   supplementary?: boolean;
+  /** A Cut Bill (farmer / URP purchase invoice raised from the Cut Bill page). */
+  cutBill?: boolean;
 }
 
 export interface GstReport {
@@ -1434,6 +1436,13 @@ export interface GstReport {
     sgstTotal: number;
     gstTotal: number;
     totalItcAvailable: number;
+    /** Cut Bills on nil-rated farmer produce: GSTR-3B table 5. */
+    nilRated?: {
+      lines: { id: string; date: string; invoiceNumber: string; partyName: string; stateName: string | null; weightKg: number; ratePerKg: number; value: number; interState: boolean }[];
+      interState: number;
+      intraState: number;
+      total: number;
+    };
   };
   summary: {
     outputTax: number;

@@ -59,6 +59,8 @@ type ThreeB = {
     cashTotal: number;
     lateCostPerDay: number;
   };
+  /** Table 5: nil-rated inward supplies from the books (Cut Bills to farmers). */
+  table5?: { interState: number; intraState: number };
   warnings: string[];
   history: { period: string; liability: number; itc: number; itcFrom: '2B' | 'BOOKS'; cash: number; carriedOut: number }[];
   openingApril: number;
@@ -169,6 +171,19 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
         <SetOffCard f={f} />
         <PrecheckCard pc={pc} />
       </div>
+
+      {data.table5 && data.table5.interState + data.table5.intraState > 0 && (
+        <div className="rounded-xl border p-4 text-sm">
+          <div className="font-semibold">Table 5: exempt, nil-rated and non-GST inward supplies</div>
+          <div className="mt-1 text-muted-foreground">
+            From the Cut Bills raised to farmers this month. Type these into table 5 on the portal (no tax, only the value):
+          </div>
+          <div className="mt-2 flex flex-wrap gap-6 font-mono">
+            <span>Inter-state {rupees(data.table5.interState)}</span>
+            <span>Intra-state {rupees(data.table5.intraState)}</span>
+          </div>
+        </div>
+      )}
 
       <ApprovalCard data={data} period={period} />
 

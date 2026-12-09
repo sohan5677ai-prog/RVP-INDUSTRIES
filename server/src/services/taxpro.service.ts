@@ -2884,6 +2884,276 @@ export class TaxproService {
     };
   }
 
+  // ── Cut Bill (purchase from a farmer / URP) ────────────────────────────────
+  /**
+   * Inward E-Way Bill for a Cut Bill. RVP is the recipient and generates the bill
+   * for goods coming in from an unregistered farmer (fromGstin 'URP'), on the
+   * weight and value printed on the cut bill - not on any stock-in.
+   */
+  public static async generateCutBillEwb(cutBillId: string, transportDetails: {
+    transporterId?: string;
+    transporterName?: string;
+    transDistance?: number;
+    transMode?: string;
+    vehicleNumber?: string;
+    vehicleType?: string;
+    transDocNo?: string;
+    transDocDt?: string;
+  }) {
+    const bill = await prisma.cutBill.findUnique({ where: { id: cutBillId } });
+    if (!bill) throw new Error('Cut bill not found');
+    if (bill.status === 'CANCELLED') throw new Error('Cannot generate an E-Way Bill for a cancelled cut bill');
+    if (bill.ewbNumber && bill.ewbStatus !== 'CANCELLED') {
+      throw new Error(`E-Way Bill ${bill.ewbNumber} already active on this cut bill`);
+    }
+
+    const company = await getCompanyProfileRow();
+    const isMock = this.credsMissing(company);
+
+    const vehNo = (transportDetails.vehicleNumber || bill.vehicleNumber || '').toUpperCase().replace(/\s+/g, '');
+    const transMode = transportDetails.transMode || bill.transMode || '1';
+    const vehicleType = transportDetails.vehicleType || bill.vehicleType || 'R';
+    const distance = Number(transportDetails.transDistance || bill.distanceKm) || 0;
+    if (transMode === '1' && !vehNo) throw new Error('Vehicle number is required for a road E-Way Bill');
+
+    const dispatchFrom = this.dispatchFromDetails(company);
+    const companyStateCode = Number(company.gstin?.slice(0, 2)) || 37;
+    const intra = bill.farmerStateCode === companyStateCode;
+
+    const taxable = Number(bill.taxableValue);
+    const gst = Number(bill.gstAmount);
+    const gstRate = Number(bill.gstRate);
+    const half = Math.round((gst / 2) * 100) / 100;
+    const farmerAddr = this.formatNICAddress(bill.farmerAddress, 'Agricultural land');
+    const toAddr = this.formatNICAddress(dispatchFrom.addr1, 'Factory premises');
+
+    const payload: Record<string, any> = {
+      supplyType: 'I',
+      subSupplyType: '1',
+      subSupplyDesc: '',
+      docType: 'BIL', // Bill of Supply: nil-rated farmer produce
+      docNo: bill.billNumber,
+      docDate: this.formatNICDate(bill.billDate),
+      fromGstin: (bill.farmerGstin || 'URP').trim(),
+      fromTrdName: bill.farmerName.slice(0, 100),
+      fromAddr1: farmerAddr.addr1,
+      ...(farmerAddr.addr2 ? { fromAddr2: farmerAddr.addr2 } : {}),
+      fromPlace: this.formatNICPlace(bill.farmerPlace, 'Village'),
+      fromPincode: bill.farmerPincode,
+      actFromStateCode: bill.farmerStateCode,
+      fromStateCode: bill.farmerStateCode,
+      toGstin: company.gstin,
+      toTrdName: (company.name || 'RVP Industries').slice(0, 100),
+      toAddr1: toAddr.addr1,
+      ...(toAddr.addr2 || dispatchFrom.addr2 ? { toAddr2: (toAddr.addr2 || dispatchFrom.addr2).slice(0, 100) } : {}),
+      toPlace: this.formatNICPlace(dispatchFrom.place, 'Punganur'),
+      toPincode: dispatchFrom.pincode,
+      actToStateCode: companyStateCode,
+      toStateCode: companyStateCode,
+      transactionType: 1,
+      totalValue: taxable,
+      cgstValue: intra ? half : 0,
+      sgstValue: intra ? half : 0,
+      igstValue: intra ? 0 : gst,
+      cessValue: 0,
+      totInvValue: Number(bill.totalValue),
+      transDistance: distance,
+      transMode,
+      itemList: [
+        {
+          itemNo: 1,
+          productName: bill.productName.slice(0, 100),
+          productDesc: bill.productName.slice(0, 100),
+          hsnCode: Number(String(bill.hsnCode).replace(/\D/g, '').slice(0, 8)) || 120799,
+          quantity: bill.weightKg,
+          qtyUnit: 'KGS',
+          taxableAmount: taxable,
+          cgstRate: intra ? gstRate / 2 : 0,
+          sgstRate: intra ? gstRate / 2 : 0,
+          igstRate: intra ? 0 : gstRate,
+          cessRate: 0,
+        },
+      ],
+    };
+    if (transMode === '1' && vehNo) {
+      payload.vehicleNo = vehNo;
+      payload.vehicleType = vehicleType;
+    }
+    const transporterId = transportDetails.transporterId || bill.transporterId;
+    const transporterName = transportDetails.transporterName || bill.transporterName;
+    const transDocNo = transportDetails.transDocNo || bill.transDocNo;
+    const transDocDate = transportDetails.transDocDt ? new Date(transportDetails.transDocDt) : bill.transDocDate;
+    if (transporterId) payload.transporterId = transporterId;
+    if (transporterName) payload.transporterName = transporterName;
+    if (transDocNo) payload.transDocNo = transDocNo;
+    if (transDocDate) payload.transDocDate = this.formatNICDate(transDocDate);
+
+    const save = (ewbNumber: string, ewbDate: Date, ewbValidUpto: Date) =>
+      prisma.cutBill.update({
+        where: { id: cutBillId },
+        data: {
+          ewbNumber,
+          ewbDate,
+          ewbValidUpto,
+          ewbStatus: 'GENERATED',
+          ewbCancelledDate: null,
+          distanceKm: distance,
+          transMode,
+          vehicleType,
+          vehicleNumber: vehNo || bill.vehicleNumber,
+          transporterId: transporterId || null,
+          transporterName: transporterName || null,
+          transDocNo: transDocNo || null,
+          transDocDate: transDocDate || null,
+        },
+      });
+
+    if (isMock) {
+      const ewbNo = String(500000000000 + Math.floor(Math.random() * 400000000000));
+      const validUpto = new Date();
+      validUpto.setDate(validUpto.getDate() + Math.max(1, Math.ceil((distance || 100) / 200)));
+      const updated = await save(ewbNo, new Date(), validUpto);
+      return { success: true, ewbNumber: ewbNo, cutBill: updated, message: 'Simulated Cut Bill E-Way Bill generated (TaxPro credentials not set)' };
+    }
+
+    try {
+      const json = await this.withEwbAuth(company, company.gstin || '', (token) => {
+        const path = company.taxproSandbox
+          ? `/ewaybillapi/dec/v1.03/ewayapi?${this.ewbQueryString(company, company.gstin || '', 'GENEWAYBILL', { authtoken: token })}`
+          : `/v1.03/dec/ewayapi?action=GENEWAYBILL&authtoken=${encodeURIComponent(token)}`;
+        return this.request(company.taxproSandbox, path, {
+          method: 'POST',
+          headers: this.baseHeaders(company, company.gstin || '', { authtoken: token, AuthToken: token }),
+          body: JSON.stringify(payload),
+        });
+      });
+      const data = this.parseData(json?.Data ?? json?.data) || json || {};
+      const ewbNo = String(data.ewayBillNo || data.EwbNo || data.ewbNo);
+      const ewbDate = data.ewayBillDate || data.EwbDt ? this.parseNicDate(data.ewayBillDate || data.EwbDt) : new Date();
+      const validUpto = data.validUpto ? this.parseNicDate(data.validUpto) : new Date(Date.now() + 86400000 * 2);
+      const updated = await save(ewbNo, ewbDate, validUpto);
+      return { success: true, ewbNumber: ewbNo, cutBill: updated, message: 'Cut Bill E-Way Bill generated' };
+    } catch (err: any) {
+      logger.error('TaxPro Cut Bill EWB Error:', err);
+      throw new Error(`TaxPro GSP Error: ${err.message}`);
+    }
+  }
+
+  /** Cancels the E-Way Bill on a Cut Bill (the bill itself stays). */
+  public static async cancelCutBillEwb(cutBillId: string, cancelReason: string, cancelRemarks: string) {
+    const bill = await prisma.cutBill.findUnique({ where: { id: cutBillId } });
+    if (!bill || !bill.ewbNumber) throw new Error('Cut bill or its E-Way Bill not found');
+    if (bill.ewbStatus === 'CANCELLED') throw new Error('This E-Way Bill is already cancelled');
+    const result = await this.cancelEwbNumber(bill.ewbNumber, cancelReason, cancelRemarks);
+    const updated = await prisma.cutBill.update({
+      where: { id: cutBillId },
+      data: { ewbStatus: 'CANCELLED', ewbCancelledDate: result.cancelledDate },
+    });
+    return { success: true, cutBill: updated, message: result.message };
+  }
+
+  /**
+   * Official government-format detailed print of a Cut Bill's E-Way Bill, via
+   * TaxPro's ASP print service. Throws when TaxPro can't be reached; the caller
+   * falls back to the in-house replica.
+   */
+  public static async printCutBillEwbPdf(cutBillId: string): Promise<Buffer> {
+    const bill = await prisma.cutBill.findUnique({ where: { id: cutBillId } });
+    if (!bill || !bill.ewbNumber || !bill.ewbDate || !bill.ewbValidUpto) throw new Error('E-Way Bill not found on cut bill');
+    const company = await getCompanyProfileRow();
+    if (this.credsMissing(company)) throw new Error('TaxPro credentials are not configured');
+
+    const dispatchFrom = this.dispatchFromDetails(company);
+    const companyStateCode = Number(company.gstin?.slice(0, 2)) || 37;
+    const intra = bill.farmerStateCode === companyStateCode;
+    const taxable = Number(bill.taxableValue);
+    const gst = Number(bill.gstAmount);
+    const gstRate = Number(bill.gstRate);
+    const half = Math.round((gst / 2) * 100) / 100;
+    const farmerAddr = this.formatNICAddress(bill.farmerAddress, 'Agricultural land');
+    const toAddr = this.formatNICAddress(dispatchFrom.addr1, 'Factory premises');
+    const noValidDays = Math.max(1, Math.ceil((bill.ewbValidUpto.getTime() - bill.ewbDate.getTime()) / 86400000));
+
+    const payload = {
+      ewbNo: Number(bill.ewbNumber),
+      ewayBillDate: this.formatNICDateTime(bill.ewbDate),
+      genMode: 'API',
+      userGstin: company.gstin,
+      supplyType: 'I',
+      subSupplyType: '1',
+      docType: 'BIL', // Bill of Supply: nil-rated farmer produce
+      docNo: bill.billNumber,
+      docDate: this.formatNICDate(bill.billDate),
+      fromGstin: (bill.farmerGstin || 'URP').trim(),
+      fromTrdName: bill.farmerName.slice(0, 100),
+      fromAddr1: farmerAddr.addr1,
+      fromAddr2: farmerAddr.addr2 || '',
+      fromPlace: this.formatNICPlace(bill.farmerPlace, 'Village'),
+      fromPincode: bill.farmerPincode,
+      fromStateCode: bill.farmerStateCode,
+      toGstin: company.gstin,
+      toTrdName: (company.name || '').slice(0, 100),
+      toAddr1: toAddr.addr1,
+      toAddr2: (toAddr.addr2 || dispatchFrom.addr2 || '').slice(0, 100),
+      toPlace: this.formatNICPlace(dispatchFrom.place, 'Punganur'),
+      toPincode: dispatchFrom.pincode,
+      toStateCode: companyStateCode,
+      totalValue: taxable,
+      totInvValue: Number(bill.totalValue),
+      cgstValue: intra ? half : 0,
+      sgstValue: intra ? half : 0,
+      igstValue: intra ? 0 : gst,
+      cessValue: 0,
+      transporterId: bill.transporterId || '',
+      transporterName: bill.transporterName || '',
+      status: bill.ewbStatus === 'CANCELLED' ? 'CNL' : 'ACT',
+      actualDist: bill.distanceKm,
+      noValidDays,
+      validUpto: this.formatNICDateTime(bill.ewbValidUpto),
+      extendedTimes: 0,
+      rejectStatus: 'N',
+      vehicleType: bill.vehicleType || 'R',
+      actFromStateCode: bill.farmerStateCode,
+      actToStateCode: companyStateCode,
+      transactionType: 1,
+      otherValue: 0,
+      cessNonAdvolValue: 0,
+      itemList: [
+        {
+          itemNo: 1,
+          productId: 0,
+          productName: bill.productName,
+          productDesc: bill.productName,
+          hsnCode: Number(String(bill.hsnCode).replace(/\D/g, '')) || 0,
+          quantity: bill.weightKg,
+          qtyUnit: 'KGS',
+          cgstRate: intra ? gstRate / 2 : 0,
+          sgstRate: intra ? gstRate / 2 : 0,
+          igstRate: intra ? 0 : gstRate,
+          cessRate: 0,
+          cessNonAdvol: 0,
+          taxableAmount: taxable,
+        },
+      ],
+      VehiclListDetails: [
+        {
+          updMode: 'API',
+          vehicleNo: bill.vehicleNumber || '',
+          fromPlace: this.formatNICPlace(bill.farmerPlace, 'Village'),
+          fromState: bill.farmerStateCode,
+          tripshtNo: 0,
+          userGSTINTransin: company.gstin,
+          enteredDate: this.formatNICDateTime(bill.ewbDate),
+          transMode: bill.transMode || '1',
+          transDocNo: bill.transDocNo || '',
+          transDocDate: bill.transDocDate ? this.formatNICDate(bill.transDocDate) : null,
+          groupNo: '0',
+        },
+      ],
+    };
+    return this.fetchEwbPrintPdf(company, 'printdetailewb', payload);
+  }
+
   /**
    * Fetches official GSTR-2B statement from TaxPro GSP Returns API.
    * If mock mode / sandbox mode or credentials missing, returns realistic simulated GSTR-2B data

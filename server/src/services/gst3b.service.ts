@@ -194,7 +194,7 @@ export function periodsBetween(first: string, last: string): string[] {
   return out;
 }
 
-type ErpMonth = { liability: Heads; bookItc: Heads; taxable: number };
+type ErpMonth = { liability: Heads; bookItc: Heads; taxable: number; nilInter: number; nilIntra: number };
 
 /**
  * The ERP's GST report from April 2026 to the end of `last`, reused as-is
@@ -211,7 +211,7 @@ export async function erpRange(last: string) {
   const month = (l: any) => {
     const p = periodOf(new Date(l.date));
     let m = byPeriod.get(p);
-    if (!m) byPeriod.set(p, (m = { liability: zero(), bookItc: zero(), taxable: 0 }));
+    if (!m) byPeriod.set(p, (m = { liability: zero(), bookItc: zero(), taxable: 0, nilInter: 0, nilIntra: 0 }));
     return m;
   };
   const h = (l: any): Heads => ({ igst: Number(l.igst || 0), cgst: Number(l.cgst || 0), sgst: Number(l.sgst || 0) });
@@ -223,7 +223,13 @@ export async function erpRange(last: string) {
   for (const l of out.output.debitNotes ?? []) month(l).liability = add(month(l).liability, h(l));
   for (const l of out.output.creditNotes ?? []) month(l).liability = add(month(l).liability, h(l), -1);
   for (const l of out.input.purchases) month(l).bookItc = add(month(l).bookItc, h(l));
-  const empty: ErpMonth = { liability: zero(), bookItc: zero(), taxable: 0 };
+  // Table 5: nil-rated inward (Cut Bills to farmers).
+  for (const l of out.input.nilRated?.lines ?? []) {
+    const m = month(l);
+    if (l.interState) m.nilInter = r2(m.nilInter + l.value);
+    else m.nilIntra = r2(m.nilIntra + l.value);
+  }
+  const empty: ErpMonth = { liability: zero(), bookItc: zero(), taxable: 0, nilInter: 0, nilIntra: 0 };
   return { opening: r2(Number(out.input.openingItc || 0)), get: (p: string) => byPeriod.get(p) ?? empty };
 }
 
@@ -367,6 +373,8 @@ export async function compute3b(period: string, now = new Date(), opts: { range?
       // Paying late: 18% a year on the cash part, plus ₹50 a day late fee (₹25 CGST + ₹25 SGST).
       lateCostPerDay: r2((cashTotal * 0.18) / 365 + 50),
     },
+    // GSTR-3B table 5 "exempt, nil-rated and non-GST inward supplies" (books).
+    table5: { interState: erp.nilInter, intraState: erp.nilIntra },
     warnings,
     history,
     openingApril: range.opening,

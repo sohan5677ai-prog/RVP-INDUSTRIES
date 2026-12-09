@@ -294,6 +294,14 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
                               Supp.
                             </span>
                           )}
+                          {r.cutBill && (
+                            <span
+                              className="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-900/40 dark:text-sky-300"
+                              title="Cut bill: RVP's purchase invoice to a farmer (URP), from the Cut Bill page"
+                            >
+                              Cut bill
+                            </span>
+                          )}
                         </TableCell>
                         <TableCell className="font-sans text-xs font-medium text-foreground/80">{r.poNumber ?? '-'}</TableCell>
                         <TableCell>{r.partyName}</TableCell>
@@ -322,6 +330,49 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
                   )}
                 </Table>
               </div>
+
+              {inp.nilRated && inp.nilRated.lines.length > 0 && (
+                <div className="rounded-xl border bg-card shadow-sm overflow-x-auto">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b px-4 py-3">
+                    <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">Nil-rated inward supplies (Cut Bills to farmers)</h2>
+                    <span className="text-xs text-muted-foreground">
+                      GSTR-3B table 5 · Inter-state {rupees(inp.nilRated.interState)} · Intra-state {rupees(inp.nilRated.intraState)}
+                    </span>
+                  </div>
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="bg-muted/50">
+                        <TableHead>Date</TableHead>
+                        <TableHead>Inv No</TableHead>
+                        <TableHead>Farmer</TableHead>
+                        <TableHead>State</TableHead>
+                        <TableHead className="text-right">Weight</TableHead>
+                        <TableHead className="text-right">Rate</TableHead>
+                        <TableHead className="text-right">Value</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {inp.nilRated.lines.map((l) => (
+                        <TableRow key={l.id}>
+                          <TableCell className="whitespace-nowrap">{shortDate(l.date)}</TableCell>
+                          <TableCell className="font-medium">{l.invoiceNumber}</TableCell>
+                          <TableCell>{l.partyName}</TableCell>
+                          <TableCell className="text-xs">{l.stateName ?? '-'}{l.interState ? ' (inter)' : ''}</TableCell>
+                          <TableCell className="text-right font-mono">{l.weightKg.toLocaleString('en-IN')} kg</TableCell>
+                          <TableCell className="text-right font-mono">{l.ratePerKg.toFixed(2)}</TableCell>
+                          <TableCell className="text-right"><Num v={l.value} /></TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                    <TableFooter>
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-right font-semibold">Total</TableCell>
+                        <TableCell className="text-right"><Num v={inp.nilRated.total} bold /></TableCell>
+                      </TableRow>
+                    </TableFooter>
+                  </Table>
+                </div>
+              )}
             </TabsContent>
 
             {/* ── NOTES ── */}

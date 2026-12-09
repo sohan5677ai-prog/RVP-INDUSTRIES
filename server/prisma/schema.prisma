@@ -623,6 +623,7 @@ model Party {
   addresses             PartyAddress[]
   internalWeightRecords InternalWeightRecord[]
   qualityInspections    QualityInspection[]
+  cutBills              CutBill[]
 
   @@index([type])
   @@index([name])
@@ -3201,6 +3202,74 @@ model DeliveryChallan {
   @@index([status])
 }
 
+// ---------------------------------------------------------------------------
+// Cut Bill
+// Purchase invoice + inward E-Way Bill RVP raises for a farmer / unregistered
+// (URP) supplier. The weight and price are the figures known when the lorry
+// leaves the farm, which are approximate: the real stock-in is recorded on
+// its own and the difference is squared up later with a credit/debit note.
+// Deliberately NOT linked to StockIn. Feeds the GST report (input side) on
+// billDate.
+// ---------------------------------------------------------------------------
+model CutBill {
+  id         String   @id @default(cuid())
+  billNumber String // plain serial, e.g. "134" - unique per FY (billFy+billSerial)
+  billSerial Int
+  billFy     String // e.g. "26-27" (computeFY)
+  billDate   DateTime
+
+  // Farmer / supplier. Optionally picked from Parties; the printed details are
+  // stored on the bill so later party edits don't rewrite an issued document.
+  party           Party?  @relation(fields: [partyId], references: [id])
+  partyId         String?
+  farmerName      String
+  farmerGstin     String? // blank = URP
+  farmerPhone     String?
+  farmerAddress   String
+  farmerPlace     String
+  farmerPincode   Int
+  farmerStateCode Int     @default(37)
+
+  productName  String  @default("Tamarind Seed")
+  hsnCode      String  @default("1207")
+  weightKg     Int
+  ratePerKg    Decimal @db.Decimal(12, 2)
+  taxableValue Decimal @db.Decimal(14, 2)
+  gstRate      Decimal @default(0) @db.Decimal(5, 2)
+  gstAmount    Decimal @default(0) @db.Decimal(14, 2)
+  totalValue   Decimal @db.Decimal(14, 2)
+
+  // Transport
+  vehicleNumber   String?
+  transMode       String    @default("1")
+  vehicleType     String    @default("R")
+  distanceKm      Int       @default(0)
+  transDocNo      String?
+  transDocDate    DateTime?
+  transporterId   String?
+  transporterName String?
+
+  // E-Way Bill
+  ewbNumber        String?
+  ewbDate          DateTime?
+  ewbValidUpto     DateTime?
+  ewbStatus        String? // 'GENERATED', 'CANCELLED'
+  ewbCancelledDate DateTime?
+
+  remarks     String?
+  status      String    @default("ACTIVE") // 'ACTIVE', 'CANCELLED'
+  cancelledAt DateTime?
+  createdBy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([billFy, billSerial])
+  @@index([billDate])
+  @@index([partyId])
+  @@index([ewbNumber])
+  @@index([status])
+}
+
 model ChallanSerialCounter {
   id         String @id @default(cuid())
   fy         String @unique
@@ -4133,17 +4202,17 @@ model GstReturnPull {
 // and the approval records who agreed to file exactly those. Filing itself
 // stays on the portal (CA / owner with OTP); this is the two-person check.
 model Gstr3bApproval {
-  id          String    @id @default(cuid())
-  period      String // MMYYYY
-  status      String    @default("PREPARED") // PREPARED | APPROVED | REJECTED | FILED
-  figures     Json
-  preparedBy  String?
-  preparedAt  DateTime  @default(now())
-  decidedBy   String?
-  decidedAt   DateTime?
-  note        String?
-  filedAt     DateTime?
-  arn         String? // acknowledgement number once filed on the portal
+  id         String    @id @default(cuid())
+  period     String // MMYYYY
+  status     String    @default("PREPARED") // PREPARED | APPROVED | REJECTED | FILED
+  figures    Json
+  preparedBy String?
+  preparedAt DateTime  @default(now())
+  decidedBy  String?
+  decidedAt  DateTime?
+  note       String?
+  filedAt    DateTime?
+  arn        String? // acknowledgement number once filed on the portal
 
   @@index([period, preparedAt])
 }

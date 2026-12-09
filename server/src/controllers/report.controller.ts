@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma.js';
 import { computeFY } from '../lib/poNumber.js';
 import { istFinancialYearStart } from '../lib/istDate.js';
 import { PURCHASE_GST_PCT, purchaseGst } from '../lib/calc.js';
+import { gstStateName } from '../lib/gstStates.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Statutory reports: GST (input/output for GSTR filing) and TDS (194Q credit
@@ -186,6 +187,7 @@ export async function getGstReport(req: Request, res: Response) {
       ...splitTax(gst, intra),
       invoiceTotal: r2(taxable + gst),
       supplementary: false,
+      cutBill: false,
     };
   });
 
@@ -228,12 +230,69 @@ export async function getGstReport(req: Request, res: Response) {
         ...splitTax(gst, intra),
         invoiceTotal: r2(taxable + gst),
         supplementary: true,
+        cutBill: false,
       };
     });
   purchaseLines.push(...suppLines);
+
+  // ── Cut Bills: RVP's own purchase invoices to farmers (URP), on the weight and
+  //    price printed on the bill - independent of stock-in. Intra/inter-state is
+  //    read from the farmer's state code since a farmer has no GSTIN. ──────────
+  const cutBills =
+    to < GST_PURCHASES_START
+      ? []
+      : await prisma.cutBill.findMany({
+          where: {
+            status: 'ACTIVE',
+            gstAmount: { gt: 0 },
+            billDate: { gte: from < GST_PURCHASES_START ? GST_PURCHASES_START : from, lte: to },
+          },
+          orderBy: { billDate: 'asc' },
+        });
+  for (const b of cutBills) {
+    const gst = r2(Number(b.gstAmount));
+    const intra = !!homeStateCode && String(b.farmerStateCode).padStart(2, '0') === homeStateCode;
+    purchaseLines.push({
+      id: `CB-${b.id}`,
+      date: b.billDate.toISOString(),
+      invoiceNumber: b.billNumber,
+      poNumber: b.billNumber,
+      partyName: b.farmerName,
+      gstin: b.farmerGstin,
+      stateName: gstStateName(b.farmerStateCode) || null,
+      weightKg: b.weightKg,
+      ratePerKg: Number(b.ratePerKg),
+      taxableValue: r2(Number(b.taxableValue)),
+      gstRate: Number(b.gstRate),
+      gstAmount: gst,
+      ...splitTax(gst, intra),
+      invoiceTotal: r2(Number(b.totalValue)),
+      supplementary: false,
+      cutBill: true,
+    });
+  }
   purchaseLines.sort((a, b) => a.date.localeCompare(b.date));
 
   const sum = <T,>(rows: T[], pick: (r: T) => number) => r2(rows.reduce((a, r) => a + pick(r), 0));
+
+  // ── Nil-rated inward supplies: Cut Bills on farmer produce carry no GST, so
+  //    they add no credit - but GSTR-3B table 5 asks for their value, split by
+  //    inter-state / intra-state. ─────────────────────────────────────────────
+  const nilCutBills = await prisma.cutBill.findMany({
+    where: { status: 'ACTIVE', gstAmount: 0, billDate: { gte: from, lte: to } },
+    orderBy: [{ billDate: 'asc' }, { billSerial: 'asc' }],
+  });
+  const nilLines = nilCutBills.map((b) => ({
+    id: b.id,
+    date: b.billDate.toISOString(),
+    invoiceNumber: b.billNumber,
+    partyName: b.farmerName,
+    stateName: gstStateName(b.farmerStateCode) || null,
+    weightKg: b.weightKg,
+    ratePerKg: Number(b.ratePerKg),
+    value: r2(Number(b.totalValue)),
+    interState: !homeStateCode || String(b.farmerStateCode).padStart(2, '0') !== homeStateCode,
+  }));
 
   const priorSuppGst = sum(
     fixedWithGst.filter((c) => {
@@ -302,7 +361,15 @@ export async function getGstReport(req: Request, res: Response) {
   // Prior financial years (FY 2024-25 and earlier) carry zero opening balance.
   const fyStartYear = istFinancialYearStart(from);
   const baseOpeningItc = fyStartYear >= 2025 && company?.openingItc ? Number(company.openingItc) : 0;
-  const priorTotalItc = r2(baseOpeningItc + priorPurchasesGst + priorSuppGst);
+  const priorCutBills =
+    from <= GST_PURCHASES_START
+      ? []
+      : await prisma.cutBill.findMany({
+          where: { status: 'ACTIVE', gstAmount: { gt: 0 }, billDate: { gte: GST_PURCHASES_START, lt: from } },
+          select: { gstAmount: true },
+        });
+  const priorCutBillGst = sum(priorCutBills, (b) => Number(b.gstAmount));
+  const priorTotalItc = r2(baseOpeningItc + priorPurchasesGst + priorSuppGst + priorCutBillGst);
   const priorNetOutput = r2(priorDispatchesGst + priorDnGst - priorCnGst);
   const openingItc = Math.max(0, r2(priorTotalItc - priorNetOutput));
 
@@ -341,6 +408,12 @@ export async function getGstReport(req: Request, res: Response) {
       sgstTotal: sum(purchaseLines, (l) => l.sgst),
       gstTotal: currentInputGst,
       totalItcAvailable: totalInputTaxCredit,
+      nilRated: {
+        lines: nilLines,
+        interState: sum(nilLines.filter((l) => l.interState), (l) => l.value),
+        intraState: sum(nilLines.filter((l) => !l.interState), (l) => l.value),
+        total: sum(nilLines, (l) => l.value),
+      },
     },
     summary: {
       outputTax: outputGst,

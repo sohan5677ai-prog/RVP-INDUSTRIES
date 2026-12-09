@@ -129,6 +129,7 @@ const TABLES: ArchiveModel[] = [
   { name: 'SaleOrder', delegate: 'saleOrder', cls: 'TXN', order: 60, dateField: 'saleDate' },
   { name: 'SaleDispatch', delegate: 'saleDispatch', cls: 'TXN', order: 70, dateField: 'dispatchDate' },
   { name: 'DeliveryChallan', delegate: 'deliveryChallan', cls: 'TXN', order: 75, dateField: 'challanDate' },
+  { name: 'CutBill', delegate: 'cutBill', cls: 'TXN', order: 76, dateField: 'billDate' },
   { name: 'SaleAllocation', delegate: 'saleAllocation', cls: 'DERIVED', order: 80,
     scopeVia: (r) => ({ saleOrder: { saleDate: between(r) } }) },
 

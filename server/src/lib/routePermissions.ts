@@ -93,6 +93,8 @@ export const ROUTE_RULES: readonly RouteRule[] = [
   { methods: REMOVE, path: '/market-prices/*', permission: 'purchase.delete' },
   { methods: WRITE, path: '/market-prices*', permission: 'purchase.manage' },
 
+  { methods: READ, path: '/cut-bills*', permission: 'purchase.view' },
+  { methods: 'ALL', path: '/cut-bills*', permission: 'purchase.manage', note: 'farmer purchase invoice + inward EWB' },
   { methods: READ, path: '/purchase-orders*', permission: 'purchase.view' },
   { methods: READ, path: '/purchases*', permission: 'purchase.view' },
   { methods: READ, path: '/stock-in*', permission: 'purchase.view' },

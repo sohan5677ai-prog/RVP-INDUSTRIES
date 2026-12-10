@@ -6,6 +6,7 @@ import { bayKeyMatches } from '../lib/qualityBay.js';
 import { istCalendar } from '../lib/istDate.js';
 import { recordManualHamaliCost } from './manualHamaliCost.controller.js';
 import { getHamaliRate } from './settings.controller.js';
+import { PAPPU_BAG_KG, PAPPU_TRANSFER_DESTINATION } from '../schemas/manualHamaliCost.schema.js';
 
 /**
  * Hamali work entries: the crew records the day's piece-work (bag cutting,
@@ -26,8 +27,8 @@ export const WORK_TYPES = [
 ] as const;
 type WorkType = (typeof WORK_TYPES)[number];
 
-/** Same three storages as Stock → Pappu Stock (client PAPPU_STORAGES). */
-export const WORK_STORAGES = ['PGR COLD', 'Murugan', 'KNM Multi'] as const;
+/** Pappu is only shifted to KNM Multi. */
+export const WORK_STORAGES = [PAPPU_TRANSFER_DESTINATION] as const;
 
 /** Standard per-bag rates; TPS packing has none - the owner sets it. */
 const DEFAULT_BAG_RATE: Partial<Record<WorkType, number>> = {
@@ -52,15 +53,11 @@ const submitSchema = z
     date: ymd,
     type: z.enum(WORK_TYPES),
     bags: z.coerce.number().int().positive().max(100_000).optional().nullable(),
-    weightKg: z.coerce.number().int().positive().max(100_000).optional().nullable(),
-    toLocation: z.enum(WORK_STORAGES).optional().nullable(),
     lorryNumber: z.string().trim().max(20).optional().nullable(),
     note: z.string().trim().max(200).optional().nullable(),
     enteredBy: z.string().trim().max(40).optional().nullable(),
   })
-  .refine((d) => (isTransfer(d.type) ? d.weightKg != null && d.toLocation != null : d.bags != null), {
-    message: 'Enter the number of bags (Pappu transfer: weight and storage)',
-  });
+  .refine((d) => d.bags != null, { message: 'Enter the number of bags' });
 
 // ───────────────────────────── crew side (bay key) ─────────────────────────────
 
@@ -104,9 +101,9 @@ export async function submitBayWork(req: Request, res: Response) {
     data: {
       date: new Date(`${d.date}T00:00:00.000Z`),
       type: d.type,
-      bags: transfer ? null : d.bags!,
-      weightKg: transfer ? d.weightKg! : null,
-      toLocation: transfer ? d.toLocation! : null,
+      bags: d.bags!,
+      weightKg: transfer ? d.bags! * PAPPU_BAG_KG : null,
+      toLocation: transfer ? PAPPU_TRANSFER_DESTINATION : null,
       lorryNumber: transfer && d.lorryNumber ? d.lorryNumber.toUpperCase() : null,
       note: d.note || null,
       enteredBy: d.enteredBy || null,
@@ -155,9 +152,8 @@ export async function listHamaliWork(req: Request, res: Response) {
 const approveItem = z.object({
   id: z.string().min(1),
   rate: z.coerce.number().positive(),
-  // The owner may correct the crew's count during the sit-down.
+  // The owner may correct the crew's bag count before approving.
   bags: z.coerce.number().int().positive().optional().nullable(),
-  weightKg: z.coerce.number().int().positive().optional().nullable(),
 });
 
 async function approveOne(item: z.infer<typeof approveItem>, userId: string | null) {
@@ -171,19 +167,19 @@ async function approveOne(item: z.infer<typeof approveItem>, userId: string | nu
   if (!claim.count) throw new HttpError(409, 'This entry was already reviewed.');
 
   const transfer = isTransfer(entry.type);
-  const bags = item.bags ?? entry.bags;
-  const weightKg = item.weightKg ?? entry.weightKg;
+  // Older transfer entries were kg-only; everything else is bags.
+  const bags = item.bags ?? entry.bags ?? (entry.weightKg ? Math.round(entry.weightKg / PAPPU_BAG_KG) : null);
   const note = [entry.note, `crew entry${entry.enteredBy ? ` by ${entry.enteredBy}` : ''}`].filter(Boolean).join(' · ');
   try {
     const cost = await recordManualHamaliCost(
       transfer
-        ? { date: entry.date, type: entry.type, weightKg, ratePerTonne: item.rate, toLocation: entry.toLocation, lorryNumber: entry.lorryNumber, note }
+        ? { date: entry.date, type: entry.type, bags, ratePerTonne: item.rate, lorryNumber: entry.lorryNumber, note }
         : { date: entry.date, type: entry.type, bags, ratePerBag: item.rate, note },
       userId,
     );
     return prisma.hamaliWorkEntry.update({
       where: { id: entry.id },
-      data: { manualHamaliCostId: cost.id, bags: transfer ? null : bags, weightKg: transfer ? weightKg : null },
+      data: { manualHamaliCostId: cost.id, bags, weightKg: transfer ? cost.weightKg : null },
     });
   } catch (e) {
     await prisma.hamaliWorkEntry.update({ where: { id: entry.id }, data: { status: 'PENDING', reviewedBy: null, reviewedAt: null } });

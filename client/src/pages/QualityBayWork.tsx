@@ -37,8 +37,7 @@ const T: Record<string, Record<Lang, string>> = {
   date: { en: 'Date', hi: 'तारीख', bho: 'तारीख' },
   work: { en: 'Which work?', hi: 'कौन सा काम?', bho: 'कवन काम?' },
   bags: { en: 'Number of bags', hi: 'कितनी बोरी', bho: 'केतना बोरा' },
-  weight: { en: 'Weight (kg)', hi: 'वज़न (किलो)', bho: 'वजन (किलो)' },
-  storage: { en: 'Which storage?', hi: 'कौन सा गोदाम?', bho: 'कवन गोदाम?' },
+  storage: { en: 'Going to', hi: 'कहाँ जा रहा है', bho: 'कहाँ जा रहल बा' },
   lorry: { en: 'Lorry number (if any)', hi: 'गाड़ी नंबर (अगर है)', bho: 'गाड़ी नंबर (अगर बा)' },
   note: { en: 'Note (optional)', hi: 'नोट (ज़रूरी नहीं)', bho: 'नोट (जरूरी नइखे)' },
   save: { en: 'Save - send to owner', hi: 'सेव करें - मालिक को भेजें', bho: 'सेव करीं - मालिक के भेजीं' },
@@ -81,8 +80,6 @@ export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang:
   const [date, setDate] = useState('');
   const [type, setType] = useState<WorkType>('BAG_CUTTING_NORMAL');
   const [bags, setBags] = useState('');
-  const [weight, setWeight] = useState('');
-  const [storage, setStorage] = useState('');
   const [lorry, setLorry] = useState('');
   const [note, setNote] = useState('');
   const transfer = type === 'PAPPU_TRANSFER';
@@ -96,7 +93,6 @@ export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang:
       setStorages(body.storages);
       setToday(body.today);
       setDate((d) => d || body.today);
-      setStorage((s) => s || body.storages[0] || '');
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load');
@@ -107,7 +103,7 @@ export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang:
 
   const submit = async () => {
     setError(null);
-    if (transfer ? !(Number(weight) > 0) : !(Number(bags) > 0)) { setError(transfer ? t('weight') : t('bags')); return; }
+    if (!(Number(bags) > 0)) { setError(t('bags')); return; }
     setSaving(true);
     try {
       try { localStorage.setItem('hamali-work-name', name.trim()); } catch { /* private mode */ }
@@ -115,12 +111,12 @@ export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang:
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(transfer
-          ? { date, type, weightKg: Math.round(Number(weight)), toLocation: storage, lorryNumber: lorry || null, note: note || null, enteredBy: name || null }
+          ? { date, type, bags: Math.round(Number(bags)), lorryNumber: lorry || null, note: note || null, enteredBy: name || null }
           : { date, type, bags: Math.round(Number(bags)), note: note || null, enteredBy: name || null }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.error || 'Could not save');
-      setBags(''); setWeight(''); setLorry(''); setNote('');
+      setBags(''); setLorry(''); setNote('');
       setFlash(t('saved'));
       window.setTimeout(() => setFlash(null), 4000);
       await load();
@@ -151,7 +147,7 @@ export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang:
 
   const qty = (e: WorkEntry) =>
     e.type === 'PAPPU_TRANSFER'
-      ? `${((e.weightKg ?? 0) / 1000).toFixed(2)} t → ${e.toLocation ?? ''}${e.lorryNumber ? ` · ${e.lorryNumber}` : ''}`
+      ? `${e.bags != null ? `${e.bags} ${t('bagsUnit')}` : `${((e.weightKg ?? 0) / 1000).toFixed(2)} t`} → ${e.toLocation ?? ''}${e.lorryNumber ? ` · ${e.lorryNumber}` : ''}`
       : `${e.bags} ${t('bagsUnit')}`;
 
   const input = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-lg focus:border-slate-900 focus:outline-none';
@@ -203,34 +199,23 @@ export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang:
           </div>
         </div>
 
-        {transfer ? (
+        <label className="block">
+          <span className="mb-1 block text-sm font-semibold text-slate-700">{t('bags')}</span>
+          <input className={`${input} text-2xl font-bold`} inputMode="numeric" value={bags} onChange={(e) => setBags(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" />
+          {transfer && Number(bags) > 0 && <span className="mt-1 block text-sm text-slate-500">= {((Number(bags) * 50) / 1000).toFixed(2)} t</span>}
+        </label>
+
+        {transfer && (
           <>
-            <label className="block">
-              <span className="mb-1 block text-sm font-semibold text-slate-700">{t('weight')}</span>
-              <input className={input} inputMode="numeric" value={weight} onChange={(e) => setWeight(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" />
-              {Number(weight) > 0 && <span className="mt-1 block text-sm text-slate-500">{(Number(weight) / 1000).toFixed(3)} t</span>}
-            </label>
             <div>
               <span className="mb-1 block text-sm font-semibold text-slate-700">{t('storage')}</span>
-              <div className="grid grid-cols-3 gap-2">
-                {storages.map((s) => (
-                  <button key={s} type="button" onClick={() => setStorage(s)}
-                    className={`rounded-xl px-2 py-3 text-sm font-semibold ${storage === s ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-800'}`}>
-                    {s}
-                  </button>
-                ))}
-              </div>
+              <div className="rounded-xl bg-slate-100 px-3 py-3 text-base font-bold text-slate-800">{storages[0] ?? 'KNM Multi'}</div>
             </div>
             <label className="block">
               <span className="mb-1 block text-sm font-semibold text-slate-700">{t('lorry')}</span>
               <input className={`${input} uppercase`} value={lorry} maxLength={20} onChange={(e) => setLorry(e.target.value)} />
             </label>
           </>
-        ) : (
-          <label className="block">
-            <span className="mb-1 block text-sm font-semibold text-slate-700">{t('bags')}</span>
-            <input className={`${input} text-2xl font-bold`} inputMode="numeric" value={bags} onChange={(e) => setBags(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" />
-          </label>
         )}
 
         <label className="block">

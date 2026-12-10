@@ -1737,6 +1737,8 @@ export interface PappuStockTransfer {
   date: string;
   toLocation: string;
   lorryNumber: string | null;
+  /** 50 kg bags; null on transfers recorded in kg before Dec 2026. */
+  bags: number | null;
   weightKg: number;
   ratePerTonne: string | null;
   hamaliAmount: string;

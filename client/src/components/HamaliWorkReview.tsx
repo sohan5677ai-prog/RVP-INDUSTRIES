@@ -79,7 +79,8 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
       const next: Record<string, Draft> = {};
       for (const e of data.entries) {
         next[e.id] = prev[e.id] ?? {
-          qty: String(isTransfer(e.type) ? e.weightKg ?? '' : e.bags ?? ''),
+          // Transfers are bags too now; older kg-only entries convert at 50 kg a bag.
+          qty: String(e.bags ?? (isTransfer(e.type) && e.weightKg ? Math.round(e.weightKg / 50) : '')),
           rate: suggested[e.type] != null ? String(suggested[e.type]) : '',
         };
       }
@@ -102,7 +103,7 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
     if (!d) return 0;
     const q = Number(d.qty) || 0;
     const r = Number(d.rate) || 0;
-    return Math.round((isTransfer(e.type) ? (q / 1000) * r : q * r) * 100) / 100;
+    return Math.round((isTransfer(e.type) ? ((q * 50) / 1000) * r : q * r) * 100) / 100;
   };
   const valid = (e: HamaliWorkEntry) => Number(drafts[e.id]?.qty) > 0 && Number(drafts[e.id]?.rate) > 0;
 
@@ -122,7 +123,7 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
           items: rows.map((e) => ({
             id: e.id,
             rate: Number(drafts[e.id].rate),
-            ...(isTransfer(e.type) ? { weightKg: Math.round(Number(drafts[e.id].qty)) } : { bags: Math.round(Number(drafts[e.id].qty)) }),
+            bags: Math.round(Number(drafts[e.id].qty)),
           })),
         },
       }),
@@ -168,7 +169,7 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
     const m = new Map<string, { qty: number; amount: number; n: number }>();
     for (const e of entries) {
       const cur = m.get(e.type) ?? { qty: 0, amount: 0, n: 0 };
-      const q = status === 'PENDING' ? Number(drafts[e.id]?.qty) || 0 : (isTransfer(e.type) ? e.weightKg : e.bags) ?? 0;
+      const q = status === 'PENDING' ? Number(drafts[e.id]?.qty) || 0 : e.bags ?? (e.weightKg ? Math.round(e.weightKg / 50) : 0);
       cur.qty += q; cur.n += 1; cur.amount += status === 'PENDING' ? amountOf(e) : 0;
       m.set(e.type, cur);
     }
@@ -176,7 +177,7 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries, drafts, status]);
 
-  const qtyText = (type: string, q: number) => (isTransfer(type) ? `${(q / 1000).toFixed(2)} t` : `${q} bags`);
+  const qtyText = (type: string, q: number) => (isTransfer(type) ? `${q} bags (${((q * 50) / 1000).toFixed(2)} t)` : `${q} bags`);
   const busy = approve.isPending || reject.isPending || reopen.isPending;
 
   return (
@@ -224,7 +225,7 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 <TableHead>Date</TableHead>
                 <TableHead>Work</TableHead>
                 <TableHead>By</TableHead>
-                <TableHead className="text-right">{status === 'PENDING' ? 'Bags / kg' : 'Qty'}</TableHead>
+                <TableHead className="text-right">{status === 'PENDING' ? 'Bags' : 'Qty'}</TableHead>
                 {status === 'PENDING' && <TableHead className="text-right">Rate</TableHead>}
                 {status === 'PENDING' && <TableHead className="text-right">Amount</TableHead>}
                 <TableHead className="text-right">{status === 'PENDING' ? '' : 'Status'}</TableHead>
@@ -266,7 +267,7 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
                       <TableCell className="text-right">
                         <Input className="ml-auto h-8 w-24 text-right tabular-nums" inputMode="numeric" value={drafts[e.id]?.qty ?? ''}
                           onChange={(ev) => setDraft(e.id, { qty: ev.target.value.replace(/[^\d]/g, '') })} />
-                        <div className="mt-0.5 text-[11px] text-muted-foreground">{isTransfer(e.type) ? 'kg' : 'bags'}</div>
+                        <div className="mt-0.5 text-[11px] text-muted-foreground">{isTransfer(e.type) ? `bags · ${(((Number(drafts[e.id]?.qty) || 0) * 50) / 1000).toFixed(2)} t` : 'bags'}</div>
                       </TableCell>
                       <TableCell className="text-right">
                         <Input className="ml-auto h-8 w-20 text-right tabular-nums" inputMode="decimal" value={drafts[e.id]?.rate ?? ''}
@@ -288,7 +289,7 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
                     </>
                   ) : (
                     <>
-                      <TableCell className="text-right tabular-nums">{qtyText(e.type, (isTransfer(e.type) ? e.weightKg : e.bags) ?? 0)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{qtyText(e.type, e.bags ?? (e.weightKg ? Math.round(e.weightKg / 50) : 0))}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">
                         {e.status === 'APPROVED'
                           ? <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">Recorded</Badge>

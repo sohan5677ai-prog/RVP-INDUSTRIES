@@ -18,6 +18,9 @@ import type { ExportColumn } from '@/lib/export';
 
 /** Storages Pappu usually goes to. Any other name can be typed in. */
 export const PAPPU_STORAGES = ['PGR COLD', 'Murugan', 'KNM Multi'] as const;
+/** New transfers: Pappu is only shifted to KNM Multi, in 50 kg bags. (PGR / Murugan stay listed for older stock.) */
+export const PAPPU_TRANSFER_DESTINATION = 'KNM Multi';
+export const PAPPU_BAG_KG = 50;
 const DEFAULT_RATE = 270;
 
 const mt = (kgValue: number) => `${toTonnes(kgValue).toFixed(2)} MT`;
@@ -106,18 +109,17 @@ export default function PappuStock() {
   // ── Record / edit dialogs ────────────────────────────────────────────────
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(today);
-  const [tonnes, setTonnes] = useState('');
-  const [toLocation, setToLocation] = useState<string>(PAPPU_STORAGES[0]);
+  const [bags, setBags] = useState('');
   const [lorry, setLorry] = useState('');
   const [note, setNote] = useState('');
-  const weightKg = Math.round((Number(tonnes) || 0) * 1000);
+  const bagCount = Math.round(Number(bags) || 0);
+  const weightKg = bagCount * PAPPU_BAG_KG;
   const hamaliPreview = Math.round((weightKg / 1000) * rate * 100) / 100;
-  const valid = weightKg > 0 && toLocation.trim() !== '' && !!date;
+  const valid = bagCount > 0 && !!date;
 
   function startRecord() {
     setDate(today());
-    setTonnes('');
-    setToLocation(PAPPU_STORAGES[0]);
+    setBags('');
     setLorry('');
     setNote('');
     setOpen(true);
@@ -134,7 +136,7 @@ export default function PappuStock() {
     mutationFn: () =>
       api('/pappu-stock/transfers', {
         method: 'POST',
-        body: { date, weightKg, toLocation: toLocation.trim(), lorryNumber: lorry || null, ratePerTonne: rate, note: note || null },
+        body: { date, bags: bagCount, lorryNumber: lorry || null, ratePerTonne: rate, note: note || null },
       }),
     onSuccess: () => {
       invalidate();
@@ -306,7 +308,10 @@ export default function PappuStock() {
                     )}
                   </TableCell>
                   <TableCell className="font-mono text-xs">{t.lorryNumber ?? '-'}</TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">{mt(t.weightKg)}</TableCell>
+                  <TableCell className="text-right font-mono tabular-nums">
+                    {mt(t.weightKg)}
+                    {t.bags != null && <span className="block text-[10px] font-normal text-muted-foreground">{t.bags} bags</span>}
+                  </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {t.soldKg > 0 ? <span className="font-medium text-amber-700 dark:text-amber-400">−{mt(t.soldKg)}</span> : <span className="text-muted-foreground">-</span>}
                   </TableCell>
@@ -431,15 +436,15 @@ export default function PappuStock() {
                 <Input id="pt-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="pt-tonnes">Weight (tonnes)</Label>
-                <Input id="pt-tonnes" type="number" step="0.001" min="0" value={tonnes} onChange={(e) => setTonnes(e.target.value)} placeholder="e.g. 35" />
-                {weightKg > 0 && <p className="text-xs text-muted-foreground">{kg(weightKg)}</p>}
+                <Label htmlFor="pt-bags">Bags (50 kg each)</Label>
+                <Input id="pt-bags" type="number" step="1" min="0" value={bags} onChange={(e) => setBags(e.target.value)} placeholder="e.g. 700" />
+                {weightKg > 0 && <p className="text-xs text-muted-foreground">= {kg(weightKg)} ({mt(weightKg)})</p>}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label htmlFor="pt-loc">Storage</Label>
-                <Input id="pt-loc" list="pappu-storages" value={toLocation} onChange={(e) => setToLocation(e.target.value)} placeholder="Pick or type" />
+                <Label>Storage</Label>
+                <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm font-medium">{PAPPU_TRANSFER_DESTINATION}</div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="pt-lorry">Lorry number</Label>

@@ -29,6 +29,11 @@ export const PER_BAG_TYPES = [
 // storage - only the loads the user records, never every Pappu sale.
 export const PER_TONNE_TYPES = ['PAPPU_TRANSFER'] as const;
 
+// Pappu moves in 50 kg bags and is only shifted to KNM Multi: a transfer is
+// entered as a bag count, its weight is bags × 50 kg, charged per tonne.
+export const PAPPU_BAG_KG = 50;
+export const PAPPU_TRANSFER_DESTINATION = 'KNM Multi';
+
 export const createManualHamaliCostSchema = z
   .object({
     date: z.coerce.date(),
@@ -48,11 +53,11 @@ export const createManualHamaliCostSchema = z
       (PER_BAG_TYPES as readonly string[]).includes(d.type)
         ? d.bags != null && d.ratePerBag != null
         : (PER_TONNE_TYPES as readonly string[]).includes(d.type)
-          ? d.weightKg != null
+          ? d.weightKg != null || d.bags != null
           : d.amount != null,
     {
       message:
-        'Per-bag charges require bags and rate per bag; per-tonne charges require a weight; flat charges require an amount',
+        'Per-bag charges require bags and rate per bag; per-tonne charges require bags or a weight; flat charges require an amount',
     },
   );
 

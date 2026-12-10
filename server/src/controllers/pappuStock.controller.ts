@@ -75,6 +75,7 @@ export async function getPappuStock(_req: Request, res: Response) {
         date: t.date,
         toLocation: t.toLocation || 'Unassigned',
         lorryNumber: t.lorryNumber,
+        bags: t.bags,
         weightKg,
         ratePerTonne: t.ratePerTonne,
         hamaliAmount: t.amount,
@@ -90,8 +91,8 @@ export async function getPappuStock(_req: Request, res: Response) {
 
 const createPappuTransferSchema = z.object({
   date: z.coerce.date(),
-  weightKg: z.coerce.number().int().positive(),
-  toLocation: z.string().trim().min(1, 'Pick a storage location').max(80),
+  // 50 kg bags; the weight and destination (KNM Multi) are set from it.
+  bags: z.coerce.number().int().positive().max(100_000),
   lorryNumber: z.string().trim().max(20).optional().nullable(),
   ratePerTonne: z.coerce.number().positive().optional().nullable(),
   note: z.string().trim().max(200).optional().nullable(),

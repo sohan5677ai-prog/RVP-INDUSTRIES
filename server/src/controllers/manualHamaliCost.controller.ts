@@ -2,7 +2,13 @@ import type { Request, Response } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
 import { LedgerService } from '../services/ledger.service.js';
-import { createManualHamaliCostSchema, PER_BAG_TYPES, PER_TONNE_TYPES } from '../schemas/manualHamaliCost.schema.js';
+import {
+  createManualHamaliCostSchema,
+  PAPPU_BAG_KG,
+  PAPPU_TRANSFER_DESTINATION,
+  PER_BAG_TYPES,
+  PER_TONNE_TYPES,
+} from '../schemas/manualHamaliCost.schema.js';
 import { getHamaliRate } from './settings.controller.js';
 
 const LABELS: Record<string, string> = {
@@ -54,9 +60,10 @@ export async function recordManualHamaliCost(input: unknown, userId: string | nu
   const perBag = isPerBag(data.type);
   const perTonne = isPerTonne(data.type);
 
-  const bags = perBag ? data.bags! : null;
+  // Pappu Transfer: entered in 50 kg bags (weight follows); older callers may still send kg.
+  const bags = perBag ? data.bags! : perTonne ? (data.bags ?? null) : null;
   const ratePerBag = perBag ? data.ratePerBag! : null;
-  const weightKg = perTonne ? data.weightKg! : null;
+  const weightKg = perTonne ? (data.bags != null ? data.bags * PAPPU_BAG_KG : data.weightKg!) : null;
   // Rate falls back to Settings → Hamali Rates (Pappu Transfer, default ₹270/t).
   const ratePerTonne = perTonne ? (data.ratePerTonne ?? (await getHamaliRate('PAPPU_TRANSFER'))) : null;
   const raw = perBag ? bags! * ratePerBag! : perTonne ? (weightKg! / 1000) * ratePerTonne! : data.amount!;
@@ -65,9 +72,10 @@ export async function recordManualHamaliCost(input: unknown, userId: string | nu
   const detail = perBag
     ? `${bags} bags × ₹${ratePerBag}`
     : perTonne
-      ? `${(weightKg! / 1000).toFixed(3)} t × ₹${ratePerTonne}/t`
+      ? `${bags != null ? `${bags} bags = ` : ''}${(weightKg! / 1000).toFixed(3)} t × ₹${ratePerTonne}/t`
       : `₹${amount}`;
-  const toLocation = perTonne ? (data.toLocation || null) : null;
+  // Pappu is only ever shifted to KNM Multi.
+  const toLocation = perTonne ? PAPPU_TRANSFER_DESTINATION : null;
   const lorryNumber = perTonne && data.lorryNumber ? data.lorryNumber.toUpperCase() : null;
   const where = toLocation ? ` → ${toLocation}` : '';
 

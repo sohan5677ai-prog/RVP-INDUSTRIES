@@ -71,12 +71,6 @@ export interface SaleDoc {
   gst: number;
   total: number;
   irnStatus: string | null;
-  /** Has a live (not cancelled) e-invoice: the portal fills it into GSTR-1 by itself. */
-  irnLive: boolean;
-  /** Sold without GST (gstExempt order, or a zero-tax note). */
-  exempt: boolean;
-  /** Kilograms, for the HSN summary (0 when a note carries no quantity). */
-  qtyKg: number;
   section: Gstr1Section;
   status: SaleDocStatus;
   flags: SaleFlag[];
@@ -197,11 +191,11 @@ export async function computeSalesCheck(now = new Date()) {
     }),
     prisma.creditNote.findMany({
       where: { status: 'ISSUED', noteDate: { gte: GST_BILLS_START } },
-      include: { party: { select: { name: true, gstin: true } }, saleDispatch: { select: { saleOrder: { select: { product: true } } } } },
+      include: { party: { select: { name: true, gstin: true } } },
     }),
     prisma.debitNote.findMany({
       where: { status: 'ISSUED', noteDate: { gte: GST_BILLS_START } },
-      include: { party: { select: { name: true, gstin: true } }, saleDispatch: { select: { saleOrder: { select: { product: true } } } } },
+      include: { party: { select: { name: true, gstin: true } } },
     }),
     prisma.voidInvoiceNumber.findMany(),
     prisma.gstSupplierHealth.findMany(),
@@ -227,7 +221,7 @@ export async function computeSalesCheck(now = new Date()) {
   const matchedPortal = new Set<(typeof portalDocs)[number]>();
 
   const docs: SaleDoc[] = [];
-  const push = (base: Omit<SaleDoc, 'status' | 'flags' | 'portal' | 'period' | 'gstr1Due' | 'section' | 'irnLive'> & { irnPresent: boolean }) => {
+  const push = (base: Omit<SaleDoc, 'status' | 'flags' | 'portal' | 'period' | 'gstr1Due' | 'section'> & { irnPresent: boolean; exempt: boolean }) => {
     const date = new Date(base.date);
     const period = periodOf(date);
     const gc = checkGstin(base.gstin);
@@ -270,8 +264,8 @@ export async function computeSalesCheck(now = new Date()) {
       } else if (pulledSections.has(pullKey)) status = 'NOT_ON_PORTAL';
       else status = base.irnPresent ? 'AUTO_EXPECTED' : 'MANUAL_ENTRY';
     }
-    const { irnPresent, ...rest } = base;
-    docs.push({ ...rest, irnLive: irnPresent, period, gstr1Due: gstr1DueDate(date).toISOString(), section, status, flags, portal });
+    const { irnPresent: _i, exempt: _e, ...rest } = base;
+    docs.push({ ...rest, period, gstr1Due: gstr1DueDate(date).toISOString(), section, status, flags, portal });
   };
 
   for (const d of dispatches) {
@@ -287,7 +281,6 @@ export async function computeSalesCheck(now = new Date()) {
       partyName: d.saleOrder.buyer.name,
       gstin: d.saleOrder.buyer.gstin,
       product: d.saleOrder.product,
-      qtyKg: r2(Number(d.weightKg) || 0),
       taxable,
       gst,
       total: r2(taxable + gst),
@@ -310,8 +303,7 @@ export async function computeSalesCheck(now = new Date()) {
         partyId: n.partyId,
         partyName: n.party.name,
         gstin: n.party.gstin,
-        product: n.saleDispatch?.saleOrder.product ?? null,
-        qtyKg: r2(Number(n.quantity ?? 0)),
+        product: null,
         taxable: r2(Number(n.taxableValue)),
         gst: r2(Number(n.gstAmount)),
         total: r2(Number(n.totalAmount)),

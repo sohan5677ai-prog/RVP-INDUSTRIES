@@ -169,7 +169,7 @@ const sections: NavSection[] = [
     heading: 'Reports',
     items: [
       { to: '/reports/weighbridge', label: 'Weighbridge (Kata)', icon: Scale },
-      { to: '/reports/taxes', label: 'TDS Report', icon: Scale },
+      { to: '/reports/taxes', label: 'Taxes', icon: Scale },
       { to: '/reports/irn-ewb', label: 'IRN/EWB', icon: FileText },
       { to: '/reports/email-logs', label: 'Email Logs', icon: Mail },
       { to: '/reports/purchase-dues', label: 'Purchase Dues', icon: TrendingDown },
@@ -184,7 +184,7 @@ const sections: NavSection[] = [
   {
     heading: 'GST Hub',
     items: [
-      { to: '/gst-hub/sales', label: 'GSTR-1', icon: ReceiptText },
+      { to: '/gst-hub/sales', label: 'GSTR-1 Check', icon: ReceiptText },
       { to: '/gst-hub/gstr2', label: 'GSTR-2A / 2B', icon: FileCheck2 },
       { to: '/gst-hub/health', label: 'GST Health', icon: HeartPulse },
       { to: '/gst-hub/3b', label: '3B & Payment', icon: Wallet },

@@ -81,13 +81,13 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
             data && (
               <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="outline" asChild className="gap-1.5 shadow-sm">
-                  <Link to="/gst-hub/sales?view=upload">
+                  <Link to="/reports/taxes?tab=gstr1">
                     <FileSpreadsheet className="w-4 h-4 text-indigo-600" />
                     <span>GSTR-1 & HSN</span>
                   </Link>
                 </Button>
                 <Button size="sm" variant="outline" asChild className="gap-1.5 shadow-sm">
-                  <Link to="/gst-hub/gstr2?view=bills">
+                  <Link to="/reports/taxes?tab=gstr2b">
                     <FileCheck2 className="w-4 h-4 text-emerald-600" />
                     <span>GSTR-2B Reconciliation</span>
                   </Link>
@@ -101,6 +101,18 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">Output tax on sales and input tax credit on purchases - reconciled for your GSTR filing.</p>
           <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" asChild className="gap-1.5 shadow-sm">
+              <Link to="/reports/taxes?tab=gstr1">
+                <FileSpreadsheet className="w-4 h-4 text-indigo-600" />
+                <span>GSTR-1 & HSN</span>
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" asChild className="gap-1.5 shadow-sm">
+              <Link to="/reports/taxes?tab=gstr2b">
+                <FileCheck2 className="w-4 h-4 text-emerald-600" />
+                <span>GSTR-2B Reconciliation</span>
+              </Link>
+            </Button>
             <PeriodFilter fy={fy} month={month} onFyChange={setFy} onMonthChange={setMonth} />
           </div>
         </div>

@@ -36,7 +36,6 @@ import {
   type ReturnType_,
 } from '../services/gstCompliance.service.js';
 import { creditLost, gstr9Draft, lastDateToClaim, syncGstr9 } from '../services/gstYearEnd.service.js';
-import { STATUS_TEXT, buildGstr1, checkGstr1Upload, lastUpload, uploadGstr1 } from '../services/gstr1Upload.service.js';
 
 /**
  * GST Hub - /api/gst-hub/*. Reads need tax.view, everything else tax.manage
@@ -200,30 +199,6 @@ router.get(
   }),
 );
 router.post('/sync-gstr1', handle(async (req, res) => { res.json(await syncGstr1(validPeriod(req.body?.period), await userName(req))); }));
-
-// Live GSTR-1: preview what would be uploaded (free), upload as a draft, check the portal's verdict.
-router.get(
-  '/gstr1-upload',
-  handle(async (req, res) => {
-    const period = validPeriod(String(req.query.period || previousPeriod()));
-    const [build, last, cfg] = await Promise.all([buildGstr1(period), lastUpload(period), getGstHubConfig()]);
-    const { payload: _p, ...preview } = build;
-    res.json({ ...preview, last, statusText: STATUS_TEXT, auto: cfg.autoGstr1Enabled, session: sessionState(cfg) });
-  }),
-);
-router.post(
-  '/sync-gstr1-upload',
-  handle(async (req, res) => {
-    const period = validPeriod(req.body?.period);
-    const who = await userName(req);
-    const up = await uploadGstr1(period, who);
-    // The portal usually decides within seconds; one look now saves a click.
-    await new Promise((r) => setTimeout(r, 4000));
-    const status = await checkGstr1Upload(period, who).catch((e) => ({ refId: up.refId, status: 'IP', errors: '', mode: up.mode, note: String(e?.message || e) }));
-    res.json({ ...up, ...status });
-  }),
-);
-router.post('/check-gstr1-upload', handle(async (req, res) => { res.json(await checkGstr1Upload(validPeriod(req.body?.period), await userName(req))); }));
 
 router.get('/buyers', handle(async (_req, res) => { res.json({ buyers: await buyerHealthList() }); }));
 /** Free: books + cached portal status. Used by the Raise Invoice dialog. */

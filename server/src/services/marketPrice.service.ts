@@ -85,13 +85,6 @@ export async function saveMarketPrice(a: SavePriceArgs) {
   if (a.commodity === 'BLACK_SEED' && status === 'CONFIRMED' && a.source !== 'ESTIMATED') {
     await mirrorBlackSeedToUnfixed(a.day, a.rate, a.by ?? null);
   }
-  // Today's real price may trip a price alert. Fire-and-forget: an alert send
-  // must never fail or slow the save. Loaded lazily (the alert module imports this one).
-  if (status === 'CONFIRMED' && (a.source === 'MANUAL' || a.source === 'WHATSAPP') && a.day === todayIst()) {
-    void import('./marketAlert.service.js')
-      .then((m) => m.evaluateAlerts(a.commodity, a.day, a.rate))
-      .catch((err) => logger.error('[market-alert] evaluation failed', err));
-  }
   return row;
 }
 
@@ -250,9 +243,4 @@ export function isYes(raw: string): boolean {
   return /^\s*(?:yes|y|ok|okay|confirm|confirmed|correct|haan|ha|avunu)\s*[.!]?\s*$/i.test(raw.replace(/[*_~]/g, ''));
 }
 
-/** The reminder's "Same as yesterday" quick-reply button, or the word SAME typed alone. */
-export function isSameAsYesterday(raw: string): boolean {
-  return /^\s*(?:same(?:\s+as\s+yesterday)?|same\s+rate|no\s+change)\s*[.!]?\s*$/i.test(raw.replace(/[*_~]/g, ''));
-}
-
-export const fmtRate =(n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+export const fmtRate = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;

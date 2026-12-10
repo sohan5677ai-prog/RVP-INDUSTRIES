@@ -60,17 +60,6 @@ describe('parsePriceReply with destinations', () => {
   });
 });
 
-describe('isSameAsYesterday', () => {
-  it('accepts the quick-reply button and short forms only', async () => {
-    const { isSameAsYesterday } = await import('./marketPrice.service.js');
-    expect(isSameAsYesterday('Same as yesterday')).toBe(true);
-    expect(isSameAsYesterday('SAME')).toBe(true);
-    expect(isSameAsYesterday('no change')).toBe(true);
-    expect(isSameAsYesterday('same lorry tomorrow')).toBe(false);
-    expect(parsePriceReply('Same as yesterday')).toBeNull();
-  });
-});
-
 describe('isYes', () => {
   it('accepts a bare confirmation only', () => {
     expect(isYes('YES')).toBe(true);

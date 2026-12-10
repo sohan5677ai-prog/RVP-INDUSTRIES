@@ -249,10 +249,10 @@ export default function App() {
                         <Route path="/reports/taxes" element={<Taxes />} />
                         <Route path="/gst-hub" element={<GstHub />} />
                         <Route path="/gst-hub/:tab" element={<GstHub />} />
-                        <Route path="/reports/gst" element={<Navigate to="/gst-hub/3b?view=summary" replace />} />
-                        <Route path="/reports/gstr2b" element={<Navigate to="/gst-hub/gstr2?view=bills" replace />} />
-                        <Route path="/gstr2b" element={<Navigate to="/gst-hub/gstr2?view=bills" replace />} />
-                        <Route path="/reports/tds" element={<Navigate to="/reports/taxes" replace />} />
+                        <Route path="/reports/gst" element={<Navigate to="/reports/taxes?tab=gst" replace />} />
+                        <Route path="/reports/gstr2b" element={<Navigate to="/reports/taxes?tab=gstr2b" replace />} />
+                        <Route path="/gstr2b" element={<Navigate to="/reports/taxes?tab=gstr2b" replace />} />
+                        <Route path="/reports/tds" element={<Navigate to="/reports/taxes?tab=tds" replace />} />
                         <Route path="/reports/weighbridge" element={<WeighbridgeScreen />} />
                         <Route path="/reports/vehicle-tracking" element={<VehicleTracking />} />
                         <Route path="/weighbridge" element={<Navigate to="/reports/weighbridge" replace />} />

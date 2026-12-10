@@ -20,8 +20,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { BillsTab, ChaserTab, EarlyWarningTab, Explainer, HoldbackTab, ItcAgeTab, MismatchTab, SuppliersTab } from './GstHubTabs';
 import { BuyersTab, SalesCheckTab } from './SalesTabs';
 import { ThreeBTab } from './ThreeBTab';
-import GstReport from '@/pages/Reports/GstReport';
-import { Gstr1UploadTab } from './Gstr1UploadTab';
 import { CalendarTab, LedgersTab } from './ComplianceTabs';
 import { ClaimTab, CreditLostTab, Gstr9Tab } from './YearEndTabs';
 import { periodLabel, recentPeriods, type HubConfig, type HubStatus } from './types';
@@ -36,10 +34,7 @@ type Section = {
 
 /** Sidebar sections, in filing order: GSTR-1 → 2A/2B → health → 3B → ITC → GSTR-9. */
 const SECTIONS: Section[] = [
-  {
-    key: 'sales', title: 'GSTR-1', icon: ReceiptText, blurb: 'Your sales return (due the 11th): upload it to the portal with HSN table 12, then check it against your books.',
-    views: [{ key: 'upload', label: 'Prepare & Upload' }, { key: 'check', label: 'GSTR-1 Check' }],
-  },
+  { key: 'sales', title: 'GSTR-1 Check', icon: ReceiptText, blurb: 'Your sales return (due the 11th), checked against your e-invoices and the portal.' },
   {
     key: 'gstr2', title: 'GSTR-2A / 2B', icon: FileCheck2, blurb: 'Supplier bills as the portal sees them: 2A live as suppliers file, 2B fixed on the 14th.',
     views: [{ key: 'early', label: '2A Early Warning' }, { key: 'bills', label: '2B Check' }],
@@ -53,10 +48,7 @@ const SECTIONS: Section[] = [
       { key: 'buyers', label: 'Buyer Health' },
     ],
   },
-  {
-    key: '3b', title: '3B & Payment', icon: Wallet, blurb: 'Monthly summary return, the exact cash needed by the 20th, and the full output-vs-input tax working with registers.',
-    views: [{ key: 'pay', label: '3B & Payment' }, { key: 'summary', label: 'GST Summary & Registers' }],
-  },
+  { key: '3b', title: '3B & Payment', icon: Wallet, blurb: 'Monthly summary return and the exact cash needed by the 20th.' },
   {
     key: 'itc', title: 'ITC Protection', icon: ShieldCheck, blurb: 'Keep your input credit safe: hold back GST, watch the 180-day rule, and claim before the deadline.',
     views: [
@@ -126,16 +118,14 @@ export default function GstHubPage() {
 
   const body = (() => {
     switch (view ?? section.key) {
-      case 'check': return <SalesCheckTab sessionActive={sessionActive} goSettings={goSettings} />;
-      case 'upload': return <Gstr1UploadTab goSettings={goSettings} />;
+      case 'sales': return <SalesCheckTab sessionActive={sessionActive} goSettings={goSettings} />;
       case 'early': return <EarlyWarningTab period={period || s?.suggestedPeriod || ''} busy={pull.isPending} onDownload2a={() => pull.mutate('2a')} />;
       case 'bills': return <BillsTab />;
       case 'mismatch': return <MismatchTab />;
       case 'chaser': return <ChaserTab />;
       case 'suppliers': return <SuppliersTab />;
       case 'buyers': return <BuyersTab />;
-      case 'pay': return <ThreeBTab goSettings={goSettings} />;
-      case 'summary': return <GstReport embedded />;
+      case '3b': return <ThreeBTab goSettings={goSettings} />;
       case 'holdback': return <HoldbackTab />;
       case 'age': return <ItcAgeTab warnDays={s?.config.itcAgeWarnDays ?? 150} />;
       case 'lost': return <CreditLostTab />;
@@ -400,7 +390,7 @@ function SettingsTab({ s }: { s: HubStatus }) {
         {toggle('holdbackEnabled', 'Show GST hold-back on Payments', 'Warns when a payment includes GST the supplier hasn\'t reported.')}
         <div className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sales side</div>
         {toggle('gstr1AlertEnabled', 'GSTR-1 pre-check on the 9th', 'Free. WhatsApp to the owners listing what to fix before RVP\'s GSTR-1 is due on the 11th.')}
-        {toggle('autoGstr1Enabled', 'Automate GSTR-1', 'On the 9th at 10:30 uploads last month's GSTR-1 (with HSN table 12) as a draft and WhatsApps the owners to file it with the EVC; on the 10th downloads it back and compares with the books. About 3-4 credits a month.')}
+        {toggle('autoGstr1Enabled', 'Download GSTR-1 on the 10th', 'About 2 credits. Compares the portal with the sales register, then WhatsApps the owners.')}
         {toggle('buyerGuardEnabled', 'Buyer GSTIN guard on Raise Invoice', 'Free. Warns about a missing, mistyped or cancelled buyer GSTIN before the invoice number is taken.')}
         <div className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">GSTR-3B & payment</div>
         {toggle('cashAlertEnabled', 'Cash-needed WhatsApp on the 15th', 'How much to deposit by the 20th, per IGST/CGST/SGST. Free from the books; reads the portal balance (1 credit) when logged in.')}

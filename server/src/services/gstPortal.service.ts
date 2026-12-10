@@ -15,8 +15,9 @@ import { istCalendar, istMidnight } from '../lib/istDate.js';
  *   Track     GET {base}/taxpayerapi/dec/v0.3/returns?Action=RETTRACK&aspid&password&Gstin=<any>&fy=
  * (from TaxPro's onboarding mail and Released_API_List_20211108.xlsx).
  *
- * Every call is logged to GstApiCall so the credits spent are visible, and LIVE
- * calls are capped per IST calendar month by GstHubConfig.liveCallCap.
+ * Every call is logged to GstApiCall so the credits spent are visible. There is
+ * no monthly cap (removed on the owner's request); only a per-minute guard
+ * against a runaway loop. GstHubConfig.liveCallCap is no longer read.
  */
 
 export type GstMode = 'SANDBOX' | 'LIVE';
@@ -54,8 +55,15 @@ function istMonthStart(now = new Date()): Date {
   return istMidnight(year, month, 1);
 }
 
+/** Session renewals the ERP sends on its own (see autoRenewSession); counted separately on the credits card. */
+export const RENEW_ACTION = 'REFRESHTOKEN';
+
 export async function liveCallsThisMonth(): Promise<number> {
-  return prisma.gstApiCall.count({ where: { mode: 'LIVE', createdAt: { gte: istMonthStart() } } });
+  return prisma.gstApiCall.count({ where: { mode: 'LIVE', createdAt: { gte: istMonthStart() }, action: { not: RENEW_ACTION } } });
+}
+
+export async function liveRenewalsThisMonth(): Promise<number> {
+  return prisma.gstApiCall.count({ where: { mode: 'LIVE', createdAt: { gte: istMonthStart() }, action: RENEW_ACTION } });
 }
 
 const liveCallTimes: number[] = [];
@@ -66,14 +74,6 @@ async function assertLiveBudget(cfg: HubConfig, action: string) {
   while (liveCallTimes.length && now - liveCallTimes[0] > 60_000) liveCallTimes.shift();
   if (liveCallTimes.length >= MAX_LIVE_PER_MINUTE) {
     throw new GstPortalError(`Credit guard: too many live GST calls in one minute. "${action}" was not sent; try again shortly.`, 'RATE', 429);
-  }
-  const used = await liveCallsThisMonth();
-  if (used >= cfg.liveCallCap) {
-    throw new GstPortalError(
-      `Credit guard: ${used} live GST calls already made this month (cap ${cfg.liveCallCap}). "${action}" was not sent. Raise the cap in GST Hub → Settings if you have credits left.`,
-      'CAP',
-      429,
-    );
   }
   liveCallTimes.push(now);
 }
@@ -238,8 +238,8 @@ export const GstPortal = {
     const c = await resolveCreds(cfg);
     const json = await call(
       cfg,
-      'REFRESHTOKEN',
-      `${c.base}/taxpayerapi/dec/v1.0/authenticate?${qs({ action: 'REFRESHTOKEN', ...authParams(c), authtoken: cfg.authToken! })}`,
+      RENEW_ACTION,
+      `${c.base}/taxpayerapi/dec/v1.0/authenticate?${qs({ action: RENEW_ACTION, ...authParams(c), authtoken: cfg.authToken! })}`,
       { userName },
     );
     const data = json?.data && typeof json.data === 'object' ? json.data : json;

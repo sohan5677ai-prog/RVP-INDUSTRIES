@@ -89,9 +89,9 @@ export interface ApiCall {
 
 export interface HubStatus {
   config: HubConfig;
-  session: { active: boolean; mode: 'SANDBOX' | 'LIVE'; expiresAt: string | null; otpRequestedAt: string | null };
+  session: { active: boolean; mode: 'SANDBOX' | 'LIVE'; expiresAt: string | null; otpRequestedAt: string | null; autoRenew?: boolean };
   company: { gstin: string | null; aspSet: boolean };
-  credits: { liveThisMonth: number; cap: number; totalCalls: number };
+  credits: { liveThisMonth: number; renewalsThisMonth?: number; totalCalls: number };
   recentCalls: ApiCall[];
   suggestedPeriod: string;
   summary: Summary;

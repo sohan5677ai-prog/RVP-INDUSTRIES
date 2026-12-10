@@ -1,6 +1,6 @@
 import cron from 'node-cron';
 import { logger } from '../lib/logger.js';
-import { getGstHubConfig, sessionState } from '../services/gstPortal.service.js';
+import { GstPortal, getGstHubConfig, sessionState } from '../services/gstPortal.service.js';
 import { computeBills, digestText, notifyOwners, previousPeriod, runChaser, summarize, sync2a, sync2b } from '../services/gstHub.service.js';
 import { computeSalesCheck, gstr1DigestText, salesSummary, syncGstr1 } from '../services/gstSales.service.js';
 import { cashDigestText, compute3b, syncLedger } from '../services/gst3b.service.js';
@@ -109,6 +109,57 @@ async function complianceAlarms() {
   await sendNewAlarms();
 }
 
+/**
+ * Keep the GST portal login alive. GSTN issues 6-hour tokens; the portal's
+ * "Manage API Access" duration (up to 30 days) is how long they may be renewed
+ * without a new OTP. When under RENEW_WINDOW_MIN is left, renew. Once the
+ * portal duration is over the renewal is refused, and the owners are told to
+ * log in again just before the session actually ends.
+ */
+const RENEW_WINDOW_MIN = 40;
+const RENEW_TICK_MIN = 10;
+let renewing = false;
+let warnedToken: string | null = null;
+
+export async function autoRenewSession(now = Date.now()) {
+  if (renewing) return;
+  const cfg = await getGstHubConfig();
+  const s = sessionState(cfg);
+  if (!s.active || !s.expiresAt) return;
+  const minsLeft = (new Date(s.expiresAt).getTime() - now) / 60_000;
+  if (minsLeft > RENEW_WINDOW_MIN) return;
+  renewing = true;
+  try {
+    const r = await GstPortal.refresh('auto-renew');
+    logger.info(`[gst-hub] portal session renewed until ${r.expiresAt}`);
+  } catch (err: any) {
+    logger.warn(`[gst-hub] portal session renewal failed (${Math.round(minsLeft)} min left): ${err?.message || err}`);
+    // Retry on later ticks; warn once, on the last tick before it lapses.
+    const token = cfg.authToken ?? '';
+    if (minsLeft <= RENEW_TICK_MIN + 6 && warnedToken !== token) {
+      warnedToken = token;
+      await notifyOwners(
+        'GST Hub: portal login ending',
+        `The ERP could not renew the GST portal login (${err?.message || 'unknown error'}). It ends in about ${Math.max(1, Math.round(minsLeft))} minutes. If the API access period set on gst.gov.in (My Profile → Manage API Access) is over, switch it on again there, then log in with a new OTP in GST Hub → GST Login & Settings.`,
+      );
+    }
+  } finally {
+    renewing = false;
+  }
+}
+
+/**
+ * Only one server may renew: a renewal swaps the token, so a second server
+ * renewing the same token would fail or log the other out. Production (Render)
+ * renews; a local dev server pointed at the same database does not, unless
+ * GST_AUTO_RENEW=true.
+ */
+export function autoRenewOn() {
+  const flag = (process.env.GST_AUTO_RENEW || '').toLowerCase();
+  if (flag) return flag === 'true';
+  return process.env.NODE_ENV === 'production';
+}
+
 export function registerGstHubCron() {
   if (process.env.NODE_ENV === 'test') return;
   const tz = { timezone: 'Asia/Kolkata' } as const;
@@ -121,5 +172,6 @@ export function registerGstHubCron() {
   cron.schedule('0 10 10 * *', safe('GSTR-1 pull', () => gstr1Check(true)), tz);
   cron.schedule('0 10 15 * *', safe('3B cash forecast', cashForecast), tz);
   cron.schedule('30 9 * * *', safe('compliance alarms', complianceAlarms), tz);
-  logger.info('[gst-hub] cron registered (2B on 14th, 2A on 5th/10th, GSTR-1 on 9th/10th, 3B cash on 15th, compliance alarms daily 09:30, weekly Monday) - each runs only if enabled in GST Hub settings');
+  if (autoRenewOn()) cron.schedule(`*/${RENEW_TICK_MIN} * * * *`, safe('session renew', () => autoRenewSession()), tz);
+  logger.info(`[gst-hub] cron registered (2B on 14th, 2A on 5th/10th, GSTR-1 on 9th/10th, 3B cash on 15th, compliance alarms daily 09:30, weekly Monday${autoRenewOn() ? ', portal session auto-renew every 10 min' : ''}) - each runs only if enabled in GST Hub settings`);
 }

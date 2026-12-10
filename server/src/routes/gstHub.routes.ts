@@ -2,7 +2,8 @@ import { Router, type Request, type Response } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { prisma } from '../lib/prisma.js';
 import { getCompanyProfileRow } from '../controllers/settings.controller.js';
-import { GstPortal, GstPortalError, getGstHubConfig, liveCallsThisMonth, sessionState } from '../services/gstPortal.service.js';
+import { GstPortal, GstPortalError, getGstHubConfig, liveCallsThisMonth, liveRenewalsThisMonth, sessionState } from '../services/gstPortal.service.js';
+import { autoRenewOn } from '../jobs/gstHubJobs.js';
 import {
   computeBills,
   summarize,
@@ -72,10 +73,11 @@ function publicConfig(cfg: Awaited<ReturnType<typeof getGstHubConfig>>) {
 router.get(
   '/status',
   handle(async (_req, res) => {
-    const [cfg, company, used, totalCalls, recent, res2, sales] = await Promise.all([
+    const [cfg, company, used, renewals, totalCalls, recent, res2, sales] = await Promise.all([
       getGstHubConfig(),
       getCompanyProfileRow(),
       liveCallsThisMonth(),
+      liveRenewalsThisMonth(),
       prisma.gstApiCall.count(),
       prisma.gstApiCall.findMany({ orderBy: { createdAt: 'desc' }, take: 25 }),
       computeBills(),
@@ -83,9 +85,9 @@ router.get(
     ]);
     res.json({
       config: publicConfig(cfg),
-      session: sessionState(cfg),
+      session: { ...sessionState(cfg), autoRenew: autoRenewOn() },
       company: { gstin: company.gstin, aspSet: !!(company.taxproGspId && company.taxproGspSecret) },
-      credits: { liveThisMonth: used, cap: cfg.liveCallCap, totalCalls },
+      credits: { liveThisMonth: used, renewalsThisMonth: renewals, totalCalls },
       recentCalls: recent,
       suggestedPeriod: previousPeriod(),
       summary: summarize(res2),
@@ -119,7 +121,6 @@ router.put(
     };
     int('chaserIntervalDays', 1, 60);
     int('itcAgeWarnDays', 30, 179);
-    int('liveCallCap', 0, 100000);
     int('buyerRecheckDays', 1, 365);
     await getGstHubConfig();
     const cfg = await prisma.gstHubConfig.update({ where: { id: 'default' }, data });

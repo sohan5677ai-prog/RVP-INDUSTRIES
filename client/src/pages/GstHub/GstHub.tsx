@@ -251,19 +251,17 @@ function PortalDownloadBar({
 }
 
 function CreditsCard({ s }: { s: HubStatus }) {
-  const pct = s.credits.cap > 0 ? Math.min(100, (s.credits.liveThisMonth / s.credits.cap) * 100) : 100;
+  const renewals = s.credits.renewalsThisMonth ?? 0;
   return (
-    <div className="rounded-xl border p-5 space-y-3 max-w-xl">
-      <h3 className="flex items-center gap-2 font-semibold"><Coins className="h-4 w-4" /> TaxPro credits</h3>
+    <div className="rounded-xl border p-5 space-y-2 max-w-xl">
+      <h3 className="flex items-center gap-2 font-semibold"><Coins className="h-4 w-4" /> TaxPro usage</h3>
       <div className="text-3xl font-bold">
-        {s.credits.liveThisMonth}
-        <span className="text-base font-normal text-muted-foreground"> / {s.credits.cap} live calls this month</span>
-      </div>
-      <div className="h-2 rounded-full bg-muted">
-        <div className={`h-2 rounded-full ${pct >= 80 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} />
+        {s.credits.liveThisMonth + renewals}
+        <span className="text-base font-normal text-muted-foreground"> live calls this month</span>
       </div>
       <p className="text-xs text-muted-foreground">
-        The ERP stops itself at the cap so the trial credits can't run out by accident. Sandbox calls are free and not counted.
+        {s.credits.liveThisMonth} downloads and checks, {renewals} automatic login renewals. Sandbox calls are free and not counted. There is no
+        monthly limit, so keep an eye on the balance in your TaxPro account.
       </p>
     </div>
   );
@@ -357,6 +355,11 @@ function SettingsTab({ s }: { s: HubStatus }) {
               <span>
                 <span className="font-semibold text-emerald-700">Connected</span> ({s.session.mode}) until{' '}
                 {new Date(s.session.expiresAt!).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                <span className="block text-xs text-muted-foreground">
+                  {s.session.autoRenew
+                    ? 'Renews itself every ~6 hours, with no new OTP, until the API access period you set on gst.gov.in (up to 30 days) runs out.'
+                    : 'Auto-renew runs only on the live server, so this copy ends after 6 hours.'}
+                </span>
               </span>
               <Button size="sm" variant="outline" onClick={() => logout.mutate()}><LogOut className="h-4 w-4" /> Log out</Button>
             </div>
@@ -372,7 +375,7 @@ function SettingsTab({ s }: { s: HubStatus }) {
                 <Input value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="6-digit OTP" inputMode="numeric" maxLength={6} className="w-40" />
                 <Button onClick={() => login.mutate()} disabled={login.isPending || otp.replace(/\D/g, '').length !== 6}>2. Log in</Button>
               </div>
-              <p className="text-xs text-muted-foreground">A login lasts about 6 hours. Log in, then download. Each OTP and login costs about 1 credit in LIVE.</p>
+              <p className="text-xs text-muted-foreground">Each login is a 6-hour session that the ERP renews by itself, so one OTP lasts for the API access period set on gst.gov.in (up to 30 days). Each OTP and login costs about 1 credit in LIVE.</p>
             </div>
           )}
         </div>
@@ -407,7 +410,6 @@ function SettingsTab({ s }: { s: HubStatus }) {
           </div>
           <NumberSetting label="Remind a supplier at most every (days)" value={form.chaserIntervalDays} onSave={(v) => save.mutate({ chaserIntervalDays: v })} />
           <NumberSetting label="Warn about unpaid bills after (days)" value={form.itcAgeWarnDays} onSave={(v) => save.mutate({ itcAgeWarnDays: v })} />
-          <NumberSetting label="Max LIVE calls per month (credit guard)" value={form.liveCallCap} onSave={(v) => save.mutate({ liveCallCap: v })} />
           <NumberSetting label="Re-check a buyer's GSTIN after (days)" value={form.buyerRecheckDays} onSave={(v) => save.mutate({ buyerRecheckDays: v })} />
         </div>
       </div>

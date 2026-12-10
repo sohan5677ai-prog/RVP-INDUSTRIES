@@ -1671,6 +1671,37 @@ model ManualHamaliCost {
   createdAt    DateTime         @default(now())
 }
 
+enum HamaliWorkStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Daily work the hamali crew enters themselves from the unloading-bay QR page
+// (Work tab): bag cutting, pappu net, packing, pappu transfer. Nothing is
+// charged until an owner approves it - approval creates the ManualHamaliCost
+// (and its GL posting) at the rate the owner confirms. Counts only; the crew
+// never sets a rate.
+model HamaliWorkEntry {
+  id                 String           @id @default(cuid())
+  date               DateTime
+  type               ManualHamaliType
+  bags               Int?
+  weightKg           Int? // PAPPU_TRANSFER only
+  toLocation         String? // PAPPU_TRANSFER only
+  lorryNumber        String? // PAPPU_TRANSFER only
+  note               String?
+  enteredBy          String? // name typed on the phone (no login)
+  status             HamaliWorkStatus @default(PENDING)
+  rejectReason       String?
+  manualHamaliCostId String?          @unique
+  reviewedBy         String?
+  reviewedAt         DateTime?
+  createdAt          DateTime         @default(now())
+
+  @@index([status, date])
+}
+
 // A periodic reconciliation checkpoint on the Hamali Report: crew dues have been
 // cross-verified with the hamali crew through `asOfDate` (inclusive). Verify-only
 // marker with no GL posting - the actual cash settlement is recorded separately

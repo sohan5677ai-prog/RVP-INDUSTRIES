@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, ChevronRight, CircleAlert, Loader2, RefreshCw, Truck } from 'lucide-react';
+import { CheckCircle2, ChevronRight, CircleAlert, ClipboardList, Loader2, RefreshCw, Truck } from 'lucide-react';
+import QualityBayWork from './QualityBayWork';
 import { API_BASE } from '@/lib/apiBase';
 
 /**
@@ -31,7 +32,13 @@ const T: Record<string, Record<Lang, string>> = {
   waking: { en: 'Opening… (can take up to a minute)', hi: 'खुल रहा है… (एक मिनट लग सकता है)', bho: 'खुल रहल बा… (एक मिनट लाग सकेला)' },
   lot: { en: 'Lot', hi: 'लॉट', bho: 'लॉट' },
   lotsOnLorry: { en: 'lots on this lorry', hi: 'लॉट इसी गाड़ी में', bho: 'लॉट इहे गाड़ी में' },
+  tabLorries: { en: 'Lorry check', hi: 'गाड़ी जांच', bho: 'गाड़ी जाँच' },
+  tabWork: { en: 'Daily work', hi: 'रोज़ का काम', bho: 'रोज के काम' },
+  workTitle: { en: 'Hamali daily work', hi: 'हमाली - रोज़ का काम', bho: 'हमाली - रोज के काम' },
+  workSub: { en: 'Enter bag cutting, packing, pappu shifting. Owner approves.', hi: 'बोरी कटाई, पैकिंग, पप्पू शिफ्टिंग लिखें। मालिक मंज़ूर करेंगे।', bho: 'बोरा कटाई, पैकिंग, पप्पू शिफ्टिंग लिखीं। मालिक मंजूर करिहें।' },
 };
+
+type Tab = 'lorries' | 'work';
 
 function readLang(): Lang {
   try {
@@ -48,6 +55,10 @@ export default function QualityBay() {
   const [rows, setRows] = useState<BayLorry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>(() => {
+    try { return localStorage.getItem('qc-bay-tab') === 'work' ? 'work' : 'lorries'; } catch { return 'lorries'; }
+  });
+  useEffect(() => { try { localStorage.setItem('qc-bay-tab', tab); } catch { /* private mode */ } }, [tab]);
 
   useEffect(() => {
     try {
@@ -119,8 +130,8 @@ export default function QualityBay() {
       <div className="mx-auto max-w-xl px-4 pb-10 pt-4">
         <header className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold leading-tight">{t('title')}</h1>
-            <p className="mt-1 text-sm text-slate-600">{t('pick')}</p>
+            <h1 className="text-xl font-bold leading-tight">{tab === 'work' ? t('workTitle') : t('title')}</h1>
+            <p className="mt-1 text-sm text-slate-600">{tab === 'work' ? t('workSub') : t('pick')}</p>
           </div>
           <div className="flex gap-1 rounded-full bg-white p-1 shadow-sm">
             {LANGS.map((l) => (
@@ -132,6 +143,17 @@ export default function QualityBay() {
           </div>
         </header>
 
+        <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-white p-1 shadow-sm">
+          {(['lorries', 'work'] as Tab[]).map((k) => (
+            <button key={k} type="button" onClick={() => setTab(k)}
+              className={`flex items-center justify-center gap-2 rounded-xl py-3 text-base font-bold ${tab === k ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>
+              {k === 'lorries' ? <Truck className="h-5 w-5" /> : <ClipboardList className="h-5 w-5" />}
+              {k === 'lorries' ? t('tabLorries') : t('tabWork')}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'work' ? <QualityBayWork bayKey={key} lang={lang} /> : (<>
         {error && (
           <div className="mb-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
             <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /> <span>{error}</span>
@@ -235,6 +257,7 @@ export default function QualityBay() {
           className="mx-auto mt-6 flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
           <RefreshCw className="h-4 w-4" /> {t('refresh')}
         </button>
+        </>)}
       </div>
     </div>
   );

@@ -120,6 +120,11 @@ export async function deleteManualHamaliCost(req: Request, res: Response) {
 export async function removeManualHamaliCost(id: string) {
   await prisma.$transaction(async (tx) => {
     await tx.journalEntry.deleteMany({ where: { reference: `MANUAL-HAMALI-${id}` } });
+    // A crew work entry booked as this charge goes back to the owner's review queue.
+    await tx.hamaliWorkEntry.updateMany({
+      where: { manualHamaliCostId: id },
+      data: { manualHamaliCostId: null, status: 'PENDING', reviewedBy: null, reviewedAt: null },
+    });
     await tx.manualHamaliCost.delete({ where: { id } });
   });
 }

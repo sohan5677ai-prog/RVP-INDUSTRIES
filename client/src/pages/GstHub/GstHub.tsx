@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  Landmark, KeyRound, LogOut, RefreshCw, FileCheck2, AlertTriangle, ShieldAlert, Clock, UserX, Coins, CheckCircle2, Circle, Receipt,
+  Landmark, KeyRound, LogOut, RefreshCw, FileCheck2, AlertTriangle, ShieldAlert, Clock, UserX, Coins, Circle, Receipt,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { rupees as rupeesRaw, shortDate } from '@/lib/format';
@@ -26,21 +26,21 @@ import { periodLabel, recentPeriods, type HubConfig, type HubStatus } from './ty
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
-  { key: 'bills', label: '2B Check' },
-  { key: 'chaser', label: 'Supplier Chaser' },
-  { key: 'holdback', label: 'GST Hold-back' },
-  { key: 'suppliers', label: 'Supplier Health' },
-  { key: 'early', label: 'Early Warning (2A)' },
-  { key: 'mismatch', label: 'Mismatches' },
-  { key: 'age', label: '180-Day Rule' },
   { key: 'sales', label: 'GSTR-1 Check' },
   { key: 'buyers', label: 'Buyer Health' },
+  { key: 'early', label: 'Early Warning (2A)' },
+  { key: 'bills', label: '2B Check' },
+  { key: 'mismatch', label: 'Mismatches' },
+  { key: 'chaser', label: 'Supplier Chaser' },
+  { key: 'suppliers', label: 'Supplier Health' },
   { key: '3b', label: '3B & Payment' },
-  { key: 'calendar', label: 'Calendar & Notices' },
-  { key: 'ledgers', label: 'Portal vs Books' },
+  { key: 'holdback', label: 'GST Hold-back' },
+  { key: 'age', label: '180-Day Rule' },
   { key: 'gstr9', label: 'GSTR-9 Draft' },
   { key: 'lost', label: 'Credit Lost' },
   { key: 'claim', label: 'Last Date to Claim' },
+  { key: 'ledgers', label: 'Portal vs Books' },
+  { key: 'calendar', label: 'Calendar & Notices' },
   { key: 'settings', label: 'Login & Settings' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
@@ -232,8 +232,6 @@ function Overview({
           </p>
         </div>
       </div>
-
-      <Roadmap />
     </div>
   );
 }
@@ -268,36 +266,6 @@ function SalesStrip({ s, go }: { s: HubStatus; go: (t: string) => void }) {
       </span>
       <span className="ml-auto font-semibold text-primary">Open GSTR-1 Check →</span>
     </button>
-  );
-}
-
-function Roadmap() {
-  const phases = [
-    { name: 'Phase A: Protect your purchase credit', live: true, items: ['Auto 2B download & check', 'Supplier WhatsApp chaser', 'GST hold-back on Payments', 'Supplier health score', 'Early warning (2A)', 'Mismatch detective', '180-day payment rule'] },
-    { name: 'Phase A+: Accept/reject purchase bills (IMS)', live: false, items: ['Waiting for TaxPro to confirm they support the IMS API'] },
-    { name: 'Phase B: Sales side', live: true, items: ['GSTR-1 cross-check with e-invoices', 'Buyer GSTIN guard on Raise Invoice', 'Buyer filing check', 'Invoice numbering gaps (table 13)'] },
-    { name: 'Phase C: Monthly 3B & payment', live: true, items: ['3B pre-check vs portal', 'Exact cash needed by the 20th', 'Smart set-off', 'Owner approval before filing'] },
-    { name: 'Phase D: Compliance alerts', live: true, items: ['Filing calendar strip', 'GST notice alerts', 'Portal vs books ledgers'] },
-    { name: 'Phase E: Year-end', live: true, items: ['GSTR-9 auto-draft', 'Credit-lost report', 'Last-date-to-claim list'] },
-  ];
-  return (
-    <div className="space-y-3">
-      <h3 className="font-semibold">What the GST Hub will do, phase by phase</h3>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {phases.map((p) => (
-          <div key={p.name} className={`rounded-xl border p-4 ${p.live ? 'border-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20' : ''}`}>
-            <div className="mb-2 flex items-center gap-2 font-semibold">
-              {p.live ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
-              {p.name}
-            </div>
-            <ul className="space-y-1 text-sm text-muted-foreground">
-              {p.items.map((i) => <li key={i}>• {i}</li>)}
-            </ul>
-            <div className="mt-2 text-xs font-semibold">{p.live ? 'Live now' : 'Coming next'}</div>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 

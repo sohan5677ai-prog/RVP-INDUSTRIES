@@ -5,7 +5,9 @@ export const MANUAL_HAMALI_TYPES = [
   'BAG_CUTTING_DISTANCE',
   'PAPPU_NET',
   'TPS_BROKENS_PACKING',
-  'TAMARIND_BYPRODUCTS_PACKING',
+  'TAMARIND_BYPRODUCTS_PACKING', // legacy rows only
+  'TAMARIND_PRECLEANER',
+  'PRECLEANER_DUST',
   'PAPPU_TRANSFER',
   'TARBAL_FEE',
   'MISC',
@@ -19,6 +21,8 @@ export const PER_BAG_TYPES = [
   'PAPPU_NET',
   'TPS_BROKENS_PACKING',
   'TAMARIND_BYPRODUCTS_PACKING',
+  'TAMARIND_PRECLEANER',
+  'PRECLEANER_DUST',
 ] as const;
 
 // Charged per tonne moved. Pappu Transfer = Pappu shifted from the mill to a

@@ -13,7 +13,7 @@ export type Lang = 'en' | 'hi' | 'bho';
 
 type WorkType =
   | 'BAG_CUTTING_NORMAL' | 'BAG_CUTTING_DISTANCE' | 'PAPPU_NET'
-  | 'TPS_BROKENS_PACKING' | 'TAMARIND_BYPRODUCTS_PACKING' | 'PAPPU_TRANSFER';
+  | 'TPS_BROKENS_PACKING' | 'TAMARIND_PRECLEANER' | 'PRECLEANER_DUST' | 'PAPPU_TRANSFER';
 
 interface WorkEntry {
   id: string; date: string; type: WorkType; bags: number | null; weightKg: number | null;
@@ -26,7 +26,8 @@ const TYPES: { value: WorkType; en: string; hi: string; bho: string }[] = [
   { value: 'BAG_CUTTING_DISTANCE', en: 'Bag Cutting (Place B)', hi: 'बोरी कटाई (जगह B)', bho: 'बोरा कटाई (जगह B)' },
   { value: 'PAPPU_NET', en: 'Pappu Net', hi: 'पप्पू नेट', bho: 'पप्पू नेट' },
   { value: 'TPS_BROKENS_PACKING', en: 'TPS Brokens Packing', hi: 'TPS टूटा पैकिंग', bho: 'TPS टूटा पैकिंग' },
-  { value: 'TAMARIND_BYPRODUCTS_PACKING', en: 'Tamarind Byproducts Packing', hi: 'इमली बाय-प्रोडक्ट पैकिंग', bho: 'इमली बाय-प्रोडक्ट पैकिंग' },
+  { value: 'TAMARIND_PRECLEANER', en: 'Tamarind Pre-cleaner', hi: 'इमली प्री-क्लीनर', bho: 'इमली प्री-क्लीनर' },
+  { value: 'PRECLEANER_DUST', en: 'Pre-cleaner Dust', hi: 'प्री-क्लीनर धूल', bho: 'प्री-क्लीनर धूर' },
   { value: 'PAPPU_TRANSFER', en: 'Pappu Transfer (RVP → Storage)', hi: 'पप्पू शिफ्टिंग (गोदाम)', bho: 'पप्पू शिफ्टिंग (गोदाम)' },
 ];
 const typeMeta = (t: WorkType) => TYPES.find((x) => x.value === t)!;

@@ -97,7 +97,7 @@ const HUSK_EXPENSE_ROWS: { key: keyof HuskExpenses; label: string }[] = [
   { key: 'bagCutting', label: 'Bag Cutting' },
   { key: 'pappuNet', label: 'Pappu Net (Rasi)' },
   { key: 'tpsBrokensPacking', label: 'TPS Brokens Packing' },
-  { key: 'tamarindByproductsPacking', label: 'Tamarind Byproducts Packing' },
+  { key: 'tamarindByproductsPacking', label: 'Tamarind Pre-cleaner & Dust' },
   { key: 'tarbalFee', label: 'Tarbal Fee' },
   // Hamali-crew MISC charges - not the Expenses > Miscellaneous tab, which is
   // the `miscExpense` row below.

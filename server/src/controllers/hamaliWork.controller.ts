@@ -20,7 +20,8 @@ export const WORK_TYPES = [
   'BAG_CUTTING_DISTANCE',
   'PAPPU_NET',
   'TPS_BROKENS_PACKING',
-  'TAMARIND_BYPRODUCTS_PACKING',
+  'TAMARIND_PRECLEANER',
+  'PRECLEANER_DUST',
   'PAPPU_TRANSFER',
 ] as const;
 type WorkType = (typeof WORK_TYPES)[number];
@@ -28,11 +29,13 @@ type WorkType = (typeof WORK_TYPES)[number];
 /** Same three storages as Stock → Pappu Stock (client PAPPU_STORAGES). */
 export const WORK_STORAGES = ['PGR COLD', 'Murugan', 'KNM Multi'] as const;
 
-/** Standard per-bag rates; TPS / tamarind packing have none - the owner sets them. */
+/** Standard per-bag rates; TPS packing has none - the owner sets it. */
 const DEFAULT_BAG_RATE: Partial<Record<WorkType, number>> = {
   BAG_CUTTING_NORMAL: 3,
   BAG_CUTTING_DISTANCE: 6,
   PAPPU_NET: 3,
+  TAMARIND_PRECLEANER: 20,
+  PRECLEANER_DUST: 10,
 };
 
 const isTransfer = (t: string) => t === 'PAPPU_TRANSFER';

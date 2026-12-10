@@ -143,12 +143,15 @@ function getRoundOptions(amount: number): { label: string; value: number }[] {
 // Manual hamali charge categories the crew is paid for but that can't be derived
 // from purchases/sales. Per-bag types compute amount = bags × rate; flat types
 // take a direct amount. Default per-bag rates match the mill's standard charges.
-const MANUAL_TYPES: { value: ManualHamaliType; label: string; perBag: boolean; perTonne?: boolean; defaultRate?: number; recordElsewhere?: boolean }[] = [
+const MANUAL_TYPES: { value: ManualHamaliType; label: string; perBag: boolean; perTonne?: boolean; defaultRate?: number; recordElsewhere?: boolean; legacy?: boolean }[] = [
   { value: 'BAG_CUTTING_NORMAL', label: 'Bag Cutting (Place A)', perBag: true, defaultRate: 3 },
   { value: 'BAG_CUTTING_DISTANCE', label: 'Bag Cutting (Place B)', perBag: true, defaultRate: 6 },
   { value: 'PAPPU_NET', label: 'Pappu Net', perBag: true, defaultRate: 3 },
   { value: 'TPS_BROKENS_PACKING', label: 'TPS Brokens Packing', perBag: true },
-  { value: 'TAMARIND_BYPRODUCTS_PACKING', label: 'Tamarind Byproducts Packing', perBag: true },
+  { value: 'TAMARIND_PRECLEANER', label: 'Tamarind Pre-cleaner', perBag: true, defaultRate: 20 },
+  { value: 'PRECLEANER_DUST', label: 'Pre-cleaner Dust', perBag: true, defaultRate: 10 },
+  // Split into the two above (Dec 2026); kept so older rows still show and filter.
+  { value: 'TAMARIND_BYPRODUCTS_PACKING', label: 'Tamarind Byproducts Packing', perBag: true, legacy: true },
   // Pappu loads shifted mill (RVP) → storage; rate from Settings → Hamali Rates.
   // Also recordable on Stock → Pappu Stock (it is the stock movement too); either
   // place captures the destination + lorry and feeds Pappu stock-in.
@@ -2082,7 +2085,7 @@ export default function HamaliLedger() {
                 <Select value={mType} onValueChange={(v) => onTypeChange(v as ManualHamaliType)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {MANUAL_TYPES.filter((m) => !m.recordElsewhere).map((m) => (
+                    {MANUAL_TYPES.filter((m) => !m.recordElsewhere && !m.legacy).map((m) => (
                       <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
                     ))}
                   </SelectContent>

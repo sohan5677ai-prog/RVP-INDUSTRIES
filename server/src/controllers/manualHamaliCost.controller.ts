@@ -11,6 +11,8 @@ const LABELS: Record<string, string> = {
   PAPPU_NET: 'Pappu Net',
   TPS_BROKENS_PACKING: 'TPS Brokens Packing',
   TAMARIND_BYPRODUCTS_PACKING: 'Tamarind Byproducts Packing',
+  TAMARIND_PRECLEANER: 'Tamarind Pre-cleaner',
+  PRECLEANER_DUST: 'Pre-cleaner Dust',
   PAPPU_TRANSFER: 'Pappu Transfer (Mill → Storage)',
   TARBAL_FEE: 'Tarbal Fee',
   MISC: 'Hamali Miscellaneous',

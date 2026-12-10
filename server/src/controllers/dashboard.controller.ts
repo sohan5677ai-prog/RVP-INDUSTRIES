@@ -152,7 +152,7 @@ export const HUSK_EXPENSE_META: { key: keyof HuskExpenses; label: string; pappu:
   { key: 'bagCutting',         label: 'Bag Cutting',          pappu: false },
   { key: 'pappuNet',           label: 'Pappu Net (Rasi)',     pappu: true  },
   { key: 'tpsBrokensPacking',  label: 'TPS Brokens Packing',  pappu: false },
-  { key: 'tamarindByproductsPacking', label: 'Tamarind Byproducts Packing', pappu: false },
+  { key: 'tamarindByproductsPacking', label: 'Tamarind Pre-cleaner & Dust', pappu: false },
   { key: 'tarbalFee',          label: 'Tarbal Fee',           pappu: false },
   // Hamali-crew MISC charges. Distinct from `miscExpense` below, which is the
   // Expenses > Miscellaneous tab - hence the qualified label.
@@ -503,7 +503,9 @@ function assembleHuskPool(all: HuskPoolRows, sub?: DateRange): HuskPoolResult {
     const bagCutting = (manual['BAG_CUTTING_NORMAL'] ?? 0) + (manual['BAG_CUTTING_DISTANCE'] ?? 0);
     const pappuNet = manual['PAPPU_NET'] ?? 0;
     const tpsBrokensPacking = manual['TPS_BROKENS_PACKING'] ?? 0;
-    const tamarindByproductsPacking = manual['TAMARIND_BYPRODUCTS_PACKING'] ?? 0;
+    // Pre-cleaner + its dust replaced the old single byproducts-packing type; one bucket for all three.
+    const tamarindByproductsPacking =
+      (manual['TAMARIND_BYPRODUCTS_PACKING'] ?? 0) + (manual['TAMARIND_PRECLEANER'] ?? 0) + (manual['PRECLEANER_DUST'] ?? 0);
     const tarbalFee = manual['TARBAL_FEE'] ?? 0;
     const misc = manual['MISC'] ?? 0;
     // NOTE: PAID entries settle the 20200 hamali payable (Dr payable / Cr cash) -

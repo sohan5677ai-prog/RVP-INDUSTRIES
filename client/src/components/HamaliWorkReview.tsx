@@ -32,6 +32,8 @@ const LABEL: Partial<Record<ManualHamaliType, string>> = {
   BAG_CUTTING_DISTANCE: 'Bag Cutting (Place B)',
   PAPPU_NET: 'Pappu Net',
   TPS_BROKENS_PACKING: 'TPS Brokens Packing',
+  TAMARIND_PRECLEANER: 'Tamarind Pre-cleaner',
+  PRECLEANER_DUST: 'Pre-cleaner Dust',
   TAMARIND_BYPRODUCTS_PACKING: 'Tamarind Byproducts Packing',
   PAPPU_TRANSFER: 'Pappu Transfer (RVP → Storage)',
 };
@@ -87,7 +89,7 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
   const setDraft = (id: string, patch: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...d[id], ...patch } }));
   // Changing one rate fills the same rate into every other pending row of that type
-  // that is still blank - TPS / tamarind packing have no standard rate.
+  // that is still blank - TPS packing has no standard rate.
   const setRate = (e: HamaliWorkEntry, rate: string) =>
     setDrafts((d) => {
       const next = { ...d, [e.id]: { ...d[e.id], rate } };

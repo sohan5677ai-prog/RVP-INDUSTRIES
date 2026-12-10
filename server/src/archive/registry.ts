@@ -160,6 +160,7 @@ const TABLES: ArchiveModel[] = [
   { name: 'ShellTransfer', delegate: 'shellTransfer', cls: 'TXN', order: 200, dateField: 'transferDate' },
   { name: 'HuskTransfer', delegate: 'huskTransfer', cls: 'TXN', order: 210, dateField: 'transferDate' },
   { name: 'ManualHamaliCost', delegate: 'manualHamaliCost', cls: 'TXN', order: 220, dateField: 'date' },
+  { name: 'HamaliWorkEntry', delegate: 'hamaliWorkEntry', cls: 'TXN', order: 221, dateField: 'date' },
 
   { name: 'GunnyBagEntry', delegate: 'gunnyBagEntry', cls: 'TXN', order: 230, dateField: 'date' },
   { name: 'GunnySaleEntry', delegate: 'gunnySaleEntry', cls: 'TXN', order: 240, dateField: 'date' },

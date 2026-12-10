@@ -28,6 +28,7 @@ import { Popover, PopoverContent, PopoverTrigger, PopoverClose } from '@/compone
 import { openPartyStatement } from '@/lib/partyStatement';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { PAPPU_STORAGES } from './PappuStock';
+import { HamaliWorkReviewButton } from '@/components/HamaliWorkReview';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1205,6 +1206,7 @@ export default function HamaliLedger() {
               { label: 'Ledger', value: 'ledger' },
             ]}
           />
+          <HamaliWorkReviewButton />
           {(view === 'company' || view === 'hamali') && (
             <Button onClick={() => { resetRecord(); setRecordOpen(true); }}>
               <Plus className="h-4 w-4" /> Record

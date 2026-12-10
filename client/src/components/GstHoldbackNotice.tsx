@@ -44,7 +44,7 @@ export function GstHoldbackNotice({ partyId, amount }: { partyId: string; amount
             {p.bills.length > 4 ? ` and ${p.bills.length - 4} more` : ''}.
           </div>
           {over && <div className="font-medium text-rose-700 dark:text-rose-400">This amount includes GST that is on hold. You can still record it.</div>}
-          <Link to="/gst-hub/holdback" className="text-primary underline-offset-2 hover:underline">Open in GST Hub</Link>
+          <Link to="/gst-hub/itc?view=holdback" className="text-primary underline-offset-2 hover:underline">Open in GST Hub</Link>
         </div>
       </div>
     </div>

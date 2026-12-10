@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  Landmark, KeyRound, LogOut, RefreshCw, FileCheck2, AlertTriangle, ShieldAlert, Clock, UserX, Coins, Circle, Receipt,
+  KeyRound, LogOut, RefreshCw, FileCheck2, UserX, Coins, ReceiptText, HeartPulse, Wallet, ShieldCheck,
+  FileSpreadsheet, Scale, CalendarCheck, type LucideIcon,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { rupees as rupeesRaw, shortDate } from '@/lib/format';
@@ -11,7 +12,6 @@ import { rupees as rupeesRaw, shortDate } from '@/lib/format';
 /** GST Hub shows whole rupees: paise add noise to tax figures read at a glance. */
 const rupees = (v: number | string) => rupeesRaw(Math.round(Number(v) || 0));
 import { PageHeader } from '@/components/PageHeader';
-import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,31 +24,70 @@ import { CalendarTab, LedgersTab } from './ComplianceTabs';
 import { ClaimTab, CreditLostTab, Gstr9Tab } from './YearEndTabs';
 import { periodLabel, recentPeriods, type HubConfig, type HubStatus } from './types';
 
-const TABS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'sales', label: 'GSTR-1 Check' },
-  { key: 'buyers', label: 'Buyer Health' },
-  { key: 'early', label: 'Early Warning (2A)' },
-  { key: 'bills', label: '2B Check' },
-  { key: 'mismatch', label: 'Mismatches' },
-  { key: 'chaser', label: 'Supplier Chaser' },
-  { key: 'suppliers', label: 'Supplier Health' },
-  { key: '3b', label: '3B & Payment' },
-  { key: 'holdback', label: 'GST Hold-back' },
-  { key: 'age', label: '180-Day Rule' },
-  { key: 'gstr9', label: 'GSTR-9 Draft' },
-  { key: 'lost', label: 'Credit Lost' },
-  { key: 'claim', label: 'Last Date to Claim' },
-  { key: 'ledgers', label: 'Portal vs Books' },
-  { key: 'calendar', label: 'Calendar & Notices' },
-  { key: 'settings', label: 'Login & Settings' },
-] as const;
-type TabKey = (typeof TABS)[number]['key'];
+type Section = {
+  key: string;
+  title: string;
+  icon: LucideIcon;
+  blurb: string;
+  views?: ReadonlyArray<{ key: string; label: string }>;
+};
+
+/** Sidebar sections, in filing order: GSTR-1 → 2A/2B → health → 3B → ITC → GSTR-9. */
+const SECTIONS: Section[] = [
+  { key: 'sales', title: 'GSTR-1 Check', icon: ReceiptText, blurb: 'Your sales return (due the 11th), checked against your e-invoices and the portal.' },
+  {
+    key: 'gstr2', title: 'GSTR-2A / 2B', icon: FileCheck2, blurb: 'Supplier bills as the portal sees them: 2A live as suppliers file, 2B fixed on the 14th.',
+    views: [{ key: 'early', label: '2A Early Warning' }, { key: 'bills', label: '2B Check' }],
+  },
+  {
+    key: 'health', title: 'GST Health', icon: HeartPulse, blurb: 'Mismatches, suppliers who have not filed, and how reliable each supplier and buyer is.',
+    views: [
+      { key: 'mismatch', label: 'Mismatches' },
+      { key: 'chaser', label: 'Supplier Chaser' },
+      { key: 'suppliers', label: 'Supplier Health' },
+      { key: 'buyers', label: 'Buyer Health' },
+    ],
+  },
+  { key: '3b', title: '3B & Payment', icon: Wallet, blurb: 'Monthly summary return and the exact cash needed by the 20th.' },
+  {
+    key: 'itc', title: 'ITC Protection', icon: ShieldCheck, blurb: 'Keep your input credit safe: hold back GST, watch the 180-day rule, and claim before the deadline.',
+    views: [
+      { key: 'holdback', label: 'GST Hold-back' },
+      { key: 'age', label: '180-Day Rule' },
+      { key: 'lost', label: 'Credit Lost' },
+      { key: 'claim', label: 'Last Date to Claim' },
+    ],
+  },
+  { key: 'gstr9', title: 'GSTR-9 Draft', icon: FileSpreadsheet, blurb: 'Annual return draft built from your 12 months of GSTR-1 and 3B.' },
+  { key: 'ledgers', title: 'Portal vs Books', icon: Scale, blurb: 'Cash, credit and liability ledgers on the portal compared with your books.' },
+  { key: 'calendar', title: 'Calendar & Notices', icon: CalendarCheck, blurb: 'Filing due dates and GST notices.' },
+  { key: 'settings', title: 'GST Login & Settings', icon: KeyRound, blurb: 'GST portal login, TaxPro credits and hub settings.' },
+];
+
+/** Old one-page-per-tab URLs (e.g. /gst-hub/holdback) → their new section + view. */
+function resolve(raw: string | undefined): { section: Section; legacyView?: string } {
+  const direct = SECTIONS.find((x) => x.key === raw);
+  if (direct) return { section: direct };
+  const owner = SECTIONS.find((x) => x.views?.some((v) => v.key === raw));
+  if (owner) return { section: owner, legacyView: raw };
+  return { section: SECTIONS[0] };
+}
 
 export default function GstHubPage() {
   const { tab: rawTab } = useParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const tab: TabKey = (TABS.find((t) => t.key === rawTab)?.key ?? 'overview') as TabKey;
+  const { section, legacyView } = resolve(rawTab);
+  const views = section.views ?? [];
+  const view = views.find((v) => v.key === (legacyView ?? params.get('view')))?.key ?? views[0]?.key;
+
+  // Rewrite an old deep link (or bare /gst-hub) to the section URL so the sidebar highlights it.
+  useEffect(() => {
+    if (rawTab !== section.key) {
+      navigate(`/gst-hub/${section.key}${legacyView ? `?view=${legacyView}` : ''}`, { replace: true });
+    }
+  }, [rawTab, section.key, legacyView, navigate]);
+
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['gst-hub', 'status'], queryFn: () => api<HubStatus>('/gst-hub/status'), refetchInterval: 60_000 });
   const [period, setPeriod] = useState<string>('');
@@ -74,52 +113,66 @@ export default function GstHubPage() {
   });
 
   const s = status.data;
+  const goSettings = () => navigate('/gst-hub/settings');
+  const sessionActive = !!s?.session.active;
+
+  const body = (() => {
+    switch (view ?? section.key) {
+      case 'sales': return <SalesCheckTab sessionActive={sessionActive} goSettings={goSettings} />;
+      case 'early': return <EarlyWarningTab period={period || s?.suggestedPeriod || ''} busy={pull.isPending} onDownload2a={() => pull.mutate('2a')} />;
+      case 'bills': return <BillsTab />;
+      case 'mismatch': return <MismatchTab />;
+      case 'chaser': return <ChaserTab />;
+      case 'suppliers': return <SuppliersTab />;
+      case 'buyers': return <BuyersTab />;
+      case '3b': return <ThreeBTab goSettings={goSettings} />;
+      case 'holdback': return <HoldbackTab />;
+      case 'age': return <ItcAgeTab warnDays={s?.config.itcAgeWarnDays ?? 150} />;
+      case 'lost': return <CreditLostTab />;
+      case 'claim': return <ClaimTab />;
+      case 'gstr9': return <Gstr9Tab sessionActive={sessionActive} goSettings={goSettings} />;
+      case 'ledgers': return <LedgersTab sessionActive={sessionActive} goSettings={goSettings} />;
+      case 'calendar': return <CalendarTab />;
+      case 'settings':
+        return s ? (
+          <div className="space-y-6"><CreditsCard s={s} /><SettingsTab s={s} /></div>
+        ) : (
+          <div className="p-8 text-center text-sm text-muted-foreground">{status.isError ? getErrorMessage(status.error) : 'Loading…'}</div>
+        );
+      default: return null;
+    }
+  })();
+
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Landmark}
-        title="GST Hub"
-        description="Purchases: protect the GST credit you pay, chase suppliers who haven't filed, hold back their GST. Sales: check your GSTR-1 and your buyers' GSTINs. Monthly: know the exact cash for GSTR-3B by the 20th. Compliance: filing calendar, notice alarms, portal ledgers vs books. Year end: GSTR-9 draft, credit lost, last date to claim."
-        actions={s && <SessionBadge s={s} onClick={() => navigate('/gst-hub/settings')} />}
+        icon={section.icon}
+        title={section.title}
+        description={section.blurb}
+        actions={s && <SessionBadge s={s} onClick={goSettings} />}
       />
 
-      <Tabs value={tab} onValueChange={(v) => navigate(v === 'overview' ? '/gst-hub' : `/gst-hub/${v}`)} className="space-y-6">
-        <div className="overflow-x-auto">
-          <TabsList className="bg-card border shadow-sm">
-            {TABS.map((t) => (
-              <TabsTrigger key={t.key} value={t.key} className="text-sm font-semibold whitespace-nowrap">
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+      {section.key === 'gstr2' && s && (
+        <PortalDownloadBar s={s} period={period} setPeriod={setPeriod} pull={(k) => pull.mutate(k)} busy={pull.isPending} goSettings={goSettings} />
+      )}
+      {section.key === 'health' && s && s.summary.noGstin.count > 0 && (
+        <NoGstinWarning s={s} onFix={() => setParams({ view: 'suppliers' })} />
+      )}
 
-        <TabsContent value="overview">
-          {s ? (
-            <Overview s={s} period={period} setPeriod={setPeriod} pull={(k) => pull.mutate(k)} busy={pull.isPending} go={(t) => navigate(`/gst-hub/${t}`)} />
-          ) : (
-            <div className="p-8 text-center text-sm text-muted-foreground">{status.isError ? getErrorMessage(status.error) : 'Loading…'}</div>
-          )}
-        </TabsContent>
-        <TabsContent value="bills"><BillsTab /></TabsContent>
-        <TabsContent value="chaser"><ChaserTab /></TabsContent>
-        <TabsContent value="holdback"><HoldbackTab /></TabsContent>
-        <TabsContent value="suppliers"><SuppliersTab /></TabsContent>
-        <TabsContent value="early">
-          <EarlyWarningTab period={period || s?.suggestedPeriod || ''} busy={pull.isPending} onDownload2a={() => pull.mutate('2a')} />
-        </TabsContent>
-        <TabsContent value="mismatch"><MismatchTab /></TabsContent>
-        <TabsContent value="age"><ItcAgeTab warnDays={s?.config.itcAgeWarnDays ?? 150} /></TabsContent>
-        <TabsContent value="sales"><SalesCheckTab sessionActive={!!s?.session.active} goSettings={() => navigate('/gst-hub/settings')} /></TabsContent>
-        <TabsContent value="buyers"><BuyersTab /></TabsContent>
-        <TabsContent value="3b"><ThreeBTab goSettings={() => navigate('/gst-hub/settings')} /></TabsContent>
-        <TabsContent value="calendar"><CalendarTab /></TabsContent>
-        <TabsContent value="gstr9"><Gstr9Tab sessionActive={!!s?.session.active} goSettings={() => navigate('/gst-hub/settings')} /></TabsContent>
-        <TabsContent value="lost"><CreditLostTab /></TabsContent>
-        <TabsContent value="claim"><ClaimTab /></TabsContent>
-        <TabsContent value="ledgers"><LedgersTab sessionActive={!!s?.session.active} goSettings={() => navigate('/gst-hub/settings')} /></TabsContent>
-        <TabsContent value="settings">{s && <SettingsTab s={s} />}</TabsContent>
-      </Tabs>
+      {views.length > 0 ? (
+        <Tabs value={view} onValueChange={(v) => setParams({ view: v })} className="space-y-6">
+          <div className="overflow-x-auto">
+            <TabsList className="bg-card border shadow-sm">
+              {views.map((v) => (
+                <TabsTrigger key={v.key} value={v.key} className="text-sm font-semibold whitespace-nowrap">{v.label}</TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          <TabsContent value={view!}>{body}</TabsContent>
+        </Tabs>
+      ) : (
+        body
+      )}
     </div>
   );
 }
@@ -134,138 +187,85 @@ function SessionBadge({ s, onClick }: { s: HubStatus; onClick: () => void }) {
   );
 }
 
-function Overview({
-  s, period, setPeriod, pull, busy, go,
-}: {
-  s: HubStatus; period: string; setPeriod: (p: string) => void; pull: (k: '2b' | '2a') => void; busy: boolean; go: (t: string) => void;
-}) {
+function NoGstinWarning({ s, onFix }: { s: HubStatus; onFix: () => void }) {
   const sum = s.summary;
-  const pct = s.credits.cap > 0 ? Math.min(100, (s.credits.liveThisMonth / s.credits.cap) * 100) : 100;
   return (
-    <div className="space-y-6">
-      {sum.noGstin.count > 0 && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm dark:bg-amber-950/30">
-          <div className="flex items-start gap-2">
-            <UserX className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <div>
-              <b>{sum.noGstin.count} of {sum.totalBills} GST bills</b> are from {sum.noGstin.parties.length} supplier(s) with no GSTIN saved in Parties. The
-              ERP can't match them against GSTR-2B, so their GST ({rupees(sum.noGstin.gst)}) can't be protected.{' '}
-              <button className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => go('suppliers')}>
-                Add GSTINs in Supplier Health →
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <button className="text-left" onClick={() => go('bills')}>
-          <StatCard label="In your 2B" value={rupees(sum.filed.gst)} hint={`${sum.filed.count} bills, credit safe`} icon={FileCheck2} tone="forest" />
-        </button>
-        <button className="text-left" onClick={() => go('chaser')}>
-          <StatCard label="Missing in 2B" value={rupees(sum.missing.gst)} hint={`${sum.missing.count} bills, chase the supplier`} icon={AlertTriangle} tone="rose" />
-        </button>
-        <button className="text-left" onClick={() => go('holdback')}>
-          <StatCard label="GST on hold" value={rupees(sum.holdback.amount)} hint={`${sum.holdback.parties} supplier(s)`} icon={ShieldAlert} tone="clay" />
-        </button>
-        <button className="text-left" onClick={() => go('age')}>
-          <StatCard label="180-day rule" value={`${sum.itcAge.over180 + sum.itcAge.warn} bills`} hint={`${rupees(sum.itcAge.atRisk)} credit at risk`} icon={Clock} tone="gold" />
-        </button>
-        <button className="text-left" onClick={() => go('bills')}>
-          <StatCard label="Not checked" value={rupees(sum.notChecked.gst + sum.notDue.gst)} hint={`${sum.notChecked.count} need a 2B, ${sum.notDue.count} not due`} icon={Circle} tone="taupe" />
-        </button>
-      </div>
-
-      <SalesStrip s={s} go={go} />
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="rounded-xl border p-5 space-y-4 lg:col-span-2">
-          <h3 className="font-semibold">Download from the GST portal</h3>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="gst-period">Month</Label>
-              <select
-                id="gst-period"
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-                className="h-9 rounded-md border bg-background px-3 text-sm"
-              >
-                {recentPeriods(12).map((p) => (
-                  <option key={p} value={p}>{periodLabel(p)}</option>
-                ))}
-              </select>
-            </div>
-            <Button onClick={() => pull('2b')} disabled={busy || !s.session.active}>
-              <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> Download GSTR-2B
-            </Button>
-            <Button variant="outline" onClick={() => pull('2a')} disabled={busy || !s.session.active}>
-              Download GSTR-2A
-            </Button>
-          </div>
-          {!s.session.active && (
-            <p className="text-sm text-muted-foreground">
-              Log in to the GST portal first (one OTP to the registered mobile) in{' '}
-              <button className="text-primary hover:underline" onClick={() => go('settings')}>Login & Settings</button>.
-            </p>
-          )}
-          <div className="text-sm text-muted-foreground">
-            2B downloaded for: {sum.periods2b.length ? sum.periods2b.map(periodLabel).join(', ') : 'none yet'}
-            <br />
-            2A downloaded for: {sum.periods2a.length ? sum.periods2a.map(periodLabel).join(', ') : 'none yet'}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            GSTR-2B for a month appears on the 14th of the next month. Each download costs about 1 TaxPro credit. A free alternative is to upload the JSON in 2B Check.
-          </p>
-        </div>
-
-        <div className="rounded-xl border p-5 space-y-3">
-          <h3 className="flex items-center gap-2 font-semibold"><Coins className="h-4 w-4" /> TaxPro credits</h3>
-          <div className="text-3xl font-bold">
-            {s.credits.liveThisMonth}
-            <span className="text-base font-normal text-muted-foreground"> / {s.credits.cap} live calls this month</span>
-          </div>
-          <div className="h-2 rounded-full bg-muted">
-            <div className={`h-2 rounded-full ${pct >= 80 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            The ERP stops itself at the cap so the trial credits can't run out by accident. Sandbox calls are free and not counted. Change the cap in Settings.
-          </p>
+    <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm dark:bg-amber-950/30">
+      <div className="flex items-start gap-2">
+        <UserX className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+        <div>
+          <b>{sum.noGstin.count} of {sum.totalBills} GST bills</b> are from {sum.noGstin.parties.length} supplier(s) with no GSTIN saved in Parties. The
+          ERP can't match them against GSTR-2B, so their GST ({rupees(sum.noGstin.gst)}) can't be protected.{' '}
+          <button className="font-semibold text-primary underline-offset-2 hover:underline" onClick={onFix}>
+            Add GSTINs in Supplier Health →
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-/** Phase B headline: RVP's own GSTR-1 for last month, due on the 11th. */
-function SalesStrip({ s, go }: { s: HubStatus; go: (t: string) => void }) {
-  const x = s.sales;
-  if (!x?.period || !x.row) return null;
-  const bits = [
-    x.manual ? `${x.manual} to type in by hand` : null,
-    x.noIrn ? `${x.noIrn} missing an e-invoice` : null,
-    x.irnCancelled ? `${x.irnCancelled} with a cancelled e-invoice` : null,
-    x.badGstin ? `${x.badGstin} with a wrong buyer GSTIN` : null,
-    x.notOnPortal ? `${x.notOnPortal} missing on the portal` : null,
-    x.mismatched ? `${x.mismatched} different on the portal` : null,
-    x.extra ? `${x.extra} on the portal only` : null,
-    x.gaps ? `${x.gaps} numbering gap(s) this year` : null,
-  ].filter(Boolean);
-  const bad = x.issues > 0;
+/** Pull GSTR-2B / 2A from the portal for a month (moved here from the old Overview). */
+function PortalDownloadBar({
+  s, period, setPeriod, pull, busy, goSettings,
+}: {
+  s: HubStatus; period: string; setPeriod: (p: string) => void; pull: (k: '2b' | '2a') => void; busy: boolean; goSettings: () => void;
+}) {
+  const sum = s.summary;
   return (
-    <button
-      onClick={() => go('sales')}
-      className={`flex w-full flex-wrap items-center gap-3 rounded-xl border p-4 text-left text-sm hover:bg-accent/40 ${bad ? 'border-rose-300 bg-rose-50/60 dark:bg-rose-950/20' : 'border-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/20'}`}
-    >
-      <Receipt className={`h-5 w-5 shrink-0 ${bad ? 'text-rose-600' : 'text-emerald-600'}`} />
-      <span className="font-semibold">
-        Your GSTR-1 for {periodLabel(x.period)}: due {new Date(x.row.due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-      </span>
-      <span className="text-muted-foreground">
-        {x.row.docs} documents{x.row.pulled.B2B ? `, ${x.row.onPortal} of ${x.row.b2b} found on the portal` : ', portal not checked yet'}
-        {bits.length ? `. ${bits.join(', ')}.` : '. No problems found.'}
-      </span>
-      <span className="ml-auto font-semibold text-primary">Open GSTR-1 Check →</span>
-    </button>
+    <div className="rounded-xl border p-4 space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="gst-period">Month</Label>
+          <select
+            id="gst-period"
+            value={period}
+            onChange={(e) => setPeriod(e.target.value)}
+            className="h-9 rounded-md border bg-background px-3 text-sm"
+          >
+            {recentPeriods(12).map((p) => (
+              <option key={p} value={p}>{periodLabel(p)}</option>
+            ))}
+          </select>
+        </div>
+        <Button onClick={() => pull('2b')} disabled={busy || !s.session.active}>
+          <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> Download GSTR-2B
+        </Button>
+        <Button variant="outline" onClick={() => pull('2a')} disabled={busy || !s.session.active}>
+          Download GSTR-2A
+        </Button>
+        <div className="ml-auto text-xs text-muted-foreground">
+          2B: {sum.periods2b.length ? sum.periods2b.map(periodLabel).join(', ') : 'none yet'}
+          <br />
+          2A: {sum.periods2a.length ? sum.periods2a.map(periodLabel).join(', ') : 'none yet'}
+        </div>
+      </div>
+      {!s.session.active && (
+        <p className="text-sm text-muted-foreground">
+          Log in to the GST portal first (one OTP to the registered mobile) in{' '}
+          <button className="text-primary hover:underline" onClick={goSettings}>GST Login & Settings</button>.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CreditsCard({ s }: { s: HubStatus }) {
+  const pct = s.credits.cap > 0 ? Math.min(100, (s.credits.liveThisMonth / s.credits.cap) * 100) : 100;
+  return (
+    <div className="rounded-xl border p-5 space-y-3 max-w-xl">
+      <h3 className="flex items-center gap-2 font-semibold"><Coins className="h-4 w-4" /> TaxPro credits</h3>
+      <div className="text-3xl font-bold">
+        {s.credits.liveThisMonth}
+        <span className="text-base font-normal text-muted-foreground"> / {s.credits.cap} live calls this month</span>
+      </div>
+      <div className="h-2 rounded-full bg-muted">
+        <div className={`h-2 rounded-full ${pct >= 80 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        The ERP stops itself at the cap so the trial credits can't run out by accident. Sandbox calls are free and not counted.
+      </p>
+    </div>
   );
 }
 

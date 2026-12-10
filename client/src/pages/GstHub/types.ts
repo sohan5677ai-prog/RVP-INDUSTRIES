@@ -94,8 +94,6 @@ export interface HubStatus {
   credits: { liveThisMonth: number; renewalsThisMonth?: number; totalCalls: number };
   recentCalls: ApiCall[];
   suggestedPeriod: string;
-  summary: Summary;
-  sales: SalesSummary;
 }
 
 // ── Phase B: sales side ─────────────────────────────────────────────────────

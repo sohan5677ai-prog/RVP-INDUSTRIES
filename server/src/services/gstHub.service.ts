@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { cached, isNow } from '../lib/computeCache.js';
 import { logger } from '../lib/logger.js';
 import { purchaseGst } from '../lib/calc.js';
 import { istCalendar, istEndOfDay } from '../lib/istDate.js';
@@ -204,7 +205,12 @@ async function loadPortalDocs() {
   return { docs, periods2b, periods2a };
 }
 
-export async function computeBills(now = new Date()) {
+/** Cached for a minute (cleared by any write; see lib/computeCache.ts) when asked about the present. */
+export function computeBills(now?: Date): ReturnType<typeof computeBillsFresh> {
+  return isNow(now) ? cached('gst:bills', () => computeBillsFresh(new Date())) : computeBillsFresh(now);
+}
+
+async function computeBillsFresh(now = new Date()) {
   const [cfg, stockIns, portal, ledger, reminders] = await Promise.all([
     getGstHubConfig(),
     prisma.stockIn.findMany({

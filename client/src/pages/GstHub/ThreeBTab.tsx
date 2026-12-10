@@ -109,7 +109,7 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
   });
 
   if (isLoading) return <div className="p-8 text-center text-sm text-muted-foreground">Working out the 3B… (this reads every month since April)</div>;
-  if (isError || !data) return <div className="rounded-lg border border-dashed p-8 text-center text-sm">{getErrorMessage(error)}</div>;
+  if (isError || !data) return <div className="rounded-2xl border border-dashed bg-card/50 p-8 text-center text-sm">{getErrorMessage(error)}</div>;
   const f = data.forecast;
   const pc = data.precheck;
   const late = data.daysLeft < 0;
@@ -190,9 +190,9 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
 
 function SetOffCard({ f }: { f: ThreeB['forecast'] }) {
   return (
-    <div className="space-y-3 rounded-xl border p-5">
+    <div className="glass rounded-2xl space-y-3 p-5">
       <h3 className="flex items-center gap-2 font-semibold"><Scale className="h-4 w-4" /> How the tax gets paid (smart set-off)</h3>
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="glass rounded-2xl overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -243,10 +243,10 @@ function PrecheckCard({ pc }: { pc: ThreeB['precheck'] }) {
     <TableCell className={`text-right whitespace-nowrap ${bad ? 'font-semibold text-rose-600' : ''}`}>{v ? rupees(v[h]) : <span className="text-muted-foreground">-</span>}</TableCell>
   );
   return (
-    <div className="space-y-3 rounded-xl border p-5">
+    <div className="glass rounded-2xl space-y-3 p-5">
       <h3 className="flex items-center gap-2 font-semibold"><ClipboardCheck className="h-4 w-4" /> 3B pre-check: books vs portal</h3>
       <p className="text-xs text-muted-foreground">Red = differs by more than ₹100. "-" = not downloaded yet.</p>
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="glass rounded-2xl overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -271,7 +271,7 @@ function PrecheckCard({ pc }: { pc: ThreeB['precheck'] }) {
 
 function BehindCard({ pc }: { pc: ThreeB['precheck'] }) {
   return (
-    <div className="space-y-3 rounded-xl border p-5">
+    <div className="glass rounded-2xl space-y-3 p-5">
       <h3 className="font-semibold">The invoices behind the differences</h3>
       <div className="grid gap-4 lg:grid-cols-3">
         <MiniList title="Sales to fix in GSTR-1" rows={pc.salesBehind.map((s) => ({ k: s.number, a: s.partyName, gst: s.gst, why: s.why }))} />
@@ -327,7 +327,7 @@ function Table5Card({ t5, period }: { t5: NonNullable<ThreeB['table5']>; period:
   const totalInter = t5.books.interState + (bad ? 0 : num(inter));
   const totalIntra = t5.books.intraState + (bad ? 0 : num(intra));
   return (
-    <div className="space-y-3 rounded-xl border p-5 text-sm">
+    <div className="glass rounded-2xl space-y-3 p-5 text-sm">
       <div>
         <h3 className="font-semibold">Table 5: exempt, nil-rated and non-GST inward supplies</h3>
         <p className="mt-1 text-muted-foreground">
@@ -335,7 +335,7 @@ function Table5Card({ t5, period }: { t5: NonNullable<ThreeB['table5']>; period:
           the month's total below - don't also enter those bills as Cut Bills, or they count twice.
         </p>
       </div>
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="glass rounded-2xl overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -397,7 +397,7 @@ function ApprovalCard({ data, period }: { data: ThreeB; period: string }) {
   });
   const changed = a && a.status !== 'FILED' && Math.round(a.figures.depositTotal) !== Math.round(data.forecast.depositTotal);
   return (
-    <div className="space-y-3 rounded-xl border p-5">
+    <div className="glass rounded-2xl space-y-3 p-5">
       <h3 className="flex items-center gap-2 font-semibold"><ClipboardCheck className="h-4 w-4" /> Approve before filing</h3>
       <p className="text-sm text-muted-foreground">
         Two-person rule: whoever prepares the 3B freezes these figures, an owner approves them, and only then is it filed on the portal (by your CA or
@@ -452,13 +452,13 @@ function ApprovalCard({ data, period }: { data: ThreeB; period: string }) {
 function HistoryCard({ data }: { data: ThreeB }) {
   if (!data.history.length) return null;
   return (
-    <details className="rounded-xl border p-5">
+    <details className="glass rounded-2xl p-5">
       <summary className="flex cursor-pointer items-center gap-2 font-semibold"><History className="h-4 w-4" /> How the credit carried in was worked out</summary>
       <p className="mt-2 text-sm text-muted-foreground">
         Starting from the credit brought into April 2026 ({rupees(data.openingApril)}), every month since is run through the same set-off from the
         books. Reading the portal balance replaces this estimate with the real figure.
       </p>
-      <div className="mt-3 overflow-x-auto rounded-lg border">
+      <div className="glass rounded-2xl mt-3 overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>

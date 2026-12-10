@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { StatCard } from '@/components/StatCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertTriangle, BellRing, BookOpen, CalendarCheck, CheckCircle2, CircleHelp, Clock, FileWarning, Plus, RefreshCw, Scale, Trash2 } from 'lucide-react';
@@ -107,7 +108,7 @@ export function CalendarTab() {
   });
 
   if (isLoading) return <div className="p-8 text-center text-sm text-muted-foreground">Building the filing calendar…</div>;
-  if (isError || !data) return <div className="rounded-lg border border-dashed p-8 text-center text-sm">{getErrorMessage(error)}</div>;
+  if (isError || !data) return <div className="rounded-2xl border border-dashed bg-card/50 p-8 text-center text-sm">{getErrorMessage(error)}</div>;
 
   const open = data.months.flatMap((m) => (['GSTR1', 'GSTR3B'] as const).filter((rt) => m[rt === 'GSTR1' ? 'gstr1' : 'gstr3b'].state === 'UNCONFIRMED').map((rt) => ({ returnType: rt, period: m.period })));
   const markAllOnTime = () => {
@@ -142,7 +143,7 @@ export function CalendarTab() {
 
       <MeterCard data={data} />
 
-      <div className="space-y-3 rounded-xl border p-5">
+      <div className="glass rounded-2xl space-y-3 p-5">
         <h3 className="flex items-center gap-2 font-semibold"><CalendarCheck className="h-4 w-4" /> Filing calendar {data.fy}</h3>
         {data.months.length === 0 ? (
           <div className="text-sm text-muted-foreground">No return months in this year yet.</div>
@@ -177,7 +178,7 @@ function MeterCard({ data }: { data: Compliance }) {
   const m = data.meter;
   if (m.total <= 0) {
     return (
-      <div className="flex items-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50/60 p-5 dark:bg-emerald-950/20">
+      <div className="flex items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/60 p-5 dark:bg-emerald-950/20">
         <CheckCircle2 className="h-6 w-6 text-emerald-600" />
         <div>
           <div className="font-semibold">Nothing overdue</div>
@@ -187,7 +188,7 @@ function MeterCard({ data }: { data: Compliance }) {
     );
   }
   return (
-    <div className="rounded-xl border border-rose-300 bg-rose-50/60 p-5 dark:bg-rose-950/20">
+    <div className="rounded-2xl border border-rose-300 bg-rose-50/60 p-5 dark:bg-rose-950/20">
       <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Running late cost, if these {m.returns} return(s) are really unfiled</div>
       <div className="mt-1 text-4xl font-bold text-rose-700">{rupees(m.total)}</div>
       <div className="mt-1 text-sm text-muted-foreground">
@@ -291,7 +292,7 @@ function RisksCard({ risks }: { risks: Risk[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? risks : risks.slice(0, RISKS_SHOWN);
   return (
-    <div className="space-y-3 rounded-xl border p-5">
+    <div className="glass rounded-2xl space-y-3 p-5">
       <h3 className="flex items-center gap-2 font-semibold"><BellRing className="h-4 w-4" /> Notice alarms</h3>
       <p className="text-xs text-muted-foreground">
         The portal does not let software read RVP's notices, so these are the situations that make the portal send one automatically: a return not filed
@@ -336,7 +337,7 @@ function NoticesCard({ notices, onAdd }: { notices: Notice[]; onAdd: () => void 
     onError: (e) => toast.error(getErrorMessage(e)),
   });
   return (
-    <div className="space-y-3 rounded-xl border p-5">
+    <div className="glass rounded-2xl space-y-3 p-5">
       <div className="flex items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 font-semibold"><FileWarning className="h-4 w-4" /> Notices received</h3>
         <Button size="sm" onClick={onAdd}><Plus className="h-4 w-4" /> Log a notice</Button>
@@ -346,7 +347,7 @@ function NoticesCard({ notices, onAdd }: { notices: Notice[]; onAdd: () => void 
           No notices logged. When one arrives (by email, SMS or on the portal under Services → User Services → View Notices and Orders), log it here and the Hub reminds you before the reply date.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -500,7 +501,7 @@ export function LedgersTab({ sessionActive, goSettings }: { sessionActive: boole
   });
 
   if (isLoading) return <div className="p-8 text-center text-sm text-muted-foreground">Reading the GST accounts…</div>;
-  if (isError || !data) return <div className="rounded-lg border border-dashed p-8 text-center text-sm">{getErrorMessage(error)}</div>;
+  if (isError || !data) return <div className="rounded-2xl border border-dashed bg-card/50 p-8 text-center text-sm">{getErrorMessage(error)}</div>;
 
   const off = (a: number, b: number | null) => b !== null && Math.abs(a - b) > 100;
   const hasPortal = !!(data.portal.at.cash || data.portal.at.itc || data.portal.at.tax);
@@ -526,7 +527,7 @@ export function LedgersTab({ sessionActive, goSettings }: { sessionActive: boole
       </div>
 
       {data.findings.length > 0 && (
-        <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/60 p-5 dark:bg-amber-950/20">
+        <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50/60 p-5 dark:bg-amber-950/20">
           <h3 className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4 text-amber-600" /> What doesn't match</h3>
           <ul className="space-y-2 text-sm">
             {data.findings.map((f) => <li key={f}>• {f}</li>)}
@@ -535,19 +536,19 @@ export function LedgersTab({ sessionActive, goSettings }: { sessionActive: boole
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat icon={<BookOpen className="h-4 w-4" />} label={`Books: ${data.books.payable.code} ${data.books.payable.name ?? ''}`} value={rupees(data.books.payable.balance)} sub="GST payable as the books see it" />
-        <Stat icon={<BookOpen className="h-4 w-4" />} label={`Books: ${data.books.itc.code} ${data.books.itc.name ?? ''}`} value={rupees(data.books.itc.balance)} sub="Input credit as the books see it" />
-        <Stat icon={<Scale className="h-4 w-4" />} label="Portal: credit ledger balance" value={data.portal.itcClosing ? rupees(sum(data.portal.itcClosing)) : '-'} sub={data.portal.at.itc ? `read ${shortDate(data.portal.at.itc)}` : 'not read yet'} />
-        <Stat icon={<Scale className="h-4 w-4" />} label="Portal: cash ledger balance" value={data.portal.cashClosing ? rupees(sum(data.portal.cashClosing)) : '-'} sub={data.portal.at.cash ? `read ${shortDate(data.portal.at.cash)}` : 'not read yet'} />
+        <Stat icon={BookOpen} tone="amber" label={`Books: ${data.books.payable.code} ${data.books.payable.name ?? ''}`} value={rupees(data.books.payable.balance)} sub="GST payable as the books see it" />
+        <Stat icon={BookOpen} tone="forest" label={`Books: ${data.books.itc.code} ${data.books.itc.name ?? ''}`} value={rupees(data.books.itc.balance)} sub="Input credit as the books see it" />
+        <Stat icon={Scale} tone="gold" label="Portal: credit ledger balance" value={data.portal.itcClosing ? rupees(sum(data.portal.itcClosing)) : '-'} sub={data.portal.at.itc ? `read ${shortDate(data.portal.at.itc)}` : 'not read yet'} />
+        <Stat icon={Scale} tone="taupe" label="Portal: cash ledger balance" value={data.portal.cashClosing ? rupees(sum(data.portal.cashClosing)) : '-'} sub={data.portal.at.cash ? `read ${shortDate(data.portal.at.cash)}` : 'not read yet'} />
       </div>
 
-      <div className="space-y-3 rounded-xl border p-5">
+      <div className="glass rounded-2xl space-y-3 p-5">
         <h3 className="font-semibold">Month by month</h3>
         <p className="text-xs text-muted-foreground">
           "Accounts" = journal entries in 20220 / 12040. "GST report" = Reports → Taxes (what the 3B tab uses). Red = more than ₹100 apart.
           {!hasPortal && ' Portal columns fill in after "Read portal ledgers".'}
         </p>
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -588,14 +589,8 @@ export function LedgersTab({ sessionActive, goSettings }: { sessionActive: boole
   );
 }
 
-function Stat({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: string; sub: string }) {
-  return (
-    <div className="rounded-xl border p-4">
-      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{icon} <span className="truncate">{label}</span></div>
-      <div className="mt-1 text-2xl font-bold">{value}</div>
-      <div className="text-xs text-muted-foreground">{sub}</div>
-    </div>
-  );
+function Stat({ icon, label, value, sub, tone }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; sub: string; tone?: 'amber' | 'forest' | 'taupe' | 'gold' }) {
+  return <StatCard label={label} value={value} hint={sub} icon={icon} tone={tone} />;
 }
 
 function Num({ v, bad, border }: { v: number | null; bad?: boolean; border?: boolean }) {

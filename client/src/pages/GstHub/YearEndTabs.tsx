@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { StatCard } from '@/components/StatCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Hourglass, RefreshCw, TrendingDown } from 'lucide-react';
@@ -22,7 +23,7 @@ function Loading({ text }: { text: string }) {
   return <div className="p-8 text-center text-sm text-muted-foreground">{text}</div>;
 }
 function Failed({ error }: { error: unknown }) {
-  return <div className="rounded-lg border border-dashed p-8 text-center text-sm">{getErrorMessage(error)}</div>;
+  return <div className="rounded-2xl border border-dashed bg-card/50 p-8 text-center text-sm">{getErrorMessage(error)}</div>;
 }
 
 // ── #19 GSTR-9 draft ────────────────────────────────────────────────────────
@@ -155,7 +156,7 @@ export function Gstr9Tab({ sessionActive, goSettings }: { sessionActive: boolean
       </div>
 
       {data.warnings.length > 0 && (
-        <ul className="space-y-1 rounded-xl border border-amber-300 bg-amber-50/60 p-4 text-sm dark:bg-amber-950/20">
+        <ul className="space-y-1 rounded-2xl border border-amber-300 bg-amber-50/60 p-4 text-sm dark:bg-amber-950/20">
           {data.warnings.map((w) => (
             <li key={w} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /> {w}</li>
           ))}
@@ -178,9 +179,9 @@ export function Gstr9Tab({ sessionActive, goSettings }: { sessionActive: boolean
 function TaxTable({ title, rows, withValue }: { title: string; rows: TaxRow[]; withValue?: boolean }) {
   const anyPortal = rows.some((r) => r.portal);
   return (
-    <div className="space-y-3 rounded-xl border p-5">
+    <div className="glass rounded-2xl space-y-3 p-5">
       <h3 className="flex items-center gap-2 font-semibold"><FileSpreadsheet className="h-4 w-4" /> {title}</h3>
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="glass rounded-2xl overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -219,10 +220,10 @@ function TaxTable({ title, rows, withValue }: { title: string; rows: TaxRow[]; w
 function PaidTable({ rows }: { rows: PaidRow[] }) {
   const anyPortal = rows.some((r) => r.portal);
   return (
-    <div className="space-y-3 rounded-xl border p-5">
+    <div className="glass rounded-2xl space-y-3 p-5">
       <h3 className="flex items-center gap-2 font-semibold"><FileSpreadsheet className="h-4 w-4" /> Table 9 · Tax paid during the year</h3>
       <p className="text-xs text-muted-foreground">Each month's tax, paid first from credit in the legal order and the rest in cash, the way the 3B tab works it out.</p>
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="glass rounded-2xl overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -265,9 +266,9 @@ function PaidTable({ rows }: { rows: PaidRow[] }) {
 
 function HsnTable({ rows }: { rows: HsnRow[] }) {
   return (
-    <div className="space-y-3 rounded-xl border p-5">
+    <div className="glass rounded-2xl space-y-3 p-5">
       <h3 className="flex items-center gap-2 font-semibold"><FileSpreadsheet className="h-4 w-4" /> Table 17 · Sales by HSN code</h3>
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="glass rounded-2xl overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -337,7 +338,7 @@ export function CreditLostTab() {
       {t.lost > 0 && !data.deadlinePassed && <div className="text-sm text-rose-700">{rupees(t.lost)} is already lost: bills the portal marks as "credit not available".</div>}
       {t.over180 > 0 && <div className="text-sm text-muted-foreground">{rupees(t.over180)} more must be reversed for bills unpaid after 180 days; it comes back once you pay.</div>}
 
-      <div className="overflow-x-auto rounded-xl border">
+      <div className="glass rounded-2xl overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -376,14 +377,8 @@ export function CreditLostTab() {
 }
 
 function Big({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: 'good' | 'bad' | 'warn' }) {
-  const color = tone === 'good' ? 'text-emerald-700' : tone === 'bad' ? 'text-rose-700' : tone === 'warn' ? 'text-amber-700' : '';
-  return (
-    <div className="rounded-xl border p-4">
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className={`mt-1 text-2xl font-bold ${color}`}>{value}</div>
-      <div className="text-xs text-muted-foreground">{sub}</div>
-    </div>
-  );
+  const t = tone === 'good' ? 'forest' : tone === 'bad' ? 'rose' : tone === 'warn' ? 'gold' : 'amber';
+  return <StatCard label={label} value={value} hint={sub} tone={t} />;
 }
 
 // ── #21 Last date to claim ──────────────────────────────────────────────────
@@ -428,7 +423,7 @@ export function ClaimTab() {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {data.byFy.length === 0 ? (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50/60 p-5 dark:bg-emerald-950/20">
+          <div className="flex items-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50/60 p-5 dark:bg-emerald-950/20">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" /> Every bill's credit is in GSTR-2B.
           </div>
         ) : (
@@ -443,7 +438,7 @@ export function ClaimTab() {
       </div>
 
       {statuses.length > 0 && (
-        <div className="space-y-2 rounded-xl border p-5">
+        <div className="glass rounded-2xl space-y-2 p-5">
           <h3 className="flex items-center gap-2 font-semibold"><TrendingDown className="h-4 w-4" /> What is holding it up</h3>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant={filter === 'ALL' ? 'default' : 'outline'} onClick={() => setFilter('ALL')}>All ({data.rows.length})</Button>
@@ -460,7 +455,7 @@ export function ClaimTab() {
       )}
 
       {rows.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>

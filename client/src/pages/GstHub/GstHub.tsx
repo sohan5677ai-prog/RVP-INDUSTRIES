@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { BillsTab, ChaserTab, EarlyWarningTab, Explainer, HoldbackTab, ItcAgeTab, MismatchTab, SuppliersTab } from './GstHubTabs';
+import { useBills, BillsTab, ChaserTab, EarlyWarningTab, Explainer, HoldbackTab, ItcAgeTab, MismatchTab, SuppliersTab } from './GstHubTabs';
 import { BuyersTab, SalesCheckTab } from './SalesTabs';
 import { ThreeBTab } from './ThreeBTab';
 import GstReport from '@/pages/Reports/GstReport';
@@ -165,9 +165,7 @@ export default function GstHubPage() {
       {section.key === 'gstr2' && s && (
         <PortalDownloadBar s={s} period={period} setPeriod={setPeriod} pull={(k) => pull.mutate(k)} busy={pull.isPending} goSettings={goSettings} />
       )}
-      {section.key === 'health' && s && s.summary.noGstin.count > 0 && (
-        <NoGstinWarning s={s} onFix={() => setParams({ view: 'suppliers' })} />
-      )}
+      {section.key === 'health' && <NoGstinWarning onFix={() => setParams({ view: 'suppliers' })} />}
 
       {views.length > 0 ? (
         <Tabs value={view} onValueChange={(v) => setParams({ view: v })} className="space-y-6">
@@ -197,10 +195,11 @@ function SessionBadge({ s, onClick }: { s: HubStatus; onClick: () => void }) {
   );
 }
 
-function NoGstinWarning({ s, onFix }: { s: HubStatus; onFix: () => void }) {
-  const sum = s.summary;
+function NoGstinWarning({ onFix }: { onFix: () => void }) {
+  const sum = useBills().data?.summary;
+  if (!sum || sum.noGstin.count === 0) return null;
   return (
-    <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm dark:bg-amber-950/30">
+    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm dark:bg-amber-950/30">
       <div className="flex items-start gap-2">
         <UserX className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <div>
@@ -221,9 +220,9 @@ function PortalDownloadBar({
 }: {
   s: HubStatus; period: string; setPeriod: (p: string) => void; pull: (k: '2b' | '2a') => void; busy: boolean; goSettings: () => void;
 }) {
-  const sum = s.summary;
+  const sum = useBills().data?.summary ?? { periods2b: [] as string[], periods2a: [] as string[] };
   return (
-    <div className="rounded-xl border p-4 space-y-3">
+    <div className="glass rounded-2xl p-4 space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="gst-period">Month</Label>
@@ -263,7 +262,7 @@ function PortalDownloadBar({
 function CreditsCard({ s }: { s: HubStatus }) {
   const renewals = s.credits.renewalsThisMonth ?? 0;
   return (
-    <div className="rounded-xl border p-5 space-y-2 max-w-xl">
+    <div className="glass rounded-2xl p-5 space-y-2 max-w-xl">
       <h3 className="flex items-center gap-2 font-semibold"><Coins className="h-4 w-4" /> TaxPro usage</h3>
       <div className="text-3xl font-bold">
         {s.credits.liveThisMonth + renewals}
@@ -319,7 +318,7 @@ function SettingsTab({ s }: { s: HubStatus }) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <div className="space-y-4 rounded-xl border p-5">
+      <div className="glass rounded-2xl space-y-4 p-5">
         <h3 className="flex items-center gap-2 font-semibold"><KeyRound className="h-4 w-4" /> GST portal login</h3>
         {!s.company.aspSet && (
           <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm dark:bg-rose-950/30">
@@ -391,7 +390,7 @@ function SettingsTab({ s }: { s: HubStatus }) {
         </div>
       </div>
 
-      <div className="space-y-4 rounded-xl border p-5">
+      <div className="glass rounded-2xl space-y-4 p-5">
         <h3 className="font-semibold">Automations</h3>
         <Explainer>All are off by default because each one uses credits or sends WhatsApp messages. The automatic downloads need the portal to be logged in at that time. If it isn't, the owners get a WhatsApp asking them to log in.</Explainer>
         {toggle('auto2bEnabled', 'Download GSTR-2B on the 14th', 'Last month\'s 2B, then a WhatsApp summary to the owners.')}
@@ -424,12 +423,12 @@ function SettingsTab({ s }: { s: HubStatus }) {
         </div>
       </div>
 
-      <div className="space-y-3 rounded-xl border p-5 lg:col-span-2">
+      <div className="glass rounded-2xl space-y-3 p-5 lg:col-span-2">
         <h3 className="font-semibold">Recent GST portal calls ({s.credits.totalCalls} total)</h3>
         {s.recentCalls.length === 0 ? (
           <p className="text-sm text-muted-foreground">No calls yet.</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="glass rounded-2xl overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>

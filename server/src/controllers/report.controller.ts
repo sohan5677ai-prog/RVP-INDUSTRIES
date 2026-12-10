@@ -51,8 +51,98 @@ function stateCodeFromGstin(gstin: string | null | undefined): string | null {
 // ── GST report ───────────────────────────────────────────────────────────────
 export async function getGstReport(req: Request, res: Response) {
   const { from, to } = resolvePeriod(req);
+  const GST_PURCHASES_START = new Date('2026-04-01T00:00:00.000Z');
 
-  const company = await prisma.companyProfile.findUnique({ where: { id: 'default' } });
+  // Every read below is independent; run them together (one round trip each
+  // to the database instead of a dozen in a row).
+  const [companyRow, dispatchRows, creditNoteRows, debitNoteRows, stockInRows, fixedContractRows, cutBillRows, nilCutBillRows, priorStockInRows, priorDispatchRows, priorCreditNoteRows, priorDebitNoteRows, priorCutBillRows] = await Promise.all([
+    prisma.companyProfile.findUnique({ where: { id: 'default' } }),
+    prisma.saleDispatch.findMany({
+      where: {
+        gstAmount: { gt: 0 },
+        OR: [
+          { invoiceDate: { gte: from, lte: to } },
+          { AND: [{ invoiceDate: null }, { dispatchDate: { gte: from, lte: to } }] },
+        ],
+      },
+      include: { saleOrder: { include: { buyer: true } } },
+      orderBy: { dispatchDate: 'asc' },
+    }),
+    prisma.creditNote.findMany({
+      where: { status: 'ISSUED', noteDate: { gte: from, lte: to } },
+      include: { party: true },
+      orderBy: { noteDate: 'asc' },
+    }),
+    prisma.debitNote.findMany({
+      where: { status: 'ISSUED', noteDate: { gte: from, lte: to } },
+      include: { party: true },
+      orderBy: { noteDate: 'asc' },
+    }),
+    prisma.stockIn.findMany({
+            where: {
+              arrivalDate: { gte: from < GST_PURCHASES_START ? GST_PURCHASES_START : from, lte: to },
+              purchaseOrder: { hasGst: true },
+            },
+            include: { purchaseOrder: { include: { party: true } } },
+            orderBy: { arrivalDate: 'asc' },
+          }),
+    prisma.unfixedContract.findMany({
+      where: { status: 'FIXED', upliftGst: { gt: 0 } },
+      select: {
+        id: true, contractNo: true, fixDate: true, suppInvoiceDate: true, suppInvoiceNo: true,
+        fixedNetKg: true, finalRate: true, upliftGst: true,
+        party: { select: { name: true, gstin: true, state: true } },
+      },
+    }),
+    prisma.cutBill.findMany({
+            where: {
+              status: 'ACTIVE',
+              gstAmount: { gt: 0 },
+              billDate: { gte: from < GST_PURCHASES_START ? GST_PURCHASES_START : from, lte: to },
+            },
+            orderBy: { billDate: 'asc' },
+          }),
+    prisma.cutBill.findMany({
+      where: { status: 'ACTIVE', gstAmount: 0, billDate: { gte: from, lte: to } },
+      orderBy: [{ billDate: 'asc' }, { billSerial: 'asc' }],
+    }),
+    prisma.stockIn.findMany({
+            where: {
+              arrivalDate: { gte: GST_PURCHASES_START, lt: from },
+              purchaseOrder: { hasGst: true },
+            },
+            // Everything before the period, read only to total the GST on it.
+            select: {
+              billingWeightKg: true,
+              billingRatePerKg: true,
+              purchaseOrder: { select: { pricePerKg: true } },
+            },
+          }),
+    prisma.saleDispatch.findMany({
+      where: {
+        gstAmount: { gt: 0 },
+        OR: [
+          { invoiceDate: { lt: from } },
+          { AND: [{ invoiceDate: null }, { dispatchDate: { lt: from } }] },
+        ],
+      },
+      select: { gstAmount: true },
+    }),
+    prisma.creditNote.findMany({
+      where: { status: 'ISSUED', noteDate: { lt: from } },
+      select: { gstAmount: true },
+    }),
+    prisma.debitNote.findMany({
+      where: { status: 'ISSUED', noteDate: { lt: from } },
+      select: { gstAmount: true },
+    }),
+    prisma.cutBill.findMany({
+            where: { status: 'ACTIVE', gstAmount: { gt: 0 }, billDate: { gte: GST_PURCHASES_START, lt: from } },
+            select: { gstAmount: true },
+          }),
+  ]);
+
+  const company = companyRow;
   const homeStateCode = company?.stateCode ?? null;
 
   // Whether a supply is intra-state (CGST+SGST) or inter-state (IGST). We bill
@@ -71,17 +161,7 @@ export async function getGstReport(req: Request, res: Response) {
 
   // ── Output tax: GST charged on our sale invoices. Reported on the invoice
   //    date (falls back to dispatch date for not-yet-invoiced shipments). ──────
-  const dispatches = await prisma.saleDispatch.findMany({
-    where: {
-      gstAmount: { gt: 0 },
-      OR: [
-        { invoiceDate: { gte: from, lte: to } },
-        { AND: [{ invoiceDate: null }, { dispatchDate: { gte: from, lte: to } }] },
-      ],
-    },
-    include: { saleOrder: { include: { buyer: true } } },
-    orderBy: { dispatchDate: 'asc' },
-  });
+  const dispatches = dispatchRows;
 
   const salesLines = dispatches.map((d) => {
     const rate = Number(d.saleOrder.ratePerKg);
@@ -108,16 +188,8 @@ export async function getGstReport(req: Request, res: Response) {
   });
 
   // Credit/Debit notes adjust output tax already reported: CN reduces, DN raises.
-  const creditNotes = await prisma.creditNote.findMany({
-    where: { status: 'ISSUED', noteDate: { gte: from, lte: to } },
-    include: { party: true },
-    orderBy: { noteDate: 'asc' },
-  });
-  const debitNotes = await prisma.debitNote.findMany({
-    where: { status: 'ISSUED', noteDate: { gte: from, lte: to } },
-    include: { party: true },
-    orderBy: { noteDate: 'asc' },
-  });
+  const creditNotes = creditNoteRows;
+  const debitNotes = debitNoteRows;
 
   const mapNote = (n: (typeof creditNotes)[number]) => {
     const gst = r2(Number(n.gstAmount));
@@ -146,19 +218,11 @@ export async function getGstReport(req: Request, res: Response) {
   //    price), the same basis the purchase statement / verification uses.
   //    Statutory purchase GST tracking in ERP starts from FY 2026-27 (1 Apr 2026);
   //    FY 2025-26 carries forward the fixed closing ITC of 11,01,878 via openingItc. ──
-  const GST_PURCHASES_START = new Date('2026-04-01T00:00:00.000Z');
 
   const stockIns =
     to < GST_PURCHASES_START
       ? []
-      : await prisma.stockIn.findMany({
-          where: {
-            arrivalDate: { gte: from < GST_PURCHASES_START ? GST_PURCHASES_START : from, lte: to },
-            purchaseOrder: { hasGst: true },
-          },
-          include: { purchaseOrder: { include: { party: true } } },
-          orderBy: { arrivalDate: 'asc' },
-        });
+      : stockInRows;
 
   const purchaseLines = stockIns.map((s) => {
     // Claiming ITC on the PO price when the invoice was raised at a lower base
@@ -196,14 +260,7 @@ export async function getGstReport(req: Request, res: Response) {
   //    party's supplementary invoice date, else the fix date. The taxable value
   //    is backed out of the GST at 5% because the GST can be edited at fixing. ──
   const suppTaxDate = (c: { suppInvoiceDate: Date | null; fixDate: Date | null }) => c.suppInvoiceDate ?? c.fixDate;
-  const fixedWithGst = await prisma.unfixedContract.findMany({
-    where: { status: 'FIXED', upliftGst: { gt: 0 } },
-    select: {
-      id: true, contractNo: true, fixDate: true, suppInvoiceDate: true, suppInvoiceNo: true,
-      fixedNetKg: true, finalRate: true, upliftGst: true,
-      party: { select: { name: true, gstin: true, state: true } },
-    },
-  });
+  const fixedWithGst = fixedContractRows;
   const suppLines = fixedWithGst
     .filter((c) => {
       const d = suppTaxDate(c);
@@ -241,14 +298,7 @@ export async function getGstReport(req: Request, res: Response) {
   const cutBills =
     to < GST_PURCHASES_START
       ? []
-      : await prisma.cutBill.findMany({
-          where: {
-            status: 'ACTIVE',
-            gstAmount: { gt: 0 },
-            billDate: { gte: from < GST_PURCHASES_START ? GST_PURCHASES_START : from, lte: to },
-          },
-          orderBy: { billDate: 'asc' },
-        });
+      : cutBillRows;
   for (const b of cutBills) {
     const gst = r2(Number(b.gstAmount));
     const intra = !!homeStateCode && String(b.farmerStateCode).padStart(2, '0') === homeStateCode;
@@ -278,10 +328,7 @@ export async function getGstReport(req: Request, res: Response) {
   // ── Nil-rated inward supplies: Cut Bills on farmer produce carry no GST, so
   //    they add no credit - but GSTR-3B table 5 asks for their value, split by
   //    inter-state / intra-state. ─────────────────────────────────────────────
-  const nilCutBills = await prisma.cutBill.findMany({
-    where: { status: 'ACTIVE', gstAmount: 0, billDate: { gte: from, lte: to } },
-    orderBy: [{ billDate: 'asc' }, { billSerial: 'asc' }],
-  });
+  const nilCutBills = nilCutBillRows;
   const nilLines = nilCutBills.map((b) => ({
     id: b.id,
     date: b.billDate.toISOString(),
@@ -306,18 +353,7 @@ export async function getGstReport(req: Request, res: Response) {
   const priorStockIns =
     from <= GST_PURCHASES_START
       ? []
-      : await prisma.stockIn.findMany({
-          where: {
-            arrivalDate: { gte: GST_PURCHASES_START, lt: from },
-            purchaseOrder: { hasGst: true },
-          },
-          // Everything before the period, read only to total the GST on it.
-          select: {
-            billingWeightKg: true,
-            billingRatePerKg: true,
-            purchaseOrder: { select: { pricePerKg: true } },
-          },
-        });
+      : priorStockInRows;
   const priorPurchasesGst = sum(priorStockIns, (s) => {
     const { amount: gst } = purchaseGst({
       hasGst: true,
@@ -333,28 +369,13 @@ export async function getGstReport(req: Request, res: Response) {
   // alone rather than hydrating the whole SaleDispatch each time a GST return
   // is opened. (A DB-side _sum would change the float accumulation order, and
   // `sum` below rounds once at the end, so the reduce stays.)
-  const priorDispatches = await prisma.saleDispatch.findMany({
-    where: {
-      gstAmount: { gt: 0 },
-      OR: [
-        { invoiceDate: { lt: from } },
-        { AND: [{ invoiceDate: null }, { dispatchDate: { lt: from } }] },
-      ],
-    },
-    select: { gstAmount: true },
-  });
+  const priorDispatches = priorDispatchRows;
   const priorDispatchesGst = sum(priorDispatches, (d) => Number(d.gstAmount));
 
-  const priorCreditNotes = await prisma.creditNote.findMany({
-    where: { status: 'ISSUED', noteDate: { lt: from } },
-    select: { gstAmount: true },
-  });
+  const priorCreditNotes = priorCreditNoteRows;
   const priorCnGst = sum(priorCreditNotes, (n) => Number(n.gstAmount));
 
-  const priorDebitNotes = await prisma.debitNote.findMany({
-    where: { status: 'ISSUED', noteDate: { lt: from } },
-    select: { gstAmount: true },
-  });
+  const priorDebitNotes = priorDebitNoteRows;
   const priorDnGst = sum(priorDebitNotes, (n) => Number(n.gstAmount));
 
   // The business operations and opening ITC start from FY 2025-26 (Apr 2025 onwards).
@@ -364,10 +385,7 @@ export async function getGstReport(req: Request, res: Response) {
   const priorCutBills =
     from <= GST_PURCHASES_START
       ? []
-      : await prisma.cutBill.findMany({
-          where: { status: 'ACTIVE', gstAmount: { gt: 0 }, billDate: { gte: GST_PURCHASES_START, lt: from } },
-          select: { gstAmount: true },
-        });
+      : priorCutBillRows;
   const priorCutBillGst = sum(priorCutBills, (b) => Number(b.gstAmount));
   const priorTotalItc = r2(baseOpeningItc + priorPurchasesGst + priorSuppGst + priorCutBillGst);
   const priorNetOutput = r2(priorDispatchesGst + priorDnGst - priorCnGst);

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { StatCard } from '@/components/StatCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { MessageCircle, Send, RefreshCw, Search as SearchIcon, ShieldCheck, Check } from 'lucide-react';
@@ -33,11 +34,11 @@ export function StatusPill({ s }: { s: BillStatus }) {
 }
 
 export function Explainer({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground leading-relaxed">{children}</div>;
+  return <div className="rounded-2xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground leading-relaxed">{children}</div>;
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">{children}</div>;
+  return <div className="rounded-2xl border border-dashed bg-card/50 p-8 text-center text-sm text-muted-foreground">{children}</div>;
 }
 
 function Loading() {
@@ -137,7 +138,7 @@ export function BillsTab() {
       {rows.length === 0 ? (
         <Empty>No bills in this view.</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -265,7 +266,7 @@ export function ChaserTab() {
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
           {data!.groups.map((g) => (
-            <div key={g.partyId} className="rounded-xl border p-4 space-y-3">
+            <div key={g.partyId} className="glass rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-semibold">{g.partyName}</div>
@@ -297,7 +298,7 @@ export function ChaserTab() {
       {(data?.history.length ?? 0) > 0 && (
         <div className="space-y-2">
           <h3 className="font-semibold">Reminder history</h3>
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="glass rounded-2xl overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -347,7 +348,7 @@ export function HoldbackTab() {
       {(data?.parties.length ?? 0) === 0 ? (
         <Empty>Nothing on hold. Every checked bill is in your GSTR-2B.</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -394,7 +395,7 @@ export function ItcAgeTab({ warnDays }: { warnDays: number }) {
       {rows.length === 0 ? (
         <Empty>No unpaid GST bill is near 180 days. All good.</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -488,7 +489,7 @@ export function SuppliersTab() {
       {list.length === 0 ? (
         <Empty>No GST purchase bills yet.</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -576,17 +577,11 @@ export function EarlyWarningTab({ onDownload2a, busy, period }: { onDownload2a: 
         </span>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border p-4">
-          <div className="text-sm text-muted-foreground">Already filed</div>
-          <div className="text-2xl font-bold text-emerald-700">{filed.length} bill(s) · {rupees(filed.reduce((a, b) => a + b.gst, 0))}</div>
-        </div>
-        <div className="rounded-xl border p-4">
-          <div className="text-sm text-muted-foreground">Not filed yet</div>
-          <div className="text-2xl font-bold text-orange-600">{waiting.length} bill(s) · {rupees(waiting.reduce((a, b) => a + b.gst, 0))}</div>
-        </div>
+        <StatCard label="Already filed" tone="forest" value={rupees(filed.reduce((a, b) => a + b.gst, 0))} hint={`${filed.length} bill(s)`} />
+        <StatCard label="Not filed yet" tone="clay" value={rupees(waiting.reduce((a, b) => a + b.gst, 0))} hint={`${waiting.length} bill(s)`} />
       </div>
       {waiting.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -631,7 +626,7 @@ export function MismatchTab() {
         {flagged.length === 0 ? (
           <Empty>No differences found.</Empty>
         ) : (
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="glass rounded-2xl overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -676,7 +671,7 @@ export function MismatchTab() {
         {(data?.unbooked.length ?? 0) === 0 ? (
           <Empty>Every 2B invoice matches a purchase in the ERP.</Empty>
         ) : (
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="glass rounded-2xl overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>

@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { StatCard } from '@/components/StatCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, CheckCircle2, Clock, CloudUpload, FileSearch, RefreshCw, XCircle, Zap } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, CloudUpload, FileSearch, RefreshCw, XCircle, Zap, UploadCloud, Users, IndianRupee } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { rupees as rupeesRaw, shortDate } from '@/lib/format';
 import { Button } from '@/components/ui/button';
@@ -116,7 +117,7 @@ export function Gstr1UploadTab({ goSettings }: { goSettings: () => void }) {
       </div>
 
       {isLoading && <div className="p-8 text-center text-sm text-muted-foreground">Building GSTR-1 from the books…</div>}
-      {isError && <div className="rounded-xl border p-6 text-sm text-rose-600">{getErrorMessage(error)}</div>}
+      {isError && <div className="glass rounded-2xl p-6 text-sm text-rose-600">{getErrorMessage(error)}</div>}
 
       {data && (
         <>
@@ -138,23 +139,23 @@ export function Gstr1UploadTab({ goSettings }: { goSettings: () => void }) {
           )}
 
           {data.blockers.length > 0 && (
-            <div className="space-y-1 rounded-xl border border-rose-300 bg-rose-50/60 p-4 text-sm dark:bg-rose-950/20">
+            <div className="space-y-1 rounded-2xl border border-rose-300 bg-rose-50/60 p-4 text-sm dark:bg-rose-950/20">
               <div className="flex items-center gap-2 font-semibold text-rose-700 dark:text-rose-400"><AlertTriangle className="h-4 w-4" /> Fix these before uploading</div>
               <ul className="ml-6 list-disc space-y-0.5">{data.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
             </div>
           )}
           {data.warnings.length > 0 && (
-            <div className="space-y-1 rounded-xl border border-amber-300 bg-amber-50/60 p-4 text-sm dark:bg-amber-950/20">
+            <div className="space-y-1 rounded-2xl border border-amber-300 bg-amber-50/60 p-4 text-sm dark:bg-amber-950/20">
               <div className="font-semibold">Worth a look</div>
               <ul className="ml-6 list-disc space-y-0.5">{data.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
             </div>
           )}
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Tile label="Already on portal" value={`${data.counts.eInvoiced} invoices`} hint="Have an e-invoice: the portal added them" />
-            <Tile label="ERP uploads" value={`${data.counts.b2b} invoices · ${data.counts.cdnr} notes`} hint="B2B without e-invoice, credit/debit notes" />
-            <Tile label="B2C & nil" value={`${data.counts.b2cs} B2C · ${data.counts.nil} nil lines`} hint="Unregistered and exempt sales, as totals" />
-            <Tile label="Month total" value={rupees(data.totals.taxable)} hint={`GST ${rupees(data.totals.tax)}${data.counts.cancelled ? ` · ${data.counts.cancelled} cancelled` : ''}`} />
+            <Tile icon={CheckCircle2} tone="forest" label="Already on portal (docs)" value={String(data.counts.eInvoiced)} hint="e-invoiced: the portal adds these" />
+            <Tile icon={UploadCloud} tone="amber" label="ERP uploads (docs)" value={String(data.counts.b2b + data.counts.cdnr)} hint={`${data.counts.b2b} invoices, ${data.counts.cdnr} notes`} />
+            <Tile icon={Users} tone="gold" label="B2C & nil (lines)" value={String(data.counts.b2cs + data.counts.nil)} hint={`${data.counts.b2cs} B2C, ${data.counts.nil} nil/exempt lines`} />
+            <Tile icon={IndianRupee} tone="taupe" label="Month total" value={rupees(data.totals.taxable)} hint={`GST ${rupees(data.totals.tax)}${data.counts.cancelled ? ` · ${data.counts.cancelled} cancelled` : ''}`} />
           </div>
 
           <HsnTable title="Table 12 · HSN summary, B2B (to registered buyers)" rows={data.hsnB2b} />
@@ -163,7 +164,7 @@ export function Gstr1UploadTab({ goSettings }: { goSettings: () => void }) {
           {data.b2bManual.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-semibold">B2B invoices without an e-invoice ({data.b2bManual.length}), uploaded by the ERP</h3>
-              <div className="overflow-x-auto rounded-xl border">
+              <div className="glass rounded-2xl overflow-x-auto">
                 <Table>
                   <TableHeader><TableRow><TableHead>Invoice</TableHead><TableHead>Date</TableHead><TableHead>Buyer</TableHead><TableHead>GSTIN</TableHead><TableHead className="text-right">Taxable</TableHead><TableHead className="text-right">GST</TableHead></TableRow></TableHeader>
                   <TableBody>
@@ -188,7 +189,7 @@ export function Gstr1UploadTab({ goSettings }: { goSettings: () => void }) {
             {data.docTable.length === 0 ? (
               <p className="text-sm text-muted-foreground">No documents this month.</p>
             ) : (
-              <div className="overflow-x-auto rounded-xl border">
+              <div className="glass rounded-2xl overflow-x-auto">
                 <Table>
                   <TableHeader><TableRow><TableHead>Type</TableHead><TableHead>From</TableHead><TableHead>To</TableHead><TableHead className="text-right">Total</TableHead><TableHead className="text-right">Cancelled</TableHead><TableHead className="text-right">Net issued</TableHead></TableRow></TableHeader>
                   <TableBody>
@@ -213,14 +214,8 @@ export function Gstr1UploadTab({ goSettings }: { goSettings: () => void }) {
   );
 }
 
-function Tile({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return (
-    <div className="rounded-xl border p-4">
-      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-1 text-xl font-bold">{value}</div>
-      <div className="text-xs text-muted-foreground">{hint}</div>
-    </div>
-  );
+function Tile({ label, value, hint, icon, tone }: { label: string; value: string; hint: string; icon?: React.ComponentType<{ className?: string }>; tone?: 'amber' | 'forest' | 'gold' | 'taupe' }) {
+  return <StatCard label={label} value={value} hint={hint} icon={icon} tone={tone} />;
 }
 
 function HsnTable({ title, rows }: { title: string; rows: HsnRow[] }) {
@@ -230,7 +225,7 @@ function HsnTable({ title, rows }: { title: string; rows: HsnRow[] }) {
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing this month.</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>

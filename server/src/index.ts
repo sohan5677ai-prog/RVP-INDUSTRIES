@@ -14,6 +14,7 @@ import { requireMediaRead, requireMediaWrite } from "./middleware/mediaAuth.js";
 import { requireAuth } from "./middleware/auth.js";
 import { requestContextMiddleware } from "./lib/requestContext.js";
 import { prisma } from "./lib/prisma.js";
+import { clearComputeCacheOnWrite } from "./lib/computeCache.js";
 import { calcAssociationFee } from "./lib/calc.js";
 import { syncTransportRateCards } from "./services/transportRateCard.service.js";
 
@@ -234,7 +235,7 @@ app.use('/webhooks', (req, res, next) => {
 // bulkReadAudit before the routes so it wraps res.json for every one of them.
 // fileUrlRewrite before the routes so it wraps res.json for all of them: no
 // public bucket URL leaves the API, whatever endpoint it came from.
-app.use("/api", apiLimiter, bulkReadAudit(), fileUrlRewrite(), apiRoutes);
+app.use("/api", apiLimiter, clearComputeCacheOnWrite, bulkReadAudit(), fileUrlRewrite(), apiRoutes);
 
 // Error handler must be registered last.
 app.use(errorHandler);

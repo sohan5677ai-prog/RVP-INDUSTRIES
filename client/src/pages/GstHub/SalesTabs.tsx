@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { StatCard } from '@/components/StatCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { RefreshCw, ShieldCheck, FileSearch, AlertTriangle, CheckCircle2, ListOrdered, Info } from 'lucide-react';
@@ -29,7 +30,7 @@ function SaleStatusPill({ s }: { s: SaleDocStatus }) {
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">{children}</div>;
+  return <div className="rounded-2xl border border-dashed bg-card/50 p-8 text-center text-sm text-muted-foreground">{children}</div>;
 }
 
 export function useSales() {
@@ -132,7 +133,7 @@ export function SalesCheckTab({ sessionActive, goSettings }: { sessionActive: bo
       )}
 
       {flagCounts.length > 0 && (
-        <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/60 p-4 dark:bg-rose-950/20">
+        <div className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50/60 p-4 dark:bg-rose-950/20">
           <div className="font-semibold">What to fix in {periodLabel(p)}</div>
           <ul className="space-y-1.5 text-sm">
             {flagCounts.map(([f, n]) => (
@@ -158,7 +159,7 @@ export function SalesCheckTab({ sessionActive, goSettings }: { sessionActive: bo
       {rows.length === 0 ? (
         <Empty>{filter === 'PROBLEM' ? `No problems found in ${periodLabel(p)}.` : 'Nothing here.'}</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -224,7 +225,7 @@ export function SalesCheckTab({ sessionActive, goSettings }: { sessionActive: bo
       {extra.length > 0 && (
         <div className="space-y-2">
           <h3 className="font-semibold">On the portal but not in the ERP ({extra.length})</h3>
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="glass rounded-2xl overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -259,13 +260,13 @@ export function SalesCheckTab({ sessionActive, goSettings }: { sessionActive: bo
 function NumberingCard({ data }: { data: SalesResp }) {
   if (!data.numbering.length) return null;
   return (
-    <div className="space-y-3 rounded-xl border p-5">
+    <div className="glass rounded-2xl space-y-3 p-5">
       <h3 className="flex items-center gap-2 font-semibold"><ListOrdered className="h-4 w-4" /> Invoice numbering (GSTR-1 table 13, Documents Issued)</h3>
       <p className="text-sm text-muted-foreground">
         GSTR-1 asks for the first and last invoice number of the year and how many were cancelled. A number that was skipped and never issued must also be
         reported as cancelled, or the portal shows fewer invoices than your range.
       </p>
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="glass rounded-2xl overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -297,19 +298,11 @@ function NumberingCard({ data }: { data: SalesResp }) {
   );
 }
 
-const TONES = {
-  rose: 'border-rose-200 bg-rose-50/60 dark:bg-rose-950/20',
-  forest: 'border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/20',
-  gold: 'border-amber-200 bg-amber-50/60 dark:bg-amber-950/20',
-} as const;
+const TONES = { rose: 1, forest: 1, gold: 1 } as const;
 
 function Tile({ label, value, hint, icon: Icon, tone }: { label: string; value: string; hint: string; icon: typeof Info; tone?: keyof typeof TONES }) {
   return (
-    <div className={`rounded-xl border p-4 ${tone ? TONES[tone] : ''}`}>
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><Icon className="h-4 w-4" /> {label}</div>
-      <div className="mt-1 text-xl font-bold">{value}</div>
-      <div className="text-xs text-muted-foreground">{hint}</div>
-    </div>
+    <StatCard label={label} value={value} hint={hint} icon={Icon} tone={tone ?? 'amber'} />
   );
 }
 
@@ -382,7 +375,7 @@ export function BuyersTab() {
       {list.length === 0 ? (
         <Empty>No invoiced buyers yet.</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="glass rounded-2xl overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>

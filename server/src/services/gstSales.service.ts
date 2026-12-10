@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { cached, isNow } from '../lib/computeCache.js';
 import { checkGstin, normalizeGstin } from '../lib/gstin.js';
 import { Gstr2bReconciliationService as Recon } from './gstr2bReconciliation.service.js';
 import { GstPortal, GstPortalError, getGstHubConfig } from './gstPortal.service.js';
@@ -176,7 +177,12 @@ async function loadPulls() {
   return [...latest.values()];
 }
 
-export async function computeSalesCheck(now = new Date()) {
+/** Cached for a minute (cleared by any write; see lib/computeCache.ts) when asked about the present. */
+export function computeSalesCheck(now?: Date): ReturnType<typeof computeSalesCheckFresh> {
+  return isNow(now) ? cached('gst:sales', () => computeSalesCheckFresh(new Date())) : computeSalesCheckFresh(now);
+}
+
+async function computeSalesCheckFresh(now = new Date()) {
   const [cfg, dispatches, creditNotes, debitNotes, voids, health, pulls, firstIrn] = await Promise.all([
     getGstHubConfig(),
     prisma.saleDispatch.findMany({

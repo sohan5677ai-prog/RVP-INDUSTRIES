@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma.js';
 import { getCompanyProfileRow } from '../controllers/settings.controller.js';
 import { GstPortal, GstPortalError, getGstHubConfig, liveCallsThisMonth, liveRenewalsThisMonth, sessionState } from '../services/gstPortal.service.js';
 import { autoRenewOn } from '../jobs/gstHubJobs.js';
+import { cached } from '../lib/computeCache.js';
 import {
   computeBills,
   summarize,
@@ -74,15 +75,15 @@ function publicConfig(cfg: Awaited<ReturnType<typeof getGstHubConfig>>) {
 router.get(
   '/status',
   handle(async (_req, res) => {
-    const [cfg, company, used, renewals, totalCalls, recent, res2, sales] = await Promise.all([
+    // Kept light: every GST Hub page asks for this (and every minute). The
+    // bills/sales summaries live on /bills and /sales, which only their pages call.
+    const [cfg, company, used, renewals, totalCalls, recent] = await Promise.all([
       getGstHubConfig(),
       getCompanyProfileRow(),
       liveCallsThisMonth(),
       liveRenewalsThisMonth(),
       prisma.gstApiCall.count(),
       prisma.gstApiCall.findMany({ orderBy: { createdAt: 'desc' }, take: 25 }),
-      computeBills(),
-      computeSalesCheck(),
     ]);
     res.json({
       config: publicConfig(cfg),
@@ -91,8 +92,6 @@ router.get(
       credits: { liveThisMonth: used, renewalsThisMonth: renewals, totalCalls },
       recentCalls: recent,
       suggestedPeriod: previousPeriod(),
-      summary: summarize(res2),
-      sales: salesSummary(sales, previousPeriod()),
     });
   }),
 );
@@ -240,7 +239,7 @@ router.post(
 
 const periodOrPrevious = (raw: unknown) => (raw === undefined || raw === '' ? previousPeriod() : validPeriod(raw));
 
-router.get('/3b', handle(async (req, res) => { res.json(await compute3b(periodOrPrevious(req.query.period))); }));
+router.get('/3b', handle(async (req, res) => { const p = periodOrPrevious(req.query.period); res.json(await cached(`gst:3b:${p}`, () => compute3b(p))); }));
 /** Portal 3B views (auto-calculated + saved), ~2 credits. */
 router.post('/sync-3b', handle(async (req, res) => { res.json(await sync3b(validPeriod(req.body?.period), await userName(req))); }));
 /** Cash and credit ledger balance, 1 credit. */
@@ -281,7 +280,7 @@ const optionalDate = (raw: unknown): Date | null => {
   return d;
 };
 
-router.get('/compliance', handle(async (req, res) => { res.json(await complianceOverview(validFy(req.query.fy))); }));
+router.get('/compliance', handle(async (req, res) => { const fy = validFy(req.query.fy); res.json(await cached(`gst:compliance:${fy}`, () => complianceOverview(fy))); }));
 /** The portal's return tracker for RVP's own GSTIN, 1 credit. */
 router.post('/compliance/track', handle(async (req, res) => { res.json(await syncTracker(validFy(req.body?.fy), await userName(req))); }));
 router.post(
@@ -317,17 +316,17 @@ router.post('/notices', handle(async (req, res) => { res.json(await createNotice
 router.patch('/notices/:id', handle(async (req, res) => { res.json(await updateNotice(String(req.params.id), req.body)); }));
 router.delete('/notices/:id', handle(async (req, res) => { res.json(await deleteNotice(String(req.params.id))); }));
 
-router.get('/ledgers', handle(async (req, res) => { res.json(await ledgerCheck(validFy(req.query.fy))); }));
+router.get('/ledgers', handle(async (req, res) => { const fy = validFy(req.query.fy); res.json(await cached(`gst:ledgers:${fy}`, () => ledgerCheck(fy))); }));
 /** Cash, credit and liability ledgers for the FY, 3 credits. */
 router.post('/ledgers/sync', handle(async (req, res) => { res.json(await syncPortalLedgers(validFy(req.body?.fy), await userName(req))); }));
 
 // ── Phase E: year end ───────────────────────────────────────────────────────
 
-router.get('/year-end/gstr9', handle(async (req, res) => { res.json(await gstr9Draft(validFy(req.query.fy))); }));
+router.get('/year-end/gstr9', handle(async (req, res) => { const fy = validFy(req.query.fy); res.json(await cached(`gst:gstr9:${fy}`, () => gstr9Draft(fy))); }));
 /** The portal's auto-calculated GSTR-9, 1 credit; only once the year's returns are all filed. */
 router.post('/year-end/gstr9/sync', handle(async (req, res) => { res.json(await syncGstr9(validFy(req.body?.fy), await userName(req))); }));
-router.get('/year-end/credit-lost', handle(async (req, res) => { res.json(await creditLost(validFy(req.query.fy))); }));
-router.get('/year-end/claim', handle(async (_req, res) => { res.json(await lastDateToClaim()); }));
+router.get('/year-end/credit-lost', handle(async (req, res) => { const fy = validFy(req.query.fy); res.json(await cached(`gst:lost:${fy}`, () => creditLost(fy))); }));
+router.get('/year-end/claim', handle(async (_req, res) => { res.json(await cached('gst:claim', () => lastDateToClaim())); }));
 
 router.get(
   '/calls',

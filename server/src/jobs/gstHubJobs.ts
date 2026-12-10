@@ -1,5 +1,6 @@
 import cron from 'node-cron';
 import { logger } from '../lib/logger.js';
+import { clearComputeCache } from '../lib/computeCache.js';
 import { GstPortal, getGstHubConfig, sessionState } from '../services/gstPortal.service.js';
 import { computeBills, digestText, notifyOwners, previousPeriod, runChaser, summarize, sync2a, sync2b } from '../services/gstHub.service.js';
 import { computeSalesCheck, gstr1DigestText, salesSummary, syncGstr1 } from '../services/gstSales.service.js';
@@ -212,8 +213,11 @@ export function autoRenewOn() {
 export function registerGstHubCron() {
   if (process.env.NODE_ENV === 'test') return;
   const tz = { timezone: 'Asia/Kolkata' } as const;
+  // Jobs write without an HTTP request, so they clear the report cache themselves.
   const safe = (name: string, fn: () => Promise<void>) => () =>
-    void fn().catch((err) => logger.error(`[gst-hub] ${name} failed`, err));
+    void fn()
+      .catch((err) => logger.error(`[gst-hub] ${name} failed`, err))
+      .finally(clearComputeCache);
   cron.schedule('0 10 14 * *', safe('2B pull', () => pull('2B')), tz);
   cron.schedule('0 10 5,10 * *', safe('2A pull', () => pull('2A')), tz);
   cron.schedule('0 11 * * 1', safe('weekly', weekly), tz);

@@ -123,6 +123,7 @@ async function call(
   action: string,
   url: string,
   meta: { period?: string; target?: string; userName?: string | null } = {},
+  req: { method?: 'GET' | 'PUT' | 'POST'; body?: unknown } = {},
 ): Promise<any> {
   await assertLiveBudget(cfg, action);
   const mode = cfg.mode === 'LIVE' ? 'LIVE' : 'SANDBOX';
@@ -134,7 +135,12 @@ async function call(
     let text: string;
     let status: number;
     try {
-      const res = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, signal: ctrl.signal });
+      const res = await fetch(url, {
+        method: req.method ?? 'GET',
+        headers: req.body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: req.body === undefined ? undefined : JSON.stringify(req.body),
+        signal: ctrl.signal,
+      });
       status = res.status;
       text = await res.text();
     } finally {
@@ -322,6 +328,54 @@ export const GstPortal = {
       }
       throw e;
     }
+  },
+
+  /**
+   * Save (not file) RVP's GSTR-1 for a month on the portal: RETSAVE.
+   * Endpoint from TaxPro's Released_API_List: PUT {base}/taxpayerapi/dec/v2.0/returns/gstr1?action=RETSAVE.
+   * The list gives no HTTP method; GSTN saves are PUT, so PUT first and POST
+   * only if the server refuses the method. Returns the portal's reference id;
+   * the result is only known after RETSTATUS (gstr1Status).
+   */
+  async saveGstr1(period: string, payload: unknown, userName?: string | null) {
+    const { cfg, c, token } = await this.requireSession();
+    const url = `${c.base}/taxpayerapi/dec/v2.0/returns/gstr1?${qs({ action: 'RETSAVE', ...authParams(c), authtoken: token, ret_period: period })}`;
+    // Sandbox runs against TaxPro's test GSTIN; the return must name that GSTIN, not RVP's.
+    if (c.mode === 'SANDBOX' && payload && typeof payload === 'object') payload = { ...(payload as object), gstin: c.gstin };
+    let json: any;
+    try {
+      json = await call(cfg, 'GSTR1_SAVE', url, { period, userName }, { method: 'PUT', body: payload });
+    } catch (e) {
+      if (!(e instanceof GstPortalError) || !/HTTP_405|method not allowed/i.test(`${e.code} ${e.message}`)) throw e;
+      json = await call(cfg, 'GSTR1_SAVE', url, { period, userName }, { method: 'POST', body: payload });
+    }
+    const data = json?.data && typeof json.data === 'object' ? json.data : json;
+    const refId = data?.reference_id || data?.ref_id || json?.reference_id || null;
+    if (!refId) throw new GstPortalError('The GST portal accepted the GSTR-1 upload but sent no reference id to track it.', 'NO_REF', 502);
+    await prisma.gstApiCall
+      .updateMany({ where: { action: 'GSTR1_SAVE', period, target: null, ok: true, createdAt: { gte: new Date(Date.now() - 120_000) } }, data: { target: String(refId) } })
+      .catch(() => undefined);
+    return { mode: c.mode, refId: String(refId) };
+  },
+
+  /**
+   * RETSTATUS for a save: status_cd P = processed, PE = processed with errors
+   * (error_report lists the rejected rows), ER = rejected, IP = still processing.
+   */
+  async gstr1Status(period: string, refId: string, userName?: string | null) {
+    const { cfg, c, token } = await this.requireSession();
+    const json = await call(
+      cfg,
+      'RETSTATUS',
+      `${c.base}/taxpayerapi/dec/v1.1/returns?${qs({ action: 'RETSTATUS', ...authParams(c), authtoken: token, ret_period: period, ref_id: refId })}`,
+      { period, target: refId, userName },
+    );
+    const data = json?.data && typeof json.data === 'object' ? json.data : json;
+    return {
+      mode: c.mode,
+      status: String(data?.status_cd ?? data?.status ?? 'IP').toUpperCase(),
+      errorReport: data?.error_report ?? data?.errorReport ?? null,
+    };
   },
 
   /**

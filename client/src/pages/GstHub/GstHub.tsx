@@ -400,7 +400,7 @@ function SettingsTab({ s }: { s: HubStatus }) {
         {toggle('holdbackEnabled', 'Show GST hold-back on Payments', 'Warns when a payment includes GST the supplier hasn\'t reported.')}
         <div className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sales side</div>
         {toggle('gstr1AlertEnabled', 'GSTR-1 pre-check on the 9th', 'Free. WhatsApp to the owners listing what to fix before RVP\'s GSTR-1 is due on the 11th.')}
-        {toggle('autoGstr1Enabled', 'Automate GSTR-1', 'On the 9th at 10:30 uploads last month's GSTR-1 (with HSN table 12) as a draft and WhatsApps the owners to file it with the EVC; on the 10th downloads it back and compares with the books. About 3-4 credits a month.')}
+        {toggle('autoGstr1Enabled', 'Automate GSTR-1', "On the 9th at 10:30 uploads last month's GSTR-1 (with HSN table 12) as a draft and WhatsApps the owners to file it with the EVC; on the 10th downloads it back and compares with the books. About 3-4 credits a month.")}
         {toggle('buyerGuardEnabled', 'Buyer GSTIN guard on Raise Invoice', 'Free. Warns about a missing, mistyped or cancelled buyer GSTIN before the invoice number is taken.')}
         <div className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">GSTR-3B & payment</div>
         {toggle('cashAlertEnabled', 'Cash-needed WhatsApp on the 15th', 'How much to deposit by the 20th, per IGST/CGST/SGST. Free from the books; reads the portal balance (1 credit) when logged in.')}

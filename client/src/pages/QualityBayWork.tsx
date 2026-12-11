@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, CircleAlert, Clock, Loader2, Trash2, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, CircleAlert, Loader2, Pencil } from 'lucide-react';
 import { API_BASE } from '@/lib/apiBase';
 
 /**
- * Work tab on the unloading-bay QR page: the hamali crew records the day's
- * piece-work (bag cutting, pappu net, packing, pappu transfer). Each entry waits
- * for the owner; once approved it is booked on the Hamali Report. Counts only -
- * the owner sets the rate.
+ * Work tab on the unloading-bay QR page: the hamali crew's day sheet. Pick a
+ * date and every work shows the bags already sent for it; change any number and
+ * send again. Each line waits for the owner; once approved it is booked on the
+ * Hamali Report. Counts only - the owner sets the rate.
  */
 
 export type Lang = 'en' | 'hi' | 'bho';
@@ -30,30 +30,35 @@ const TYPES: { value: WorkType; en: string; hi: string; bho: string }[] = [
   { value: 'PRECLEANER_DUST', en: 'Pre-cleaner Dust', hi: 'प्री-क्लीनर धूल', bho: 'प्री-क्लीनर धूर' },
   { value: 'PAPPU_TRANSFER', en: 'Pappu Transfer (RVP → Storage)', hi: 'पप्पू शिफ्टिंग (गोदाम)', bho: 'पप्पू शिफ्टिंग (गोदाम)' },
 ];
-const typeMeta = (t: WorkType) => TYPES.find((x) => x.value === t)!;
 
 const T: Record<string, Record<Lang, string>> = {
-  name: { en: 'Your name', hi: 'आपका नाम', bho: 'राउर नाम' },
   date: { en: 'Date', hi: 'तारीख', bho: 'तारीख' },
-  work: { en: 'Which work?', hi: 'कौन सा काम?', bho: 'कवन काम?' },
-  bags: { en: 'Number of bags', hi: 'कितनी बोरी', bho: 'केतना बोरा' },
-  storage: { en: 'Going to', hi: 'कहाँ जा रहा है', bho: 'कहाँ जा रहल बा' },
+  work: { en: 'How many bags?', hi: 'कितनी बोरी?', bho: 'केतना बोरा?' },
   lorry: { en: 'Lorry number (if any)', hi: 'गाड़ी नंबर (अगर है)', bho: 'गाड़ी नंबर (अगर बा)' },
   note: { en: 'Note (optional)', hi: 'नोट (ज़रूरी नहीं)', bho: 'नोट (जरूरी नइखे)' },
   save: { en: 'Save - send to owner', hi: 'सेव करें - मालिक को भेजें', bho: 'सेव करीं - मालिक के भेजीं' },
+  resend: { en: 'Send again to owner', hi: 'मालिक को फिर भेजें', bho: 'मालिक के फेर भेजीं' },
+  already: { en: 'Already sent for this day. Change a number to send it again.', hi: 'इस दिन का भेजा जा चुका है। बदलना हो तो नंबर बदलकर फिर भेजें।', bho: 'एह दिन के भेजल जा चुकल बा। बदले के होखे त नंबर बदल के फेर भेजीं।' },
   saved: { en: 'Saved. Waiting for owner approval.', hi: 'सेव हो गया। मालिक की मंज़ूरी का इंतज़ार।', bho: 'सेव हो गइल। मालिक के मंजूरी के इंतजार।' },
+  changed: { en: 'Changed - not sent yet', hi: 'बदला है - अभी भेजा नहीं', bho: 'बदलल बा - अबहीं भेजल नइखे' },
   pending: { en: 'Waiting', hi: 'इंतज़ार', bho: 'इंतजार' },
   approved: { en: 'Approved', hi: 'मंज़ूर', bho: 'मंजूर' },
   rejected: { en: 'Rejected', hi: 'नामंज़ूर', bho: 'नामंजूर' },
-  recent: { en: 'Your entries (last 3 weeks)', hi: 'आपकी एंट्री (पिछले 3 हफ़्ते)', bho: 'राउर एंट्री (पिछला 3 हफ्ता)' },
-  none: { en: 'No entries yet.', hi: 'अभी कोई एंट्री नहीं।', bho: 'अबहीं कवनो एंट्री नइखे।' },
-  waitingTotal: { en: 'waiting for owner', hi: 'मालिक के पास बाकी', bho: 'मालिक के पास बाकी' },
-  remove: { en: 'Remove this entry?', hi: 'यह एंट्री हटाएं?', bho: 'ई एंट्री हटाईं?' },
+  tooLow: { en: 'Owner approved this many - ask the office to reduce', hi: 'मालिक इतनी मंज़ूर कर चुके हैं - कम करने को ऑफिस से कहें', bho: 'मालिक एतना मंजूर कर चुकल बाड़ें - कम करे खातिर ऑफिस से कहीं' },
+  offline: { en: 'No internet. Try again.', hi: 'इंटरनेट नहीं है। फिर कोशिश करें।', bho: 'इंटरनेट नइखे। फेर कोशिश करीं।' },
+  recent: { en: 'Last 7 days', hi: 'पिछले 7 दिन', bho: 'पिछला 7 दिन' },
+  none: { en: 'Nothing sent', hi: 'कुछ नहीं भेजा', bho: 'कुछु ना भेजल' },
+  edit: { en: 'Edit', hi: 'बदलें', bho: 'बदलीं' },
+  fill: { en: 'Fill', hi: 'भरें', bho: 'भरीं' },
   bagsUnit: { en: 'bags', hi: 'बोरी', bho: 'बोरा' },
   today: { en: 'Today', hi: 'आज', bho: 'आज' },
   yesterday: { en: 'Yesterday', hi: 'कल', bho: 'कल्ह' },
   workOn: { en: 'Work done on', hi: 'काम किस दिन हुआ', bho: 'काम कवना दिन भइल' },
 };
+
+/** fetch() rejects with a TypeError when the phone cannot reach the server. */
+const errorText = (e: unknown, lang: Lang) =>
+  e instanceof TypeError ? T.offline[lang] : e instanceof Error ? e.message : 'Something went wrong';
 
 /** YYYY-MM-DD minus n days (UTC arithmetic on a plain calendar date). */
 const minusDays = (ymd: string, n: number) => {
@@ -65,24 +70,50 @@ const minusDays = (ymd: string, n: number) => {
 const fmtDate = (ymd: string) =>
   new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: 'short' });
 
+const bagsOf = (e: WorkEntry) => e.bags ?? Math.round((e.weightKg ?? 0) / 50);
+
+/** One work on one day: what is approved, what is waiting, and what to show in the box. */
+interface Line { approved: number; total: number; shown: number; status: WorkEntry['status']; reason: string | null }
+
+function lineOf(dayEntries: WorkEntry[], type: WorkType): Line | null {
+  const mine = dayEntries.filter((e) => e.type === type); // newest first
+  if (!mine.length) return null;
+  const sum = (st: WorkEntry['status']) => mine.filter((e) => e.status === st).reduce((n, e) => n + bagsOf(e), 0);
+  const approved = sum('APPROVED');
+  const total = approved + sum('PENDING');
+  // A rejection matters only until the crew sends the work again.
+  const rejected = mine[0].status === 'REJECTED' ? mine[0] : null;
+  return {
+    approved, total,
+    shown: total || (rejected ? bagsOf(rejected) : 0),
+    status: total > approved ? 'PENDING' : rejected ? 'REJECTED' : 'APPROVED',
+    reason: rejected?.rejectReason ?? null,
+  };
+}
+
+const STATUS_STYLE: Record<WorkEntry['status'], string> = {
+  PENDING: 'bg-orange-100 text-orange-800',
+  APPROVED: 'bg-emerald-100 text-emerald-800',
+  REJECTED: 'bg-red-100 text-red-800',
+};
+const STATUS_KEY: Record<WorkEntry['status'], string> = { PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected' };
+
+/** Typed but not sent, kept per date so switching days loses nothing. */
+interface Draft { bags: Partial<Record<WorkType, string>>; lorry?: string; note?: string }
+
 export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang: Lang }) {
   const t = (k: keyof typeof T) => T[k][lang];
   const base = `${API_BASE}/public/quality-bay/${encodeURIComponent(bayKey)}/work`;
 
   const [entries, setEntries] = useState<WorkEntry[] | null>(null);
-  const [storages, setStorages] = useState<string[]>([]);
   const [today, setToday] = useState('');
+  const [oldest, setOldest] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const [name, setName] = useState(() => { try { return localStorage.getItem('hamali-work-name') ?? ''; } catch { return ''; } });
   const [date, setDate] = useState('');
-  const [type, setType] = useState<WorkType>('BAG_CUTTING_NORMAL');
-  const [bags, setBags] = useState('');
-  const [lorry, setLorry] = useState('');
-  const [note, setNote] = useState('');
-  const transfer = type === 'PAPPU_TRANSFER';
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const formRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -90,49 +121,31 @@ export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang:
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.error || 'Could not load');
       setEntries(body.entries);
-      setStorages(body.storages);
       setToday(body.today);
+      setOldest(body.oldest ?? '');
       setDate((d) => d || body.today);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load');
+      setError(errorText(e, lang));
     }
-  }, [base]);
+  }, [base, lang]);
 
   useEffect(() => { void load(); }, [load]);
 
-  const submit = async () => {
-    setError(null);
-    if (!(Number(bags) > 0)) { setError(t('bags')); return; }
-    setSaving(true);
-    try {
-      try { localStorage.setItem('hamali-work-name', name.trim()); } catch { /* private mode */ }
-      const res = await fetch(base, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(transfer
-          ? { date, type, bags: Math.round(Number(bags)), lorryNumber: lorry || null, note: note || null, enteredBy: name || null }
-          : { date, type, bags: Math.round(Number(bags)), note: note || null, enteredBy: name || null }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body?.error || 'Could not save');
-      setBags(''); setLorry(''); setNote('');
-      setFlash(t('saved'));
-      window.setTimeout(() => setFlash(null), 4000);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save');
-    } finally {
-      setSaving(false);
-    }
-  };
+  // First load failed (no signal): keep trying, there is nothing to press yet.
+  const loaded = entries !== null;
+  useEffect(() => {
+    if (loaded) return;
+    const id = window.setInterval(() => void load(), 8_000);
+    return () => window.clearInterval(id);
+  }, [loaded, load]);
 
-  const remove = async (id: string) => {
-    if (!window.confirm(t('remove'))) return;
-    const res = await fetch(`${base}/${id}`, { method: 'DELETE' });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) setError(body?.error || 'Could not remove');
-    await load();
+  const openDay = (d: string) => {
+    if (!d || d > today || (oldest && d < oldest)) return; // half-typed year in the date box
+    setDate(d);
+    setError(null);
+    setFlash(null);
+    void load(); // the owner may have approved something since
   };
 
   const byDate = useMemo(() => {
@@ -141,134 +154,194 @@ export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang:
       if (!m.has(e.date)) m.set(e.date, []);
       m.get(e.date)!.push(e);
     }
-    return [...m.entries()];
+    return m;
   }, [entries]);
-  const pendingCount = (entries ?? []).filter((e) => e.status === 'PENDING').length;
 
-  const qty = (e: WorkEntry) =>
-    e.type === 'PAPPU_TRANSFER'
-      ? `${e.bags != null ? `${e.bags} ${t('bagsUnit')}` : `${((e.weightKg ?? 0) / 1000).toFixed(2)} t`} → ${e.toLocation ?? ''}${e.lorryNumber ? ` · ${e.lorryNumber}` : ''}`
-      : `${e.bags} ${t('bagsUnit')}`;
+  const day = byDate.get(date) ?? [];
+  const waiting = day.filter((e) => e.status === 'PENDING');
+  const draft: Draft = drafts[date] ?? { bags: {} };
+  const patch = (p: Partial<Draft>) => setDrafts((all) => ({ ...all, [date]: { ...draft, ...p } }));
+
+  const savedNote = (waiting.find((e) => e.note) ?? day.find((e) => e.note && e.status !== 'REJECTED'))?.note ?? '';
+  const savedLorry = (waiting.find((e) => e.lorryNumber) ?? day.find((e) => e.lorryNumber))?.lorryNumber ?? '';
+  const note = draft.note ?? savedNote;
+  const lorry = draft.lorry ?? savedLorry;
+
+  const rows = TYPES.map((w) => {
+    const line = lineOf(day, w.value);
+    const value = draft.bags[w.value] ?? (line?.shown ? String(line.shown) : '');
+    const num = Number(value) || 0;
+    return { ...w, type: w.value, line, value, num, changed: num !== (line?.shown ?? 0), tooLow: num < (line?.approved ?? 0) };
+  });
+  const changedRows = rows.filter((r) => r.changed);
+  const noteChanged = note !== savedNote;
+  const lorryChanged = lorry.trim().toUpperCase() !== savedLorry;
+  const canSave = !rows.some((r) => r.tooLow)
+    && (changedRows.length > 0 || (waiting.length > 0 && (noteChanged || lorryChanged)));
+
+  const submit = async () => {
+    setError(null);
+    setFlash(null);
+    setSaving(true);
+    try {
+      const res = await fetch(`${base}/day`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date,
+          items: changedRows.map((r) => ({ type: r.type, bags: r.num, was: r.line?.total ?? 0 })),
+          ...(noteChanged ? { note: note.trim() } : {}),
+          ...(lorryChanged ? { lorryNumber: lorry.trim() } : {}),
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        await load();
+        throw new Error(body?.error || 'Could not save');
+      }
+      await load();
+      setDrafts(({ [date]: _sent, ...rest }) => rest);
+      setFlash(t('saved'));
+      window.setTimeout(() => setFlash(null), 4000);
+    } catch (e) {
+      setError(errorText(e, lang));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const input = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-lg focus:border-slate-900 focus:outline-none';
+  const quickDate = !!today && (date === today || date === minusDays(today, 1));
 
   return (
     <div>
-      {error && (
-        <div className="mb-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
-          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /> <span>{error}</span>
-        </div>
-      )}
-      {flash && (
-        <div className="mb-3 flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> <span>{flash}</span>
-        </div>
-      )}
-
-      <div className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
-        <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-slate-700">{t('name')}</span>
-          <input className={input} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Bikash" />
-        </label>
-
-        <div>
-          <span className="mb-1 block text-sm font-semibold text-slate-700">{t('workOn')}</span>
-          <div className="grid grid-cols-3 gap-2">
-            {today && [today, minusDays(today, 1)].map((d, i) => (
-              <button key={d} type="button" onClick={() => setDate(d)}
-                className={`rounded-xl px-2 py-3 text-sm font-bold leading-tight ${date === d ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-800'}`}>
-                {i === 0 ? t('today') : t('yesterday')}
-                <span className={`block text-[11px] font-normal ${date === d ? 'text-slate-300' : 'text-slate-500'}`}>{fmtDate(d)}</span>
-              </button>
-            ))}
-            <input aria-label={t('date')} type="date" value={date} max={today || undefined} onChange={(e) => e.target.value && setDate(e.target.value)}
-              className={`w-full rounded-xl border px-2 py-3 text-sm ${today && date !== today && date !== minusDays(today, 1) ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white'}`} />
-          </div>
-        </div>
-
-        <div>
-          <span className="mb-1 block text-sm font-semibold text-slate-700">{t('work')}</span>
-          <div className="grid grid-cols-2 gap-2">
-            {TYPES.map((w) => (
-              <button key={w.value} type="button" onClick={() => setType(w.value)}
-                className={`rounded-xl px-3 py-3 text-left text-sm font-semibold leading-tight ${type === w.value ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-800 active:bg-slate-200'}`}>
-                {w[lang]}
-                {lang !== 'en' && <span className={`mt-0.5 block text-[11px] font-normal ${type === w.value ? 'text-slate-300' : 'text-slate-500'}`}>{w.en}</span>}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-slate-700">{t('bags')}</span>
-          <input className={`${input} text-2xl font-bold`} inputMode="numeric" value={bags} onChange={(e) => setBags(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" />
-          {transfer && Number(bags) > 0 && <span className="mt-1 block text-sm text-slate-500">= {((Number(bags) * 50) / 1000).toFixed(2)} t</span>}
-        </label>
-
-        {transfer && (
-          <>
-            <div>
-              <span className="mb-1 block text-sm font-semibold text-slate-700">{t('storage')}</span>
-              <div className="rounded-xl bg-slate-100 px-3 py-3 text-base font-bold text-slate-800">{storages[0] ?? 'KNM Multi'}</div>
+      <div ref={formRef} className="scroll-mt-4 rounded-2xl bg-white p-4 shadow-sm">
+        <fieldset disabled={saving} className="space-y-4">
+          <div>
+            <span className="mb-1 block text-sm font-semibold text-slate-700">{t('workOn')}</span>
+            <div className="grid grid-cols-[1fr_1fr_1.45fr] gap-2">
+              {today && [today, minusDays(today, 1)].map((d, i) => (
+                <button key={d} type="button" onClick={() => openDay(d)}
+                  className={`rounded-xl px-2 py-3 text-sm font-bold leading-tight ${date === d ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-800'}`}>
+                  {i === 0 ? t('today') : t('yesterday')}
+                  <span className={`block text-[11px] font-normal ${date === d ? 'text-slate-300' : 'text-slate-500'}`}>{fmtDate(d)}</span>
+                </button>
+              ))}
+              <input aria-label={t('date')} type="date" value={date} min={oldest || undefined} max={today || undefined} onChange={(e) => openDay(e.target.value)}
+                className={`w-full min-w-0 rounded-xl border px-2 py-3 text-sm ${date && !quickDate ? 'border-slate-900 bg-slate-900 text-white [color-scheme:dark]' : 'border-slate-300 bg-white'}`} />
             </div>
+          </div>
+
+          {rows.some((r) => r.line) && (
+            <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900">{t('already')}</p>
+          )}
+
+          <div>
+            <span className="mb-1 block text-sm font-semibold text-slate-700">{t('work')}</span>
+            {entries === null ? (
+              <div className="flex justify-center py-10">{!error && <Loader2 className="h-6 w-6 animate-spin text-slate-500" />}</div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {rows.map((r) => (
+                  <label key={r.type} className="flex items-center gap-3 py-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-base font-semibold leading-tight">{r[lang]}</span>
+                      {lang !== 'en' && <span className="block text-[11px] text-slate-500">{r.en}</span>}
+                      {r.type === 'PAPPU_TRANSFER' && r.num > 0 && (
+                        <span className="block text-xs text-slate-500">= {((r.num * 50) / 1000).toFixed(2)} t → KNM Multi</span>
+                      )}
+                      {r.tooLow ? (
+                        <span className="mt-0.5 block text-xs font-semibold text-red-700">{t('tooLow')} ({r.line!.approved})</span>
+                      ) : r.changed ? (
+                        <span className="mt-0.5 block text-xs font-semibold text-sky-700">{t('changed')}</span>
+                      ) : r.line && (
+                        <span className="mt-1 block">
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_STYLE[r.line.status]}`}>{t(STATUS_KEY[r.line.status])}</span>
+                          {r.line.reason && <span className="ml-2 text-xs text-red-700">{r.line.reason}</span>}
+                        </span>
+                      )}
+                    </span>
+                    <span className="relative w-32 shrink-0">
+                      <input inputMode="numeric" value={r.value} maxLength={5} placeholder="0" aria-label={r.en}
+                        onChange={(e) => patch({ bags: { ...draft.bags, [r.type]: e.target.value.replace(/[^\d]/g, '') } })}
+                        onFocus={(e) => e.target.select()}
+                        className={`w-full rounded-xl border bg-white py-3 pl-3 pr-12 text-right text-xl font-bold tabular-nums focus:border-slate-900 focus:outline-none ${
+                          r.tooLow ? 'border-red-500' : r.changed ? 'border-sky-500' : 'border-slate-300'}`} />
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">{t('bagsUnit')}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {rows.some((r) => r.type === 'PAPPU_TRANSFER' && r.num > 0) && (
             <label className="block">
               <span className="mb-1 block text-sm font-semibold text-slate-700">{t('lorry')}</span>
-              <input className={`${input} uppercase`} value={lorry} maxLength={20} onChange={(e) => setLorry(e.target.value)} />
+              <input className={`${input} uppercase`} value={lorry} maxLength={20} onChange={(e) => patch({ lorry: e.target.value })} />
             </label>
-          </>
-        )}
+          )}
 
-        <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-slate-700">{t('note')}</span>
-          <input className={input} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
-        </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-semibold text-slate-700">{t('note')}</span>
+            <input className={input} value={note} maxLength={200} onChange={(e) => patch({ note: e.target.value })} />
+          </label>
 
-        <button type="button" disabled={saving || entries === null} onClick={() => void submit()}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-4 text-lg font-bold text-white active:bg-emerald-700 disabled:opacity-60">
-          {saving && <Loader2 className="h-5 w-5 animate-spin" />} {t('save')}
-        </button>
+          {error && (
+            <div role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
+              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /> <span>{error}</span>
+            </div>
+          )}
+          {flash && (
+            <div role="status" className="flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> <span>{flash}</span>
+            </div>
+          )}
+
+          <button type="button" disabled={saving || entries === null || !canSave} onClick={() => void submit()}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-4 text-lg font-bold text-white active:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-500">
+            {saving && <Loader2 className="h-5 w-5 animate-spin" />} {rows.some((r) => r.line) ? t('resend') : t('save')}
+          </button>
+        </fieldset>
       </div>
 
-      <div className="mb-2 mt-6 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-500">{t('recent')}</h2>
-        {pendingCount > 0 && (
-          <span className="rounded-full bg-orange-100 px-2.5 py-1 text-xs font-bold text-orange-800">{pendingCount} {t('waitingTotal')}</span>
-        )}
-      </div>
-
-      {entries === null && !error && <div className="flex justify-center py-6"><Loader2 className="h-6 w-6 animate-spin text-slate-500" /></div>}
-      {entries?.length === 0 && <p className="rounded-xl bg-white/70 p-4 text-center text-sm text-slate-500">{t('none')}</p>}
-
-      <div className="space-y-3">
-        {byDate.map(([d, rows]) => (
-          <div key={d} className="rounded-2xl bg-white p-3 shadow-sm">
-            <div className="mb-1 px-1 text-xs font-bold uppercase tracking-wide text-slate-500">{fmtDate(d)}</div>
-            <div className="divide-y divide-slate-100">
-              {rows.map((e) => (
-                <div key={e.id} className="flex items-center gap-3 px-1 py-2">
-                  {e.status === 'APPROVED' ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-                    : e.status === 'REJECTED' ? <XCircle className="h-5 w-5 shrink-0 text-red-600" />
-                    : <Clock className="h-5 w-5 shrink-0 text-orange-500" />}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold">{typeMeta(e.type)[lang]}</div>
-                    <div className="truncate text-sm text-slate-600">{qty(e)}{e.note ? ` · ${e.note}` : ''}</div>
-                    {e.status === 'REJECTED' && e.rejectReason && <div className="text-xs text-red-700">{e.rejectReason}</div>}
-                  </div>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${
-                    e.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' : e.status === 'REJECTED' ? 'bg-red-100 text-red-800' : 'bg-orange-100 text-orange-800'}`}>
-                    {e.status === 'APPROVED' ? t('approved') : e.status === 'REJECTED' ? t('rejected') : t('pending')}
-                  </span>
-                  {e.status === 'PENDING' && (
-                    <button type="button" onClick={() => void remove(e.id)} className="shrink-0 p-1 text-slate-400 active:text-red-600" aria-label="Remove">
-                      <Trash2 className="h-4 w-4" />
+      {entries !== null && today && (
+        <>
+          <h2 className="mb-2 mt-6 text-sm font-semibold text-slate-500">{t('recent')}</h2>
+          <div className="space-y-3">
+            {Array.from({ length: 7 }, (_, i) => minusDays(today, i)).map((d) => {
+              const lines = TYPES.map((w) => ({ w, line: lineOf(byDate.get(d) ?? [], w.value) }))
+                .filter((x): x is { w: (typeof TYPES)[number]; line: Line } => x.line !== null);
+              return (
+                <div key={d} className={`rounded-2xl bg-white p-3 shadow-sm ${d === date ? 'ring-2 ring-slate-900' : ''}`}>
+                  <div className="flex items-center justify-between gap-3 px-1">
+                    <div>
+                      <span className="text-sm font-bold">{fmtDate(d)}</span>
+                      {lines.length === 0 && <span className="ml-2 text-sm text-slate-500">{t('none')}</span>}
+                    </div>
+                    <button type="button" disabled={saving}
+                      onClick={() => { openDay(d); formRef.current?.scrollIntoView({ behavior: 'smooth' }); }}
+                      className="flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-100 px-4 text-sm font-bold text-slate-800 active:bg-slate-200">
+                      <Pencil className="h-4 w-4" /> {lines.length ? t('edit') : t('fill')}
                     </button>
+                  </div>
+                  {lines.length > 0 && (
+                    <div className="mt-1 divide-y divide-slate-100">
+                      {lines.map(({ w, line }) => (
+                        <div key={w.value} className="flex items-center gap-3 px-1 py-2 text-sm">
+                          <span className="min-w-0 flex-1 truncate font-medium">{w[lang]}</span>
+                          <span className="font-bold tabular-nums">{line.shown} {t('bagsUnit')}</span>
+                          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_STYLE[line.status]}`}>{t(STATUS_KEY[line.status])}</span>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
-              ))}
-            </div>
+              );
+            })}
           </div>
-        ))}
-      </div>
+        </>
+      )}
     </div>
   );
 }

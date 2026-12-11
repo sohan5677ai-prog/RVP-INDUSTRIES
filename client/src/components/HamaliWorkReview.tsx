@@ -24,6 +24,8 @@ export interface HamaliWorkEntry {
   toLocation: string | null; lorryNumber: string | null; note: string | null; enteredBy: string | null;
   status: 'PENDING' | 'APPROVED' | 'REJECTED'; rejectReason: string | null; reviewedAt: string | null;
   manualHamaliCostId: string | null; createdAt: string;
+  /** Bags already approved for the same work and day - this line is only the extra. */
+  approvedBags: number;
 }
 interface ListResponse { entries: HamaliWorkEntry[]; suggestedRates: Record<string, number | null> }
 
@@ -132,7 +134,8 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
       if (r.failed.length) toast.warning(`${r.approved.length} approved, ${r.failed.length} failed: ${r.failed[0].error}`);
       else toast.success(`${r.approved.length} entr${r.approved.length === 1 ? 'y' : 'ies'} approved and recorded`);
     },
-    onError: (e: Error) => toast.error(getErrorMessage(e)),
+    // The crew may have corrected the line while this was open - show the new count.
+    onError: (e: Error) => { invalidate(); toast.error(getErrorMessage(e)); },
   });
 
   const reject = useMutation({
@@ -224,7 +227,6 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
               <TableRow>
                 <TableHead>Date</TableHead>
                 <TableHead>Work</TableHead>
-                <TableHead>By</TableHead>
                 <TableHead className="text-right">{status === 'PENDING' ? 'Bags' : 'Qty'}</TableHead>
                 {status === 'PENDING' && <TableHead className="text-right">Rate</TableHead>}
                 {status === 'PENDING' && <TableHead className="text-right">Amount</TableHead>}
@@ -238,7 +240,7 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 return (
                 <Fragment key={day}>
                 <TableRow className="bg-muted/50 hover:bg-muted/50">
-                  <TableCell colSpan={status === 'PENDING' ? 6 : 4} className="py-2 font-semibold">
+                  <TableCell colSpan={status === 'PENDING' ? 5 : 3} className="py-2 font-semibold">
                     {dayLabel(day)}
                     <span className="ml-2 text-xs font-normal text-muted-foreground">{rows.length} entr{rows.length === 1 ? 'y' : 'ies'}</span>
                     {status === 'PENDING' && dayTotal > 0 && <span className="ml-2 tabular-nums">{rupees(dayTotal)}</span>}
@@ -260,8 +262,12 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
                     <div className="text-xs text-muted-foreground">
                       {[e.toLocation ? `→ ${e.toLocation}` : null, e.lorryNumber, e.note, e.rejectReason ? `Rejected: ${e.rejectReason}` : null].filter(Boolean).join(' · ')}
                     </div>
+                    {e.approvedBags > 0 && (
+                      <div className="text-xs font-medium text-orange-700">
+                        Extra: {e.approvedBags} bags already approved for this day, crew now says {e.approvedBags + (e.bags ?? 0)}
+                      </div>
+                    )}
                   </TableCell>
-                  <TableCell className="text-sm">{e.enteredBy ?? '-'}</TableCell>
                   {status === 'PENDING' ? (
                     <>
                       <TableCell className="text-right">

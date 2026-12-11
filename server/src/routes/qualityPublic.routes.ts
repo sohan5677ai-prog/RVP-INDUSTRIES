@@ -11,7 +11,7 @@ import {
   openFromBay,
   submitInspection,
 } from '../controllers/qualityInspection.controller.js';
-import { deleteBayWork, listBayWork, submitBayWork } from '../controllers/hamaliWork.controller.js';
+import { deleteBayWork, listBayWork, saveBayDay, submitBayWork } from '../controllers/hamaliWork.controller.js';
 
 /**
  * The hamali team's inspection page. No session: the unguessable link token
@@ -52,6 +52,7 @@ qualityBayRouter.post('/:key/open/:id', asyncHandler(openFromBay));
 // Work tab: the crew's daily piece-work, held for owner approval.
 qualityBayRouter.get('/:key/work', asyncHandler(listBayWork));
 qualityBayRouter.post('/:key/work', asyncHandler(submitBayWork));
+qualityBayRouter.put('/:key/work/day', asyncHandler(saveBayDay));
 qualityBayRouter.delete('/:key/work/:id', asyncHandler(deleteBayWork));
 
 export default router;

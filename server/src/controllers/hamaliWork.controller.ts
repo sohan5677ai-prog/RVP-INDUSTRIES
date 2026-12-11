@@ -46,6 +46,25 @@ function istTodayYmd(): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/** How far back the crew can fill or correct a day. */
+const EDIT_DAYS = 45;
+
+function oldestYmd(): string {
+  const d = new Date(`${istTodayYmd()}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() - EDIT_DAYS);
+  return d.toISOString().slice(0, 10);
+}
+
+function checkDate(date: string) {
+  if (Number.isNaN(Date.parse(`${date}T00:00:00.000Z`))) throw new HttpError(400, 'Pick a date');
+  if (date > istTodayYmd()) throw new HttpError(400, 'The date cannot be in the future.');
+  if (date < oldestYmd()) throw new HttpError(400, 'That date is too old - tell the office.');
+}
+
+/** Bag count of an entry; older transfer entries were kg-only. */
+const bagsOf = (r: { bags: number | null; weightKg: number | null }) =>
+  r.bags ?? (r.weightKg ? Math.round(r.weightKg / PAPPU_BAG_KG) : 0);
+
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date');
 
 const submitSchema = z
@@ -74,27 +93,23 @@ const publicDto = (r: {
   status: r.status, rejectReason: r.rejectReason, createdAt: r.createdAt,
 });
 
-/** GET /public/quality-bay/:key/work - the crew's last 21 days of entries. */
+/** GET /public/quality-bay/:key/work - every entry on a day the crew can still open. */
 export async function listBayWork(req: Request, res: Response) {
   checkKey(req);
-  const since = new Date(Date.now() - 21 * 24 * 60 * 60 * 1000);
+  const oldest = oldestYmd();
   const rows = await prisma.hamaliWorkEntry.findMany({
-    where: { OR: [{ date: { gte: since } }, { status: 'PENDING' }] },
+    where: { date: { gte: new Date(`${oldest}T00:00:00.000Z`) } },
     orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-    take: 200,
   });
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ today: istTodayYmd(), storages: WORK_STORAGES, entries: rows.map(publicDto) });
+  res.json({ today: istTodayYmd(), oldest, storages: WORK_STORAGES, entries: rows.map(publicDto) });
 }
 
-/** POST /public/quality-bay/:key/work - a new entry, waiting for the owner. */
+/** POST /public/quality-bay/:key/work - one line; kept for phones still holding the old page. */
 export async function submitBayWork(req: Request, res: Response) {
   checkKey(req);
   const d = submitSchema.parse(req.body);
-  const today = istTodayYmd();
-  if (d.date > today) throw new HttpError(400, 'The date cannot be in the future.');
-  const oldest = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  if (d.date < oldest) throw new HttpError(400, 'That date is too old - tell the office.');
+  checkDate(d.date);
 
   const transfer = isTransfer(d.type);
   const row = await prisma.hamaliWorkEntry.create({
@@ -110,6 +125,97 @@ export async function submitBayWork(req: Request, res: Response) {
     },
   });
   res.status(201).json(publicDto(row));
+}
+
+const daySchema = z.object({
+  date: ymd,
+  // Only the works the crew changed. `bags` is the day's TOTAL for that work;
+  // `was` is the total the phone was showing, so a stale page cannot overwrite.
+  items: z
+    .array(z.object({
+      type: z.enum(WORK_TYPES),
+      bags: z.number().int().min(0).max(100_000),
+      was: z.number().int().min(0),
+    }))
+    .max(WORK_TYPES.length)
+    .refine((a) => new Set(a.map((i) => i.type)).size === a.length, { message: 'Each work can appear only once' }),
+  // Left out = unchanged.
+  lorryNumber: z.string().trim().max(20).optional(),
+  note: z.string().trim().max(200).optional(),
+});
+
+/**
+ * PUT /public/quality-bay/:key/work/day - the crew's day sheet, first fill or
+ * correction. Waiting bags are replaced. Approved bags are already in the
+ * ledger and this page has no login, so they are never touched: a higher total
+ * sends only the EXTRA to the owner, a lower one is refused.
+ *
+ * A changed line is deleted and created again rather than updated, so that an
+ * approval screen already open cannot book a number the owner has not seen.
+ */
+export async function saveBayDay(req: Request, res: Response) {
+  checkKey(req);
+  const d = daySchema.parse(req.body);
+  checkDate(d.date);
+  const date = new Date(`${d.date}T00:00:00.000Z`);
+  const stale = () => new HttpError(409, 'This day was changed meanwhile. Check the numbers and send again.');
+
+  const sent = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'hamali-work:' + d.date}))`;
+    const rows = await tx.hamaliWorkEntry.findMany({
+      where: { date, status: { in: ['PENDING', 'APPROVED'] } },
+      orderBy: { createdAt: 'asc' },
+    });
+    const dayNote = d.note ?? rows.find((r) => r.status === 'PENDING' && r.note)?.note ?? null;
+    let created = 0;
+
+    for (const item of d.items) {
+      const mine = rows.filter((r) => r.type === item.type);
+      const pending = mine.filter((r) => r.status === 'PENDING');
+      const approved = mine.filter((r) => r.status === 'APPROVED').reduce((s, r) => s + bagsOf(r), 0);
+      const total = approved + pending.reduce((s, r) => s + bagsOf(r), 0);
+      if (total !== item.was) throw stale();
+      if (item.bags === total) continue;
+      if (item.bags < approved) {
+        throw new HttpError(409, `The owner already approved ${approved} bags - ask the office to reduce it.`);
+      }
+      if (pending.length) {
+        const { count } = await tx.hamaliWorkEntry.deleteMany({
+          where: { id: { in: pending.map((r) => r.id) }, status: 'PENDING' },
+        });
+        if (count !== pending.length) throw stale(); // approved while we were saving
+      }
+      const bags = item.bags - approved;
+      if (bags === 0) continue;
+      const transfer = isTransfer(item.type);
+      const lorry = transfer ? (d.lorryNumber ?? pending.find((r) => r.lorryNumber)?.lorryNumber) : null;
+      await tx.hamaliWorkEntry.create({
+        data: {
+          date,
+          type: item.type,
+          bags,
+          weightKg: transfer ? bags * PAPPU_BAG_KG : null,
+          toLocation: transfer ? PAPPU_TRANSFER_DESTINATION : null,
+          lorryNumber: lorry ? lorry.toUpperCase() : null,
+          note: dayNote || null,
+        },
+      });
+      created += 1;
+    }
+
+    if (d.note !== undefined) {
+      await tx.hamaliWorkEntry.updateMany({ where: { date, status: 'PENDING' }, data: { note: d.note || null } });
+    }
+    if (d.lorryNumber !== undefined) {
+      await tx.hamaliWorkEntry.updateMany({
+        where: { date, status: 'PENDING', type: 'PAPPU_TRANSFER' },
+        data: { lorryNumber: d.lorryNumber.toUpperCase() || null },
+      });
+    }
+    return created;
+  }, { maxWait: 10_000, timeout: 20_000 });
+
+  res.json({ ok: true, sent });
 }
 
 /** DELETE /public/quality-bay/:key/work/:id - the crew can take back a still-pending entry. */
@@ -146,7 +252,22 @@ export async function listHamaliWork(req: Request, res: Response) {
       : isTransfer(t) ? await getHamaliRate('PAPPU_TRANSFER') : DEFAULT_BAG_RATE[t] ?? null;
   }
 
-  res.json({ entries: rows, suggestedRates });
+  // Bags already approved for the same work on the same day: the crew raised its
+  // count after approval, and this pending line is only the extra.
+  const keyOf = (r: { date: Date; type: string }) => `${r.date.toISOString().slice(0, 10)}|${r.type}`;
+  const approvedBags = new Map<string, number>();
+  const pendingDates = [...new Set(rows.filter((r) => r.status === 'PENDING').map((r) => r.date.getTime()))];
+  if (pendingDates.length) {
+    const approved = await prisma.hamaliWorkEntry.findMany({
+      where: { status: 'APPROVED', date: { in: pendingDates.map((t) => new Date(t)) } },
+    });
+    for (const r of approved) approvedBags.set(keyOf(r), (approvedBags.get(keyOf(r)) ?? 0) + bagsOf(r));
+  }
+
+  res.json({
+    entries: rows.map((r) => ({ ...r, approvedBags: r.status === 'PENDING' ? approvedBags.get(keyOf(r)) ?? 0 : 0 })),
+    suggestedRates,
+  });
 }
 
 const approveItem = z.object({
@@ -218,6 +339,12 @@ export async function rejectHamaliWork(req: Request, res: Response) {
 
 /** POST /hamali-work/:id/reopen - a rejected entry goes back to pending. */
 export async function reopenHamaliWork(req: Request, res: Response) {
+  const entry = await prisma.hamaliWorkEntry.findUnique({ where: { id: String(req.params.id) } });
+  if (!entry) throw new HttpError(404, 'Entry not found');
+  const resent = await prisma.hamaliWorkEntry.count({
+    where: { date: entry.date, type: entry.type, status: { in: ['PENDING', 'APPROVED'] }, createdAt: { gt: entry.createdAt } },
+  });
+  if (resent) throw new HttpError(409, 'The crew has already sent a corrected count for this work.');
   const { count } = await prisma.hamaliWorkEntry.updateMany({
     where: { id: String(req.params.id), status: 'REJECTED' },
     data: { status: 'PENDING', rejectReason: null, reviewedBy: null, reviewedAt: null },

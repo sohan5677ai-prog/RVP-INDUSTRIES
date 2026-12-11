@@ -9,14 +9,13 @@ import {
   companyHamaliShare,
   hamaliSplit,
   computeQualityAdjustments,
-  parseQualityAdjustments,
-  qualityAdjustmentFreight,
   purchaseGst,
   isVehicleExempt,
   type QualityAdjustmentInput,
 } from '../lib/calc.js';
 import { getCompanyProfileRow } from './settings.controller.js';
 import { InventoryService } from '../services/inventory.service.js';
+import { purchaseSiloContribution } from '../services/purchaseReversal.service.js';
 import { LedgerService } from '../services/ledger.service.js';
 import { whatsappService, resolveInternalCopyRecipients } from '../services/whatsapp.service.js';
 import { buildPurchaseStatementData } from './purchaseStatement.controller.js';
@@ -321,23 +320,7 @@ export async function deleteVerification(req: Request, res: Response) {
     // exact for KNM company vehicles (full charge borne by the seed).
     const ourHamali = companyHamaliShare(Number(purchase.hamaliCharge), isCompanyVehicle);
     const freight = Number(purchase.freightCharge);
-    // Reconstruct the seed value we capitalised at verification (GST-EXCLUSIVE).
-    // totalAmount is net of the self-vehicle hamali and kata but still INCLUDES GST:
-    // add the hamali back (it stayed in the seed), leave the kata out (it lowered the
-    // landed cost), and subtract the IGST (it was parked in Input Tax Credit, not stock).
-    const igst = purchaseGst({
-      hasGst: purchase.stockIn.purchaseOrder.hasGst,
-      billingWeightKg: verification.billingWeightKg,
-      pricePerKg: verification.pricePerKg,
-      billingRatePerKg: verification.billingRatePerKg,
-    }).amount;
-    const selfHam = Number(verification.selfVehicleHamali);
-    // A FREIGHT quality adjustment was added back into the seed at verification
-    // (it left the party's payable but never left the landed cost), so it has to
-    // come back out here too.
-    const qaFreight = qualityAdjustmentFreight(parseQualityAdjustments(verification.qualityAdjustments));
-    const verifiedCost =
-      Number(verification.totalAmount) + qaFreight + selfHam + ourHamali + freight - igst;
+    const verifiedCost = purchaseSiloContribution({ ...purchase, verification }, isCompanyVehicle).cost;
 
     // 1. Subtract the verified weight and cost from SiloInventory
     await InventoryService.updateBlackSeedInventory(

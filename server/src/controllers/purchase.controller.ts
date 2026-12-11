@@ -4,8 +4,9 @@ import { prisma } from '../lib/prisma.js';
 import { Prisma } from '@prisma/client';
 import { HttpError } from '../lib/httpError.js';
 import { createPurchaseSchema, updatePurchaseFreightCostsSchema } from '../schemas/purchase.schema.js';
-import { calcHamali, calcKataFee, companyHamaliShare, purchaseGst } from '../lib/calc.js';
+import { calcHamali, calcKataFee, companyHamaliShare } from '../lib/calc.js';
 import { InventoryService } from '../services/inventory.service.js';
+import { reversePurchase } from '../services/purchaseReversal.service.js';
 import { clearCache } from '../lib/cache.js';
 import { findMatchingTicket } from './weighbridge.controller.js';
 
@@ -190,7 +191,7 @@ export async function updatePurchase(req: Request, res: Response) {
   const data = createPurchaseSchema.parse(req.body);
   const purchase = await prisma.purchase.findUnique({
     where: { id: req.params.id },
-    include: { stockIn: { include: { purchaseOrder: true } } },
+    include: { verification: true, stockIn: { include: { purchaseOrder: true } } },
   });
   if (!purchase) throw new HttpError(404, 'Purchase not found');
 
@@ -204,6 +205,31 @@ export async function updatePurchase(req: Request, res: Response) {
       throw new HttpError(400, 'RVP second weight must be greater than 0 and less than first weight');
     }
     netWeightKg = purchase.stockIn.rvpFirstWeightKg - data.rvpSecondWeightKg;
+  }
+
+  // Once verified, the weight and hamali are settled into the silo, the ledger and
+  // the party's payable. Changing them here would leave all three stale, so only
+  // the date and bunker stay editable until the verification is deleted.
+  if (purchase.verification) {
+    const hamaliChanged =
+      data.hamaliRate !== undefined && data.hamaliRate !== Number(purchase.hamaliRate);
+    if (netWeightKg !== purchase.netWeightKg || hamaliChanged) {
+      throw new HttpError(
+        409,
+        'This purchase is already verified, so its weight and hamali rate cannot be changed. Delete its verification on the Verification page first, then edit and verify again.'
+      );
+    }
+    const updated = await prisma.purchase.update({
+      where: { id: purchase.id },
+      data: {
+        ...(data.bunkerPlace !== undefined ? { bunkerPlace: data.bunkerPlace } : {}),
+        ...(data.purchaseDate ? { purchaseDate: data.purchaseDate } : {}),
+      },
+      include: purchaseInclude,
+    });
+    clearCache('pappu_order_margins');
+    clearCache('unified_stock_engine');
+    return res.json(updated);
   }
 
   const { getCompanyProfileRow, getHamaliRate } = await import('./settings.controller.js');
@@ -281,58 +307,15 @@ export async function updatePurchase(req: Request, res: Response) {
 export async function deletePurchase(req: Request, res: Response) {
   const purchase = await prisma.purchase.findUnique({
     where: { id: req.params.id },
-    include: {
-      verification: true,
-      stockIn: { include: { purchaseOrder: true } },
-    },
+    select: { id: true, stockInId: true },
   });
   if (!purchase) throw new HttpError(404, 'Purchase not found');
 
-  const { getCompanyProfileRow } = await import('./settings.controller.js');
-  const companyProfile = await getCompanyProfileRow();
-  const { isVehicleExempt } = await import('../lib/calc.js');
-  const isCompanyVehicle = isVehicleExempt(purchase.stockIn.lorryNumber, companyProfile.companyVehicles);
-
   await prisma.$transaction(async (tx) => {
-    // 1. Revert inventory (subtract from SiloInventory)
-    const pricePerKg = Number(purchase.stockIn.purchaseOrder.pricePerKg);
-    const ourHamali = companyHamaliShare(Number(purchase.hamaliCharge), isCompanyVehicle);
-    const freight = Number(purchase.freightCharge);
+    // Inventory, ledger entry, verification and the purchase itself.
+    await reversePurchase(tx, purchase.id);
 
-    if (purchase.verification) {
-      // Reconstruct the GST-EXCLUSIVE seed value. totalAmount is net of the self-
-      // vehicle hamali AND kata but still includes GST: add the hamali back (it stayed
-      // in the seed), leave the kata out, and subtract the IGST (parked in Input Tax
-      // Credit, not stock).
-      const igst = purchaseGst({
-        hasGst: purchase.stockIn.purchaseOrder.hasGst,
-        billingWeightKg: purchase.verification.billingWeightKg,
-        pricePerKg: purchase.verification.pricePerKg,
-        billingRatePerKg: purchase.verification.billingRatePerKg,
-      }).amount;
-      const selfHam = Number(purchase.verification.selfVehicleHamali);
-      const verifiedCost = Number(purchase.verification.totalAmount) + selfHam + ourHamali + freight - igst;
-      await InventoryService.updateBlackSeedInventory(
-        tx,
-        purchase.stockIn.loadingLocation,
-        -purchase.verification.finalWeightKg,
-        -verifiedCost
-      );
-      await tx.weightVerification.delete({ where: { purchaseId: req.params.id } });
-    } else {
-      const originalCost = purchase.netWeightKg * pricePerKg + ourHamali + freight;
-      await InventoryService.updateBlackSeedInventory(
-        tx,
-        purchase.stockIn.loadingLocation,
-        -purchase.netWeightKg,
-        -originalCost
-      );
-    }
-
-    // 2. Delete Purchase
-    await tx.purchase.delete({ where: { id: req.params.id } });
-
-    // 3. Reset weights in StockIn
+    // Reset weights in StockIn
     await tx.stockIn.update({
       where: { id: purchase.stockInId },
       data: {

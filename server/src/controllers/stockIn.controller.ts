@@ -9,6 +9,7 @@ import { extractInvoiceData, type DocumentKind } from '../lib/gemini.js';
 import { computeFY, formatPoNumber, releasePoSerial, reservePoSerials } from '../lib/poNumber.js';
 import { whatsappService } from '../services/whatsapp.service.js';
 import { purchaseGst } from '../lib/calc.js';
+import { reversePurchase } from '../services/purchaseReversal.service.js';
 import { clearCache } from '../lib/cache.js';
 import { findMatchingTicket } from './weighbridge.controller.js';
 
@@ -23,72 +24,6 @@ function isBeforePoDate(arrival: Date, poDate: Date): boolean {
   return arrivalDay < poDay;
 }
 
-/**
- * Fully unwind a Purchase that was recorded off a StockIn so the stock-in can be
- * edited or deleted afterwards. Reverts the black-seed inventory this purchase
- * put into the silo (verified weight/cost if verified, else the raw purchase
- * weight/cost), removes any milled Processing, voids the verification ledger
- * entry, and deletes the WeightVerification + Purchase rows. Mirrors the teardown
- * in deletePurchase/deleteVerification so the books stay consistent. Does NOT
- * touch the StockIn record itself - the caller resets or deletes it.
- */
-async function rollbackPurchaseForStockIn(tx: Prisma.TransactionClient, purchaseId: string) {
-  const { InventoryService } = await import('../services/inventory.service.js');
-  const { companyHamaliShare } = await import('../lib/calc.js');
-
-  const purchase = await tx.purchase.findUnique({
-    where: { id: purchaseId },
-    include: {
-      verification: true,
-      processing: true,
-      stockIn: { include: { purchaseOrder: true } },
-    },
-  });
-  if (!purchase) return;
-
-  const location = purchase.stockIn.loadingLocation;
-  const pricePerKg = Number(purchase.stockIn.purchaseOrder.pricePerKg);
-  const ourHamali = companyHamaliShare(Number(purchase.hamaliCharge));
-  const freight = Number(purchase.freightCharge);
-
-  // 1. Remove whatever weight/cost this purchase contributed to the silo.
-  if (purchase.verification) {
-    // Reconstruct the GST-EXCLUSIVE seed value. totalAmount is net of the self-
-    // vehicle hamali AND kata but still includes GST: add the hamali back (it stayed
-    // in the seed), leave the kata out, and subtract the IGST (parked in Input Tax
-    // Credit, not stock).
-    const igst = purchaseGst({
-      hasGst: purchase.stockIn.purchaseOrder.hasGst,
-      billingWeightKg: purchase.verification.billingWeightKg,
-      pricePerKg: purchase.verification.pricePerKg,
-      billingRatePerKg: purchase.verification.billingRatePerKg,
-    }).amount;
-    const selfHam = Number(purchase.verification.selfVehicleHamali);
-    const verifiedCost = Number(purchase.verification.totalAmount) + selfHam + ourHamali + freight - igst;
-    await InventoryService.updateBlackSeedInventory(
-      tx, location, -purchase.verification.finalWeightKg, -verifiedCost,
-    );
-  } else {
-    const originalCost = purchase.netWeightKg * pricePerKg + ourHamali + freight;
-    await InventoryService.updateBlackSeedInventory(
-      tx, location, -purchase.netWeightKg, -originalCost,
-    );
-  }
-
-  // 2. Remove downstream rows first (FK order): processing → verification.
-  if (purchase.processing) {
-    await tx.processing.delete({ where: { id: purchase.processing.id } });
-  }
-  if (purchase.verification) {
-    await tx.weightVerification.delete({ where: { id: purchase.verification.id } });
-  }
-
-  // 3. Void the verification ledger journal entry (lines cascade on delete).
-  await tx.journalEntry.deleteMany({ where: { reference: `PURCHASE-${purchase.id}` } });
-
-  // 4. Finally the purchase itself.
-  await tx.purchase.delete({ where: { id: purchase.id } });
-}
 /**
  * Auto-record the Purchase for a direct/URP arrival and capitalise the seed into
  * the silo - mirrors createPurchase so the arrival lands on the Verification stage
@@ -463,7 +398,7 @@ export async function updateStockIn(req: Request, res: Response) {
     // slate. The stock-in then returns to "awaiting purchase" and the purchase
     // is re-recorded afterwards.
     if (stockIn.purchase) {
-      await rollbackPurchaseForStockIn(tx, stockIn.purchase.id);
+      await reversePurchase(tx, stockIn.purchase.id);
     }
 
     const row = await tx.stockIn.update({
@@ -549,7 +484,7 @@ export async function deleteStockIn(req: Request, res: Response) {
     // Unwind the purchase chain (inventory/ledger/verification/processing) if this
     // arrival was already purchased, so deleting it leaves the books consistent.
     if (stockIn.purchase) {
-      await rollbackPurchaseForStockIn(tx, stockIn.purchase.id);
+      await reversePurchase(tx, stockIn.purchase.id);
     }
 
     await tx.stockIn.delete({ where: { id: req.params.id } });

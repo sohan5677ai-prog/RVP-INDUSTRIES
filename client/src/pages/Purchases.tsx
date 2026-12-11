@@ -433,7 +433,7 @@ export default function Purchases() {
                         size="icon-sm"
                         className="hover:bg-destructive/10 hover:text-destructive"
                         onClick={() => {
-                          if (confirm('Delete this purchase record? This will release the Stock-In for re-purchase.')) {
+                          if (confirm(`Delete this purchase record?${p.verification ? ' Its weight verification will be removed too.' : ''} This will release the Stock-In for re-purchase.`)) {
                             deleteMutation.mutate(p.id);
                           }
                         }}

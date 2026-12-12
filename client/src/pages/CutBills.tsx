@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Ban, FileText, Loader2, Pencil, Plus, Printer, Scissors, Sparkles, Truck, Wallet, XCircle } from 'lucide-react';
+import { Ban, FileText, Loader2, MessageCircle, Pencil, Plus, Printer, Scissors, Sparkles, Stamp, Truck, Wallet, XCircle } from 'lucide-react';
 import { api, getErrorMessage, getToken } from '@/lib/api';
 import { kg, rupees, shortDate } from '@/lib/format';
 import type { Party } from '@/lib/types';
 import { usePagedRows } from '@/lib/usePagedRows';
 import { renderEwbCountdown } from '@/pages/Reports/IrnEwbReport';
+import { isActive as permitActive, openPermitPdf, type HelperStatus, type Status as PermitStatus } from '@/components/ApmcPermitParts';
+import { CutBillPermitDialog } from '@/components/CutBillPermitDialog';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { PaginationBar } from '@/components/ui/pagination-bar';
@@ -25,13 +27,14 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 // In; the difference is settled later with a credit/debit note. Shows in the
 // GST report as nil-rated inward supplies (GSTR-3B table 5).
 
-interface CutBill {
+export interface CutBill {
   id: string;
   billNumber: string;
   billFy: string;
   billDate: string;
   partyId: string | null;
   farmerName: string;
+  farmerPhone: string | null;
   farmerAddress: string;
   farmerPlace: string;
   farmerPincode: number;
@@ -45,9 +48,12 @@ interface CutBill {
   ewbValidUpto: string | null;
   ewbStatus: string | null;
   status: 'ACTIVE' | 'CANCELLED';
+  /** The APMC permit made from this bill, if any (list only). */
+  apmc?: { id: string; status: PermitStatus; portalPermitId: string | null; validUntil: string | null; hasPdf: boolean } | null;
 }
 
-type SaveResult = { bill: CutBill; ewbNumber?: string; ewbError?: string };
+type SaveResult = { bill: CutBill; ewbNumber?: string; ewbError?: string; whatsappQueued?: boolean };
+type WaResult = { ok: boolean; skipped?: boolean; error?: string };
 
 const STATES: [number, string][] = [
   [37, 'Andhra Pradesh'], [33, 'Tamil Nadu'], [29, 'Karnataka'], [36, 'Telangana'], [27, 'Maharashtra'],
@@ -89,6 +95,7 @@ const EMPTY = {
   billDate: today(),
   partyId: '',
   farmerName: '',
+  farmerPhone: '',
   farmerAddress: '',
   farmerPlace: '',
   farmerPincode: '',
@@ -99,6 +106,9 @@ const EMPTY = {
   distanceKm: '',
 };
 type Form = typeof EMPTY;
+
+/** Inside AP a market fee is due, which only the portal itself can take. */
+const AP_CODE = 37;
 
 const ewbActive = (b: CutBill) => !!b.ewbNumber && b.ewbStatus !== 'CANCELLED';
 
@@ -127,6 +137,7 @@ export default function CutBills() {
   const [ewbFor, setEwbFor] = useState<CutBill | null>(null);
   const [ewbVehicle, setEwbVehicle] = useState('');
   const [ewbDistance, setEwbDistance] = useState('');
+  const [permitFor, setPermitFor] = useState<CutBill | null>(null);
   const [cancelEwbFor, setCancelEwbFor] = useState<CutBill | null>(null);
   const [cancelReason, setCancelReason] = useState('3');
   const [cancelRemarks, setCancelRemarks] = useState('Data entry mistake');
@@ -134,6 +145,8 @@ export default function CutBills() {
   const { data: bills = [], isLoading } = useQuery({
     queryKey: ['cut-bills', statusFilter],
     queryFn: () => api<CutBill[]>(`/cut-bills${statusFilter ? `?status=${statusFilter}` : ''}`),
+    // Follow a permit that is still being made.
+    refetchInterval: (q) => (q.state.data?.some((b) => b.apmc && permitActive(b.apmc)) ? 5_000 : false),
   });
   const { data: parties = [] } = useQuery({ queryKey: ['parties'], queryFn: () => api<Party[]>('/parties') });
   const partyOptions = useMemo(
@@ -189,10 +202,25 @@ export default function CutBills() {
     void qc.invalidateQueries({ queryKey: ['gst-report'] });
   };
 
+  /** The E-Way Bill is done, so the APMC permit is next, with the same details. */
+  const permitNext = async (b: CutBill) => {
+    if (b.apmc?.portalPermitId) return;
+    if (b.farmerStateCode === AP_CODE) {
+      toast.info('APMC permit: this farmer is inside Andhra Pradesh, where a market fee is due. Make that permit on the portal.', { duration: 10_000 });
+      return;
+    }
+    const st = await api<HelperStatus>('/apmc-permits/status').catch(() => null);
+    if (st && !st.keySet) {
+      toast.info('The APMC permit is next, but the APMC helper is not set up yet. Use the APMC button on the row once it is.', { duration: 10_000 });
+      return;
+    }
+    setPermitFor(b);
+  };
+
   const genEwb = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
-      api<{ message: string; ewbNumber: string }>(`/cut-bills/${id}/ewb`, { method: 'POST', body, timeoutMs: 90_000 }),
-    onSuccess: (r) => { toast.success(`E-Way Bill ${r.ewbNumber} generated`); setEwbFor(null); invalidate(); },
+      api<{ message: string; ewbNumber: string; cutBill: CutBill }>(`/cut-bills/${id}/ewb`, { method: 'POST', body, timeoutMs: 90_000 }),
+    onSuccess: (r) => { toast.success(`E-Way Bill ${r.ewbNumber} generated`); setEwbFor(null); invalidate(); void permitNext({ ...r.cutBill, apmc: ewbFor?.apmc }); },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
   const cancelEwb = useMutation({
@@ -207,6 +235,26 @@ export default function CutBills() {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
+  const sendWa = useMutation({
+    mutationFn: ({ id, phone }: { id: string; phone?: string }) =>
+      api<WaResult>(`/cut-bills/${id}/whatsapp`, { method: 'POST', body: { phone }, timeoutMs: 90_000 }),
+    onSuccess: (r) => {
+      if (r.ok) toast.success('Cut bill sent on WhatsApp');
+      else toast.info(`Not sent: ${r.error ?? 'the WhatsApp template is not approved yet'}`);
+      invalidate();
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  /** Row WhatsApp button: asks for a number when the bill has none (or to change it). */
+  const whatsappBill = (b: CutBill) => {
+    const typed = window.prompt(`Send cut bill ${b.billNumber} on WhatsApp to:`, b.farmerPhone ?? '');
+    if (typed === null) return;
+    const phone = typed.replace(/[^\d+]/g, '');
+    if (phone.replace(/\D/g, '').length < 10) { toast.error('Enter a 10-digit mobile number'); return; }
+    sendWa.mutate({ id: b.id, phone });
+  };
+
   const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   const openNew = () => { setEditing(null); setDistanceTyped(false); setForm({ ...EMPTY, billDate: today() }); setFormOpen(true); };
@@ -218,6 +266,7 @@ export default function CutBills() {
       billDate: b.billDate.slice(0, 10),
       partyId: b.partyId ?? '',
       farmerName: b.farmerName,
+      farmerPhone: b.farmerPhone ?? '',
       farmerAddress: b.farmerAddress,
       farmerPlace: b.farmerPlace,
       farmerPincode: String(b.farmerPincode),
@@ -241,6 +290,7 @@ export default function CutBills() {
       ...f,
       partyId: id,
       farmerName: p.name,
+      farmerPhone: p.phone ?? f.farmerPhone,
       farmerAddress: p.address ?? f.farmerAddress,
       farmerPlace: p.city ?? f.farmerPlace,
       farmerPincode: p.pincode ?? f.farmerPincode,
@@ -258,10 +308,13 @@ export default function CutBills() {
     if (!/^\d{6}$/.test(form.farmerPincode.trim())) return toast.error('Enter a 6-digit pincode');
     if (weight <= 0 || rate <= 0) return toast.error('Enter the weight and the rate');
     if (mode === 'both' && !form.vehicleNumber.trim()) return toast.error('The E-Way Bill needs the vehicle number');
+    const phoneDigits = form.farmerPhone.replace(/\D/g, '');
+    if (phoneDigits && phoneDigits.length < 10) return toast.error('Enter a 10-digit WhatsApp number, or leave it blank');
     const body = {
       billDate: form.billDate,
       partyId: form.partyId || null,
       farmerName: form.farmerName,
+      farmerPhone: form.farmerPhone.trim() || null,
       farmerAddress: form.farmerAddress,
       farmerPlace: form.farmerPlace,
       farmerPincode: Number(form.farmerPincode),
@@ -281,8 +334,10 @@ export default function CutBills() {
       else if (r.ewbNumber) toast.success(`Invoice ${r.bill.billNumber} raised with E-Way Bill ${r.ewbNumber}`);
       else if (r.ewbError) toast.error(`Invoice ${r.bill.billNumber} raised, but the E-Way Bill failed: ${r.ewbError}. Retry from the E-Way Bill button on the row.`, { duration: 12_000 });
       else toast.success(`Invoice ${r.bill.billNumber} raised`);
+      if (!editing && r.whatsappQueued) toast.info(`Sending the document on WhatsApp to ${r.bill.farmerPhone}`);
       setFormOpen(false);
       invalidate();
+      if (r.ewbNumber) void permitNext(r.bill);
     } catch (e) {
       toast.error(getErrorMessage(e));
     } finally {
@@ -297,7 +352,7 @@ export default function CutBills() {
       <PageHeader
         icon={Scissors}
         title="Cut Bill"
-        description="Invoice and inward E-Way Bill for farmer (URP) purchases, on the approximate weight and price at loading. Separate from Stock In: settle the difference later with a credit/debit note."
+        description="Invoice, inward E-Way Bill and APMC permit for farmer (URP) purchases, on the approximate weight and price at loading. Separate from Stock In: settle the difference later with a credit/debit note."
         actions={<Button onClick={openNew}><Plus className="h-4 w-4" /> Raise Invoice</Button>}
       />
 
@@ -367,6 +422,9 @@ export default function CutBills() {
                             {b.ewbNumber}
                           </Badge>
                           {renderEwbCountdown(b.ewbValidUpto, b.ewbStatus === 'CANCELLED')}
+                          {b.apmc?.portalPermitId && (
+                            <Badge variant="success" className="w-fit font-mono text-[10px]">APMC {b.apmc.portalPermitId}</Badge>
+                          )}
                         </div>
                       ) : (
                         <Badge variant="secondary" className="text-[10px] font-normal">No EWB</Badge>
@@ -380,6 +438,28 @@ export default function CutBills() {
                         {ewbActive(b) && (
                           <Button size="sm" variant="outline" title="Print E-Way Bill" onClick={() => void openPdf(`/cut-bills/${b.id}/ewb/pdf`)}>
                             <Printer className="h-3.5 w-3.5" /> EWB
+                          </Button>
+                        )}
+                        {b.apmc?.hasPdf ? (
+                          <Button size="sm" variant="outline" title="Print APMC permit" onClick={() => void openPermitPdf(b.apmc!)}>
+                            <Printer className="h-3.5 w-3.5" /> APMC
+                          </Button>
+                        ) : !cancelled && ewbActive(b) && b.farmerStateCode !== AP_CODE && (
+                          <Button size="sm" title="APMC permit with the same details" onClick={() => setPermitFor(b)}>
+                            {b.apmc && permitActive(b.apmc) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Stamp className="h-3.5 w-3.5" />} APMC
+                          </Button>
+                        )}
+                        {!cancelled && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title={b.farmerPhone ? `Send on WhatsApp to ${b.farmerPhone}` : 'Send on WhatsApp'}
+                            disabled={sendWa.isPending && sendWa.variables?.id === b.id}
+                            onClick={() => whatsappBill(b)}
+                          >
+                            {sendWa.isPending && sendWa.variables?.id === b.id
+                              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              : <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />}
                           </Button>
                         )}
                         {!cancelled && !ewbActive(b) && (
@@ -479,6 +559,19 @@ export default function CutBills() {
                     searchPlaceholder="Search state…"
                     className="w-full"
                   />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>WhatsApp number (send document to)</Label>
+                  <Input
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="10-digit mobile, optional"
+                    value={form.farmerPhone}
+                    onChange={(e) => set('farmerPhone', e.target.value.replace(/[^\d+\s]/g, ''))}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {editing ? 'Saved on the bill. Use the WhatsApp button on the row to send.' : 'The invoice (and E-Way Bill) PDF goes here once raised.'}
+                  </p>
                 </div>
               </div>
             </section>
@@ -593,6 +686,10 @@ export default function CutBills() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {permitFor && (
+        <CutBillPermitDialog key={permitFor.id} bill={permitFor} onClose={() => { setPermitFor(null); invalidate(); }} />
+      )}
 
       {/* Cancel EWB */}
       <Dialog open={!!cancelEwbFor} onOpenChange={(o) => !o && setCancelEwbFor(null)}>

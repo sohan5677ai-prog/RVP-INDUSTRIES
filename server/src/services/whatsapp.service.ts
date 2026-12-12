@@ -191,6 +191,12 @@ export type WaTemplateKey =
   // Pending Meta approval: until FAST2SMS_TMPL_GST_ITC_REMINDER is set the
   // send is SKIPPED and the Hub offers the manual WhatsApp button instead.
   | 'GST_ITC_REMINDER'
+  // rvp_cut_bill (Utility, en, DOCUMENT header - the cut bill PDF, with the
+  // inward E-Way Bill appended when one is active, 8 vars: farmer, invoice no,
+  // date, weight kg, rate /kg, amount, vehicle, EWB no). Sent to the phone typed
+  // on the Cut Bill form. See docs/whatsapp-cut-bill-template.md. Pending Meta
+  // approval: until FAST2SMS_TMPL_CUT_BILL is set the send is logged SKIPPED.
+  | 'CUT_BILL'
   // rvp_apmc_permit (Utility, en, DOCUMENT header - the permit PDF, 5 vars:
   // driver/transporter, vehicle, permit no, loading town, valid until). See
   // docs/whatsapp-apmc-permit-template.md. Pending Meta approval: until
@@ -2286,6 +2292,43 @@ export const whatsappService = {
         documentFilename: args.document.filename,
         relatedType: args.kind === 'CREDIT' ? 'CREDIT_NOTE' : 'DEBIT_NOTE',
         relatedId: args.noteId,
+      },
+      args.phones
+    );
+  },
+
+  /** Cut Bill (farmer purchase invoice, + inward EWB when raised) PDF → the phone on the bill. */
+  async sendCutBill(args: {
+    farmerName: string;
+    phones: Array<string | null | undefined>;
+    billNumber: string;
+    billDate: Date;
+    weightKg: number;
+    ratePerKg: number;
+    totalValue: number;
+    vehicleNumber: string | null;
+    ewbNumber: string | null;
+    billId: string;
+    document: { url: string; filename: string };
+  }) {
+    const amt = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return sendToPartyAndInternal(
+      {
+        templateKey: 'CUT_BILL',
+        variables: [
+          args.farmerName,
+          args.billNumber,
+          fmtDate(args.billDate),
+          fmtInr(args.weightKg),
+          amt(args.ratePerKg),
+          amt(args.totalValue),
+          args.vehicleNumber?.trim() || '-',
+          args.ewbNumber?.trim() || 'Not raised yet',
+        ],
+        mediaUrl: args.document.url,
+        documentFilename: args.document.filename,
+        relatedType: 'CUT_BILL',
+        relatedId: args.billId,
       },
       args.phones
     );

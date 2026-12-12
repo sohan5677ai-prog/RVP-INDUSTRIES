@@ -3,6 +3,7 @@ import type { ApmcPermit } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
+import { gstStateName } from '../lib/gstStates.js';
 import { formatIstDateTime } from '../lib/istDate.js';
 import { readStoredFile } from '../lib/storageRead.js';
 import { uploadBufferToStorage } from '../lib/upload.js';
@@ -150,6 +151,8 @@ export async function permitSources(_req: Request, res: Response) {
 
 const createSchema = z.object({
   purchaseOrderId: z.string().optional().nullable(),
+  /** Made from a Cut Bill: the supplier, state, lorry, weight and rate are read off the bill. */
+  cutBillId: z.string().optional().nullable(),
   supplierName: z.string(),
   sourceTown: z.string(),
   sourceState: z.string(),
@@ -166,6 +169,21 @@ const createSchema = z.object({
 
 export async function createPermit(req: Request, res: Response) {
   const b = createSchema.parse(req.body);
+  if (b.cutBillId) {
+    const bill = await prisma.cutBill.findUnique({ where: { id: b.cutBillId } });
+    if (!bill) throw new HttpError(404, 'Cut bill not found');
+    if (bill.status === 'CANCELLED') throw new HttpError(400, `Cut bill ${bill.billNumber} is cancelled`);
+    if (!bill.ewbNumber || bill.ewbStatus === 'CANCELLED') {
+      throw new HttpError(400, `Generate the E-Way Bill on cut bill ${bill.billNumber} first`);
+    }
+    // The permit has to say what the invoice and E-Way Bill in the lorry say.
+    b.purchaseOrderId = null;
+    b.supplierName = bill.farmerName;
+    b.sourceState = gstStateName(bill.farmerStateCode);
+    b.vehicleNumber = bill.vehicleNumber ?? '';
+    b.weightKg = bill.weightKg;
+    b.ratePerKg = Number(bill.ratePerKg);
+  }
   const supplierName = plainName(b.supplierName);
   const sourceTown = plainName(b.sourceTown);
   const transporterName = plainName(b.transporterName);
@@ -229,6 +247,7 @@ export async function createPermit(req: Request, res: Response) {
       logs: appendLog([], `Started by ${by}`),
       purchaseOrderId: po?.id ?? null,
       erpPoNumber: po?.poNumber ?? null,
+      cutBillId: b.cutBillId || null,
       supplierName,
       sourceTown,
       sourceState: b.sourceState,

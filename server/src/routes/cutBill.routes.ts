@@ -12,6 +12,7 @@ import {
   getCutBillEwbPdf,
   getNextCutBillNumber,
   getCutBillDistance,
+  whatsappCutBill,
 } from '../controllers/cutBill.controller.js';
 
 const router = Router();
@@ -27,5 +28,6 @@ router.put('/:id', asyncHandler(updateCutBill));
 router.post('/:id/cancel', asyncHandler(cancelCutBill));
 router.post('/:id/ewb', asyncHandler(generateCutBillEwb));
 router.post('/:id/ewb/cancel', asyncHandler(cancelCutBillEwb));
+router.post('/:id/whatsapp', asyncHandler(whatsappCutBill));
 
 export default router;

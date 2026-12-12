@@ -4260,6 +4260,7 @@ model ApmcPermit {
   // What the permit says. Snapshots: later party/PO edits don't rewrite it.
   purchaseOrderId    String? // ERP purchase order it was filled from, if any
   erpPoNumber        String?
+  cutBillId          String? // Cut Bill it was made from, if any
   supplierName       String?
   sourceTown         String?
   sourceState        String?
@@ -4283,5 +4284,6 @@ model ApmcPermit {
 
   @@index([status])
   @@index([createdAt])
+  @@index([cutBillId])
   @@index([vehicleNumber])
 }

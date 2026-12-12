@@ -16,13 +16,11 @@ the ERP for work; nothing connects in to it, so no port needs opening.
 
        scp -i <key> -r apmc-helper ubuntu@<ip>:~/
 
-3. On the VM: `cp ~/apmc-helper/.env.example ~/apmc-helper/.env`, then
-   `nano ~/apmc-helper/.env` and fill in the same `APMC_HELPER_KEY` and the RVP
-   portal mobile and password. Then `chmod 600 ~/apmc-helper/.env`.
-4. Start it:
+3. Run the setup script and answer its three questions (the key, the RVP portal
+   mobile and the password; nothing shows while typing). Run it again any time
+   the password changes:
 
-       sudo cp ~/apmc-helper/oracle/apmc-helper.service /etc/systemd/system/
-       sudo systemctl enable --now apmc-helper
+       ssh -t -i <key> ubuntu@<ip> "bash ~/apmc-helper/oracle/setup.sh"
 
 The page then says "Ready". There is nothing to npm install. Node 22 or newer.
 

@@ -114,3 +114,12 @@ test("a wrong CAPTCHA is reported as a CAPTCHA problem", async () => {
     (e) => e.refused === true && /captcha/i.test(e.message),
   );
 });
+
+test("the login is extended with the current login attached", async () => {
+  await portal.signIn({ mobile: "9000000000", password: "test-only", sessionId: "s1", captchaText: "GOOD" });
+  state.calls.length = 0;
+  assert.equal(await portal.refresh(), true, portal.refreshError());
+  const c = state.calls.find((x) => x.key === "POST /auth/refresh-token");
+  assert.match(c.headers.Authorization, /^Bearer x\./);
+  assert.equal(c.body.refreshToken, "r");
+});

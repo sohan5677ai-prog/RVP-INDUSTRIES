@@ -128,28 +128,38 @@ async function api(method, url, body, requestPath, opts = {}) {
   return r;
 }
 
+// The portal's own "extend session". It wants the current login as well as the
+// renewal token, so it only works BEFORE the login runs out (30 minutes).
 async function refresh() {
   if (!S || !S.refresh) return false;
   try {
-    const r = await raw("POST", "/auth/refresh-token", { body: { refreshToken: S.refresh } });
+    const r = await raw("POST", "/auth/refresh-token", { body: { refreshToken: S.refresh }, token: S.access, requestPath: "/dashboard" });
     if (r.status === 200 && r.data && r.data.access_token) {
       S.access = r.data.access_token;
       if (r.data.refresh_token) S.refresh = r.data.refresh_token;
       saveSession();
+      lastRefreshError = "";
       return true;
     }
-  } catch {}
+    lastRefreshError = `${r.status} ${errText(r.data)}`;
+  } catch (e) {
+    lastRefreshError = e.message;
+  }
   return false;
 }
+let lastRefreshError = "";
+const refreshError = () => lastRefreshError;
+const loginEnds = () => (S ? tokenExpiry(S.access) : 0);
 
-// Refresh when the login is close to lapsing. False = a new CAPTCHA is needed.
+// Called about once a minute. Extends the login when under 12 minutes are left,
+// which leaves time for several more tries if the portal is slow or down.
+// False = a new CAPTCHA is needed.
 async function keepAlive() {
   if (!hasSession()) return false;
-  const exp = tokenExpiry(S.access);
-  if (exp && exp - Date.now() > 8 * 60 * 1000) return true;
+  const exp = loginEnds();
+  if (exp - Date.now() > 12 * 60 * 1000) return true;
   if (await refresh()) return true;
-  // Not refreshed, but maybe only a network blip: the login is still good until
-  // it actually expires.
+  // Still good until it actually runs out.
   if (exp > Date.now() + 30 * 1000) return true;
   signOut();
   return false;
@@ -494,6 +504,9 @@ module.exports = {
   hasSession,
   firmName,
   keepAlive,
+  refresh,
+  refreshError,
+  loginEnds,
   checkLogin,
   getCaptcha,
   signIn,

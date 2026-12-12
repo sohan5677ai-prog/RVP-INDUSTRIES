@@ -26,7 +26,9 @@ const routes = {
   "GET /captcha": () => json({ sessionId: "s1", captchaImageBase64: PNG }),
   "POST /auth/authenticate": (b) =>
     b.captchaText === "GOOD" ? json({ access_token: token(), refresh_token: "r" }) : json({ message: "Invalid captcha" }, 400),
-  "POST /auth/refresh-token": () => json({ access_token: token() }),
+  // The real one answers 401 unless the current login is sent as well.
+  "POST /auth/refresh-token": (b, headers) =>
+    headers.Authorization && b.refreshToken ? json({ access_token: token(), refresh_token: "r" }) : json({ message: "Full authentication is required" }, 401),
   "GET /get-loggedIn-roles": () => json([{ roleId: 6, orgId: 20009633, checkPostId: 0 }]),
   "GET /get-loggedIn-Firms": () => json([{ firmId: 8983, firmName: "TEST FIRM", amcOrgId: 20009633 }]),
   "GET /confirm-role-firm": () => json({ access_token: token(), refresh_token: "r", aadharNumber: "enc" }),
@@ -78,7 +80,7 @@ globalThis.fetch = async (url, init = {}) => {
     state.calls.push({ key, body, headers: init.headers });
     const h = routes[key];
     if (!h) throw new Error(`fake portal has no ${key}`);
-    return h(body);
+    return h(body, init.headers);
   }
   if (/photon|nominatim/.test(u)) {
     if (/nowhere/i.test(u)) return json({ features: [] });

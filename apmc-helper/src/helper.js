@@ -229,6 +229,19 @@ async function runJob(job) {
   }
 }
 
+// Runs about once a minute, between held requests, so the login stays alive.
+let lastKeepError = "";
+async function keepLogin() {
+  if (!portal.hasSession()) return;
+  const before = portal.loginEnds();
+  const ok = await portal.keepAlive();
+  if (!ok) log(`The login lapsed - the next permit will ask for a CAPTCHA. Portal said: ${portal.refreshError() || "nothing"}`);
+  else if (portal.loginEnds() > before)
+    log(`Login extended to ${new Date(portal.loginEnds()).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}`);
+  else if (portal.refreshError() && portal.refreshError() !== lastKeepError) log(`Could not extend the login yet: ${portal.refreshError()}`);
+  lastKeepError = portal.refreshError();
+}
+
 async function main() {
   if (!ERP_URL || KEY.length < 24) {
     log("ERP_URL or APMC_HELPER_KEY (24+ characters) is missing in .env");
@@ -238,8 +251,7 @@ async function main() {
   let failures = 0;
   for (;;) {
     try {
-      // Runs about once a minute, between held requests, so the login stays alive.
-      if (portal.hasSession() && !(await portal.keepAlive())) log("The login lapsed - the next permit will ask for a CAPTCHA.");
+      await keepLogin();
       const q = new URLSearchParams({ signedIn: portal.hasSession() ? "1" : "0", firm: portal.firmName() });
       const { job } = await erp("GET", `/poll?${q}`);
       if (failures) log("ERP reachable again.");

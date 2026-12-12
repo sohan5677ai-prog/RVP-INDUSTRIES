@@ -91,6 +91,22 @@ export class Gstr2bReconciliationService {
   }
 
   /**
+   * The invoice number without the financial year a supplier prints around it:
+   * "425/2026/2027", "68/2026-27" and "2026-27/B2B/0001" become "425", "68" and
+   * "B2B1". Only for comparing one supplier's bills within a season - never for
+   * RVP's own invoices, where the year is part of the identity.
+   */
+  public static bareInvoiceNumber(inv: string): string {
+    const raw = String(inv || '').toUpperCase().trim();
+    const isFy = (a: string, b: string) => (Number(a) + 1) % 100 === Number(b);
+    const tail = /^(.*[A-Z0-9])[^A-Z0-9]+(?:20)?(\d{2})[^A-Z0-9]+(?:20)?(\d{2})$/.exec(raw);
+    if (tail && isFy(tail[2], tail[3])) return this.normalizeInvoiceNumber(tail[1]);
+    const head = /^(?:20)?(\d{2})[^A-Z0-9]+(?:20)?(\d{2})[^A-Z0-9]+(.+)$/.exec(raw);
+    if (head && isFy(head[1], head[2])) return this.normalizeInvoiceNumber(head[3]);
+    return this.normalizeInvoiceNumber(raw);
+  }
+
+  /**
    * Normalizes a GSTIN to 15 uppercase alphanumeric characters.
    */
   public static normalizeGstin(gstin: string): string {
@@ -401,7 +417,7 @@ export class Gstr2bReconciliationService {
       return {
         stockInId: s.id,
         invoiceNumber: s.invoiceNumber,
-        normInv: this.normalizeInvoiceNumber(s.invoiceNumber),
+        normInv: this.bareInvoiceNumber(s.invoiceNumber),
         invoiceDate: s.arrivalDate,
         supplierGstin: gstin,
         normGstin: this.normalizeGstin(gstin),
@@ -426,7 +442,7 @@ export class Gstr2bReconciliationService {
         (p) =>
           !matchedPortalIds.has(p.id) &&
           this.normalizeGstin(p.supplierGstin) === erp.normGstin &&
-          this.normalizeInvoiceNumber(p.invoiceNumber) === erp.normInv,
+          this.bareInvoiceNumber(p.invoiceNumber) === erp.normInv,
       );
 
       if (match) {

@@ -1,5 +1,5 @@
 export type BillStatus = 'FILED' | 'FILED_2A' | 'IN_2A_NOT_FILED' | 'MISSING' | 'NOT_DUE' | 'NOT_CHECKED' | 'NO_GSTIN';
-export type BillFlag = 'VALUE_MISMATCH' | 'TAX_MISMATCH' | 'INVOICE_NO_DIFFERS' | 'GSTIN_DIFFERS' | 'LATER_PERIOD' | 'ITC_NOT_AVAILABLE';
+export type BillFlag = 'VALUE_MISMATCH' | 'TAX_MISMATCH' | 'INVOICE_NO_DIFFERS' | 'SPLIT_INVOICE' | 'GSTIN_DIFFERS' | 'LATER_PERIOD' | 'ITC_NOT_AVAILABLE';
 
 export interface GstBill {
   stockInId: string;
@@ -264,6 +264,7 @@ export const FLAG_LABEL: Record<BillFlag, string> = {
   VALUE_MISMATCH: 'Amount differs',
   TAX_MISMATCH: 'GST differs',
   INVOICE_NO_DIFFERS: 'Invoice no. typed differently',
+  SPLIT_INVOICE: 'Billed as separate invoices',
   GSTIN_DIFFERS: 'Filed under another GSTIN',
   LATER_PERIOD: 'Filed in a later month',
   ITC_NOT_AVAILABLE: 'Credit blocked on portal',

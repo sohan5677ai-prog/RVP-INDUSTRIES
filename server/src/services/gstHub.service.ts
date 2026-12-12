@@ -7,6 +7,7 @@ import { getCompanyProfileRow } from '../controllers/settings.controller.js';
 import { computeSupplierBillLedger } from './purchaseDues.service.js';
 import { Gstr2bReconciliationService as Recon, type ParsedGstr2bEntry } from './gstr2bReconciliation.service.js';
 import { GstPortal, GstPortalError, getGstHubConfig } from './gstPortal.service.js';
+import { matchBills, monthsChecked } from './gstBillMatch.js';
 import { sendWhatsAppTemplate, resolveOwnerRecipients, fmtDateTime } from './whatsapp.service.js';
 
 /**
@@ -32,10 +33,10 @@ export type BillStatus =
   | 'IN_2A_NOT_FILED' // supplier saved it on the portal but has not filed
   | 'MISSING' // checked, not found, and the supplier's GSTR-1 due date has passed
   | 'NOT_DUE' // not found yet, but the supplier still has time
-  | 'NOT_CHECKED' // no 2B/2A pulled for this month or later yet
+  | 'NOT_CHECKED' // this month, or one after it, has not been pulled yet
   | 'NO_GSTIN'; // the party has no valid GSTIN in the ERP, so nothing can match
 
-export type BillFlag = 'VALUE_MISMATCH' | 'TAX_MISMATCH' | 'INVOICE_NO_DIFFERS' | 'GSTIN_DIFFERS' | 'LATER_PERIOD' | 'ITC_NOT_AVAILABLE';
+export type BillFlag = 'VALUE_MISMATCH' | 'TAX_MISMATCH' | 'INVOICE_NO_DIFFERS' | 'SPLIT_INVOICE' | 'GSTIN_DIFFERS' | 'LATER_PERIOD' | 'ITC_NOT_AVAILABLE';
 
 export interface GstBill {
   stockInId: string;
@@ -76,7 +77,6 @@ export interface GstBill {
 
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const digits = (s: string) => String(s || '').replace(/\D/g, '').replace(/^0+/, '');
 
 export function periodOf(d: Date): string {
   const { year, month } = istCalendar(d);
@@ -158,8 +158,6 @@ interface PortalDoc {
   period: string;
   gstin: string;
   invoiceNumber: string;
-  norm: string;
-  dig: string;
   taxable: number;
   gst: number;
   itcAvailable: boolean;
@@ -186,8 +184,6 @@ async function loadPortalDocs() {
       period: r.import.financialPeriod,
       gstin: Recon.normalizeGstin(r.supplierGstin),
       invoiceNumber: r.invoiceNumber,
-      norm: Recon.normalizeInvoiceNumber(r.invoiceNumber),
-      dig: digits(r.invoiceNumber),
       taxable: Number(r.taxableValue),
       gst: r2(Number(r.igst) + Number(r.cgst) + Number(r.sgst)),
       itcAvailable: r.itcAvailable,
@@ -203,6 +199,20 @@ async function loadPortalDocs() {
   // the pre-Hub TaxPro sync stored empty 2B imports when the call silently
   // failed, and treating those as checked would flag every bill as missing.
   return { docs, periods2b, periods2a };
+}
+
+/** One bill can be two or three supplier invoices: show them as one, as good as the weakest. */
+function combineDocs(docs: PortalDoc[]) {
+  const last = [...docs].sort((a, b) => periodKey(b.period) - periodKey(a.period))[0];
+  return {
+    ...last,
+    source: docs.some((d) => d.source === '2A') ? ('2A' as const) : ('2B' as const),
+    invoiceNumber: docs.map((d) => d.invoiceNumber).join(' + '),
+    taxable: r2(docs.reduce((a, d) => a + d.taxable, 0)),
+    gst: r2(docs.reduce((a, d) => a + d.gst, 0)),
+    itcAvailable: docs.every((d) => d.itcAvailable),
+    supplierFiled: docs.some((d) => d.supplierFiled === false) ? false : last.supplierFiled,
+  };
 }
 
 /** Cached for a minute (cleared by any write; see lib/computeCache.ts) when asked about the present. */
@@ -250,67 +260,37 @@ async function computeBillsFresh(now = new Date()) {
     }
   }
 
-  const byExact = new Map<string, PortalDoc[]>();
-  const byDigits = new Map<string, PortalDoc[]>();
-  const byNorm = new Map<string, PortalDoc[]>();
-  const push = (m: Map<string, PortalDoc[]>, k: string, d: PortalDoc) => {
-    if (!k) return;
-    const a = m.get(k);
-    if (a) a.push(d);
-    else m.set(k, [d]);
-  };
-  for (const d of portal.docs) {
-    push(byExact, `${d.gstin}|${d.norm}`, d);
-    if (d.dig) push(byDigits, `${d.gstin}|${d.dig}`, d);
-    push(byNorm, d.norm, d);
-  }
-  const used = new Set<string>();
-  const latestChecked = Math.max(0, ...[...portal.periods2b, ...portal.periods2a].map(periodKey));
-  const pick = (cands: PortalDoc[] | undefined, gst?: number) => {
-    if (!cands) return undefined;
-    const free = cands.filter((c) => !used.has(c.id) && (gst == null || Math.abs(c.gst - gst) <= MONEY_TOLERANCE));
-    // Prefer a 2B hit over a 2A one, and the earliest period.
-    free.sort((a, b) => (a.source === b.source ? periodKey(a.period) - periodKey(b.period) : a.source === '2B' ? -1 : 1));
-    return free[0];
-  };
-
-  const bills: GstBill[] = [];
-  for (const s of stockIns) {
-    const party = s.purchaseOrder.party;
-    const { taxableValue, amount: gst } = purchaseGst({
+  const pulled = new Set([...portal.periods2b, ...portal.periods2a]);
+  const gstOf = (s: (typeof stockIns)[number]) =>
+    purchaseGst({
       hasGst: true,
       billingWeightKg: s.billingWeightKg,
       pricePerKg: s.purchaseOrder.pricePerKg,
       billingRatePerKg: s.billingRatePerKg,
     });
+  const { matches, used } = matchBills(
+    stockIns.map((s) => {
+      const { taxableValue, amount } = gstOf(s);
+      const gstin = Recon.normalizeGstin(s.purchaseOrder.party.gstin || '');
+      return { id: s.id, gstin, validGstin: GSTIN_RE.test(gstin), invoiceNumber: s.invoiceNumber, date: s.arrivalDate, taxable: taxableValue, gst: amount };
+    }),
+    portal.docs,
+  );
+
+  const bills: GstBill[] = [];
+  for (const s of stockIns) {
+    const party = s.purchaseOrder.party;
+    const { taxableValue, amount: gst } = gstOf(s);
     const gstin = Recon.normalizeGstin(party.gstin || '');
     const validGstin = GSTIN_RE.test(gstin);
     const period = periodOf(s.arrivalDate);
     const due = gstr1DueDate(s.arrivalDate);
-    const flags: BillFlag[] = [];
+    const found = matches.get(s.id);
+    const flags: BillFlag[] = [...(found?.flags ?? [])];
     let status: BillStatus;
-    let match: PortalDoc | undefined;
-
-    const norm = Recon.normalizeInvoiceNumber(s.invoiceNumber);
-    if (validGstin) {
-      match = pick(byExact.get(`${gstin}|${norm}`));
-      if (!match && digits(s.invoiceNumber)) {
-        match = pick(byDigits.get(`${gstin}|${digits(s.invoiceNumber)}`), gst);
-        if (match) flags.push('INVOICE_NO_DIFFERS');
-      }
-    }
-    if (!match) {
-      // Same invoice number and same tax, filed under a GSTIN the ERP doesn't
-      // have for this party: the party master is probably wrong (or empty).
-      const other = pick(byNorm.get(norm), gst);
-      if (other && other.gstin !== gstin) {
-        match = other;
-        flags.push('GSTIN_DIFFERS');
-      }
-    }
+    const match = found ? combineDocs(found.docs) : undefined;
 
     if (match) {
-      used.add(match.id);
       if (match.source === '2B') status = 'FILED';
       else status = match.supplierFiled === false ? 'IN_2A_NOT_FILED' : 'FILED_2A';
       if (Math.abs(match.taxable - taxableValue) > MONEY_TOLERANCE) flags.push('VALUE_MISMATCH');
@@ -319,7 +299,7 @@ async function computeBillsFresh(now = new Date()) {
       if (!match.itcAvailable) flags.push('ITC_NOT_AVAILABLE');
     } else if (!validGstin) {
       status = 'NO_GSTIN';
-    } else if (latestChecked >= periodKey(period)) {
+    } else if (monthsChecked(period, pulled)) {
       status = now > due ? 'MISSING' : 'NOT_DUE';
     } else {
       status = now > due ? 'NOT_CHECKED' : 'NOT_DUE';

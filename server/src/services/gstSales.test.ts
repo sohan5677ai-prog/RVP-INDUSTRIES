@@ -128,6 +128,23 @@ describe('sales check against the portal', () => {
     expect(sum.issues).toBe(4); // RVP/2, /3, /5 and the voided /4 on the portal
   });
 
+  it('matches a zero-GST e-invoice (husk) that the portal auto-filled into B2B', async () => {
+    db.saleDispatch.findMany = vi.fn(async () => [dispatch({ seq: 6, gst: 0, exempt: true }), dispatch({ seq: 8, gst: 0, exempt: true })]);
+    db.gstReturnPull.findMany = vi.fn(async () => [
+      {
+        period: '112026',
+        section: 'B2B',
+        createdAt: new Date('2026-12-10T05:00:00.000Z'),
+        payload: [{ kind: 'INV', ctin: BUYER, number: 'RVP/06/26-27', date: '2026-11-10T00:00:00.000Z', period: '112026', value: 100000, taxable: 100000, tax: 0, irn: 'x', source: 'e-Invoice' }],
+      },
+    ]);
+    const r = await computeSalesCheck(new Date('2026-12-07T06:00:00.000Z'));
+    expect(r.extraOnPortal).toEqual([]);
+    expect(r.docs.find((d) => d.id === 'd6')).toMatchObject({ section: 'NIL', status: 'ON_PORTAL', flags: [] });
+    // Not listed there: reported as a total, so never "missing on the portal".
+    expect(r.docs.find((d) => d.id === 'd8')).toMatchObject({ section: 'NIL', status: 'OTHER_TABLE' });
+  });
+
   it('reports numbering gaps', async () => {
     db.voidInvoiceNumber.findMany = vi.fn(async () => []);
     const r = await computeSalesCheck(new Date('2026-12-07T06:00:00.000Z'));

@@ -257,25 +257,26 @@ async function computeSalesCheckFresh(now = new Date()) {
 
     let status: SaleDocStatus;
     let portal: SaleDoc['portal'] = null;
-    if (section === 'NIL' || section === 'B2C') status = 'OTHER_TABLE';
-    else {
-      const pullKey = `${period}|${section}`;
-      const candidates = (portalByNorm.get(`${base.kind === 'INV' ? 'INV' : 'NOTE'}|${invNorm(base.number)}`) ?? []).filter(
-        (d) => base.kind === 'INV' || d.kind === base.kind,
-      );
-      // Same month first, then any other pulled month (filed in the wrong month).
-      const hit = candidates.find((d) => d.period === period) ?? candidates[0];
-      if (hit) {
-        matchedPortal.add(hit);
-        portal = hit;
-        status = 'ON_PORTAL';
-        if (gc.gstin && hit.ctin && hit.ctin !== gc.gstin) flags.push('GSTIN_DIFFERS');
-        if (Math.abs(hit.taxable - base.taxable) > MONEY_TOLERANCE) flags.push('VALUE_DIFFERS');
-        if (Math.abs(hit.tax - base.gst) > MONEY_TOLERANCE) flags.push('TAX_DIFFERS');
-        if (hit.period !== period || (hit.date && periodOf(new Date(hit.date)) !== period)) flags.push('DATE_DIFFERS');
-      } else if (pulledSections.has(pullKey)) status = 'NOT_ON_PORTAL';
-      else status = base.irnPresent ? 'AUTO_EXPECTED' : 'MANUAL_ENTRY';
-    }
+    // Zero-GST sales (husk) with an e-invoice are auto-filled into B2B too, so
+    // every document is looked up; only B2B/CDNR ones are expected to be there.
+    const totalOnly = section === 'NIL' || section === 'B2C';
+    const pullKey = `${period}|${section}`;
+    const candidates = (portalByNorm.get(`${base.kind === 'INV' ? 'INV' : 'NOTE'}|${invNorm(base.number)}`) ?? []).filter(
+      (d) => base.kind === 'INV' || d.kind === base.kind,
+    );
+    // Same month first, then any other pulled month (filed in the wrong month).
+    const hit = candidates.find((d) => d.period === period) ?? candidates[0];
+    if (hit) {
+      matchedPortal.add(hit);
+      portal = hit;
+      status = 'ON_PORTAL';
+      if (gc.gstin && hit.ctin && hit.ctin !== gc.gstin) flags.push('GSTIN_DIFFERS');
+      if (Math.abs(hit.taxable - base.taxable) > MONEY_TOLERANCE) flags.push('VALUE_DIFFERS');
+      if (Math.abs(hit.tax - base.gst) > MONEY_TOLERANCE) flags.push('TAX_DIFFERS');
+      if (hit.period !== period || (hit.date && periodOf(new Date(hit.date)) !== period)) flags.push('DATE_DIFFERS');
+    } else if (totalOnly) status = 'OTHER_TABLE';
+    else if (pulledSections.has(pullKey)) status = 'NOT_ON_PORTAL';
+    else status = base.irnPresent ? 'AUTO_EXPECTED' : 'MANUAL_ENTRY';
     const { irnPresent, ...rest } = base;
     docs.push({ ...rest, irnLive: irnPresent, period, gstr1Due: gstr1DueDate(date).toISOString(), section, status, flags, portal });
   };

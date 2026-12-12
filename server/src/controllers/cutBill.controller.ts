@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
+import { clean10DigitPhone } from '../lib/calc.js';
 import { computeFY, reservePoSerials } from '../lib/poNumber.js';
 import { getCompanyProfileRow } from './settings.controller.js';
 import { TaxproService } from '../services/taxpro.service.js';
@@ -14,6 +15,7 @@ import { resolveCutBillDistance } from '../services/ewbDistance.service.js';
 import { whatsappService } from '../services/whatsapp.service.js';
 import { uploadBufferToStorage } from '../lib/upload.js';
 import { mergePdfs } from '../lib/pdfMerge.js';
+import { readStoredFile } from '../lib/storageRead.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Cut Bills: the purchase invoice + inward E-Way Bill RVP raises for a farmer
@@ -34,6 +36,8 @@ const billSchema = z.object({
   invoiceNo: z.coerce.number().int().positive().optional().nullable(),
   /** Raise the E-Way Bill straight after the invoice (the "Invoice + E-Way Bill" button). */
   withEwb: z.boolean().optional(),
+  /** The APMC permit follows straight after, so the farmer's copy waits for it. */
+  withApmc: z.boolean().optional(),
   partyId: z.string().optional().nullable(),
   farmerName: z.string().trim().min(1, 'Farmer name is required'),
   farmerGstin: z.string().trim().optional().nullable(),
@@ -55,6 +59,8 @@ const billSchema = z.object({
   transDocDate: z.coerce.date().optional().nullable(),
   transporterId: z.string().trim().optional().nullable(),
   transporterName: z.string().trim().optional().nullable(),
+  driverName: z.string().trim().optional().nullable(),
+  driverPhone: z.string().trim().optional().nullable(),
   remarks: z.string().trim().optional().nullable(),
 });
 
@@ -92,6 +98,8 @@ function toData(p: z.infer<typeof billSchema>) {
     transDocDate: p.transDocDate || null,
     transporterId: p.transporterId || null,
     transporterName: p.transporterName || null,
+    driverName: p.driverName || null,
+    driverPhone: p.driverPhone || null,
     remarks: p.remarks || null,
   };
 }
@@ -222,8 +230,9 @@ export async function createCutBill(req: Request, res: Response) {
   // The document goes to the phone on the form once the invoice (and the
   // E-Way Bill, if asked for) is done. In the background: never holds up the
   // save, and a failed send is logged in WhatsAppLog, not reported as an error.
+  const hasPhone = !!(row.farmerPhone || row.driverPhone);
   const sendLater = () => {
-    if (!row.farmerPhone) return;
+    if (!hasPhone) return;
     void sendCutBillWhatsapp(row.id).catch((err) =>
       logger.warn(`[cut-bill] WhatsApp send failed for ${row.billNumber}: ${err instanceof Error ? err.message : err}`)
     );
@@ -232,14 +241,16 @@ export async function createCutBill(req: Request, res: Response) {
   if (parsed.withEwb) {
     try {
       const ewb = await TaxproService.generateCutBillEwb(row.id, { transDistance: await ewbDistanceFor(row) });
-      res.status(201).json({ bill: ewb.cutBill, ewbNumber: ewb.ewbNumber, ewbMessage: ewb.message, whatsappQueued: !!row.farmerPhone });
+      const hold = !!parsed.withApmc;
+      res.status(201).json({ bill: ewb.cutBill, ewbNumber: ewb.ewbNumber, ewbMessage: ewb.message, whatsappQueued: hasPhone && !hold });
+      if (hold) return; // sent with the permit: sendCutBillAfterPermit
     } catch (err: any) {
-      res.status(201).json({ bill: row, ewbError: err?.message || 'E-Way Bill generation failed', whatsappQueued: !!row.farmerPhone });
+      res.status(201).json({ bill: row, ewbError: err?.message || 'E-Way Bill generation failed', whatsappQueued: hasPhone });
     }
     sendLater();
     return;
   }
-  res.status(201).json({ bill: row, whatsappQueued: !!row.farmerPhone });
+  res.status(201).json({ bill: row, whatsappQueued: hasPhone });
   sendLater();
 }
 
@@ -403,34 +414,94 @@ export async function getCutBillEwbPdf(req: Request, res: Response) {
 }
 
 /**
- * The cut bill PDF (with the inward E-Way Bill appended when one is active) to
- * the bill's phone, on the rvp_cut_bill template. `phone` overrides, and is
- * saved on the bill. Office copy rides along as usual.
+ * Everything raised for the lorry as one PDF: invoice, then the active E-Way
+ * Bill, then the APMC permit. `failed` names what exists but could not be added.
  */
-async function sendCutBillWhatsapp(id: string, phone?: string | null) {
+async function buildPackPdf(bill: CutBillRow): Promise<{ buffer: Buffer; failed: string[] }> {
+  let buffer = await buildInvoicePdf(bill);
+  const failed: string[] = [];
+  const add = async (name: string, build: () => Promise<Buffer>) => {
+    try {
+      buffer = await mergePdfs([buffer, await build()]);
+    } catch (err) {
+      failed.push(name);
+      logger.warn(`[cut-bill] ${name} left out of the PDF for ${bill.billNumber}: ${err instanceof Error ? err.message : err}`);
+    }
+  };
+  if (hasEwbPrint(bill) && bill.ewbStatus !== 'CANCELLED') await add('E-Way Bill', () => buildEwbPdf(bill));
+  const permit = await prisma.apmcPermit.findFirst({
+    where: { cutBillId: bill.id, portalPermitId: { not: null }, pdfUrl: { not: null } },
+    orderBy: { createdAt: 'desc' },
+    select: { pdfUrl: true },
+  });
+  if (permit) {
+    await add('APMC permit', async () => {
+      const pdf = await readStoredFile(permit.pdfUrl);
+      if (!pdf) throw new Error('stored file could not be read');
+      return pdf;
+    });
+  }
+  return { buffer, failed };
+}
+
+/** GET /cut-bills/:id/pack/pdf - invoice + E-Way Bill + APMC permit, one file to print. */
+export async function getCutBillPackPdf(req: Request, res: Response) {
+  const bill = await prisma.cutBill.findUnique({ where: { id: req.params.id } });
+  if (!bill) throw new HttpError(404, 'Cut bill not found');
+  const { buffer, failed } = await buildPackPdf(bill);
+  // A lorry must not leave with a page quietly missing.
+  if (failed.length) throw new HttpError(502, `Could not add the ${failed.join(' and the ')} to the PDF. Try again, or print it separately.`);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="Cut-Bill-${bill.billNumber}-${bill.billFy}-all.pdf"`);
+  res.send(buffer);
+}
+
+/**
+ * The permit's PDF has arrived: send the farmer the copy that was held back for
+ * it. Claims the flag first, so fetching the PDF again never sends twice.
+ */
+export async function sendCutBillAfterPermit(permitId: string) {
+  const claimed = await prisma.apmcPermit.updateMany({ where: { id: permitId, whatsappBill: true }, data: { whatsappBill: false } });
+  if (!claimed.count) return;
+  const p = await prisma.apmcPermit.findUnique({ where: { id: permitId }, select: { cutBillId: true } });
+  if (p?.cutBillId) await sendCutBillWhatsapp(p.cutBillId);
+}
+
+/**
+ * The cut bill PDF (with the active E-Way Bill and the APMC permit appended) to
+ * the party and the driver, on the cut_bill template. Numbers given here replace
+ * the ones on the bill (null = leave that person out) and are saved on it.
+ * Office copy rides along as usual.
+ */
+async function sendCutBillWhatsapp(id: string, to: { phone?: string | null; driverPhone?: string | null } = {}) {
   let bill = await prisma.cutBill.findUnique({ where: { id } });
   if (!bill) throw new HttpError(404, 'Cut bill not found');
   if (bill.status === 'CANCELLED') throw new HttpError(400, 'This cut bill is cancelled');
-  const typed = phone?.trim();
-  if (typed && typed !== bill.farmerPhone) {
-    bill = await prisma.cutBill.update({ where: { id }, data: { farmerPhone: typed } });
+  if (to.phone !== undefined || to.driverPhone !== undefined) {
+    bill = await prisma.cutBill.update({
+      where: { id },
+      data: {
+        ...(to.phone !== undefined ? { farmerPhone: to.phone?.trim() || null } : {}),
+        ...(to.driverPhone !== undefined ? { driverPhone: to.driverPhone?.trim() || null } : {}),
+      },
+    });
   }
-  if (!bill.farmerPhone) throw new HttpError(400, 'No phone number on this cut bill');
+  // One number entered in both places gets one copy.
+  const seen = new Set<string>();
+  const phones = [bill.farmerPhone, bill.driverPhone].filter((p): p is string => {
+    const key = clean10DigitPhone(p);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (!phones.length) throw new HttpError(400, 'No phone number on this cut bill');
 
-  const pages = [await buildInvoicePdf(bill)];
   const withEwb = hasEwbPrint(bill) && bill.ewbStatus !== 'CANCELLED';
-  if (withEwb && hasEwbPrint(bill)) {
-    try {
-      pages.push(await buildEwbPdf(bill));
-    } catch (err) {
-      logger.warn(`[cut-bill] EWB PDF for WhatsApp failed on ${bill.billNumber}: ${err instanceof Error ? err.message : err}`);
-    }
-  }
-  const buffer = pages.length > 1 ? await mergePdfs(pages) : pages[0];
+  const { buffer } = await buildPackPdf(bill);
   const url = await uploadBufferToStorage(buffer, 'application/pdf', '.pdf');
   return whatsappService.sendCutBill({
     farmerName: bill.farmerName,
-    phones: [bill.farmerPhone],
+    phones,
     billNumber: bill.billNumber,
     billDate: bill.billDate,
     weightKg: bill.weightKg,
@@ -443,10 +514,12 @@ async function sendCutBillWhatsapp(id: string, phone?: string | null) {
   });
 }
 
-/** POST /cut-bills/:id/whatsapp { phone? } - (re)send the document. */
+/** POST /cut-bills/:id/whatsapp { phone?, driverPhone? } - (re)send the document. */
 export async function whatsappCutBill(req: Request, res: Response) {
-  const phone = z.object({ phone: z.string().trim().optional().nullable() }).parse(req.body ?? {}).phone;
-  const result = await sendCutBillWhatsapp(req.params.id, phone);
+  const to = z
+    .object({ phone: z.string().trim().optional().nullable(), driverPhone: z.string().trim().optional().nullable() })
+    .parse(req.body ?? {});
+  const result = await sendCutBillWhatsapp(req.params.id, to);
   if (!result.ok && !result.skipped) throw new HttpError(502, result.error ?? 'WhatsApp send failed');
   res.json(result);
 }

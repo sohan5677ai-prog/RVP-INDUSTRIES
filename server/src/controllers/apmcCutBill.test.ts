@@ -25,6 +25,7 @@ vi.mock('../services/audit.service.js', () => ({ recordAudit: vi.fn() }));
 vi.mock('../services/whatsapp.service.js', () => ({ whatsappService: {} }));
 vi.mock('../lib/upload.js', () => ({ uploadBufferToStorage: vi.fn() }));
 vi.mock('../lib/storageRead.js', () => ({ readStoredFile: vi.fn() }));
+vi.mock('./cutBill.controller.js', () => ({ sendCutBillAfterPermit: vi.fn() }));
 
 const { createPermit } = await import('./apmcPermit.controller.js');
 const { noteHelper } = await import('../services/apmcPermit.service.js');

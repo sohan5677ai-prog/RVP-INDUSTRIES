@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   CalendarDays, ChevronLeft, ChevronRight, Plus, Minus, Truck, Check, X, Pencil,
-  Trash2, Copy, Send, AlertTriangle, PackageOpen, Loader2,
+  Trash2, Copy, AlertTriangle, PackageOpen, Loader2,
 } from 'lucide-react';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api, getErrorMessage } from '@/lib/api';
@@ -648,7 +648,7 @@ export default function LoadingCalendarPage() {
                           className="mt-1.5 h-7 w-full justify-start gap-1.5 text-[11px]"
                           onClick={() => setIndent({ date: key, transportId: id })}
                         >
-                          <Send className="h-3 w-3" />
+                          <WhatsAppIcon className="h-3 w-3" />
                           <span className="truncate">Indent · {name}</span>
                         </Button>
                       );

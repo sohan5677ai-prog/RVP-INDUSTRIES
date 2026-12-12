@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Ban, FileText, Loader2, MessageCircle, Pencil, Plus, Printer, Scissors, Sparkles, Stamp, Truck, Wallet, XCircle } from 'lucide-react';
-import { api, getErrorMessage, getToken } from '@/lib/api';
+import { Ban, ChevronDown, FileText, Loader2, Pencil, Plus, Printer, Scissors, Sparkles, Stamp, Truck, Wallet, XCircle } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
+import { api, getErrorMessage } from '@/lib/api';
 import { kg, rupees, shortDate } from '@/lib/format';
-import type { Party } from '@/lib/types';
+import { findCompanyVehicle } from '@/lib/calc';
+import type { CompanyProfile, Party } from '@/lib/types';
 import { usePagedRows } from '@/lib/usePagedRows';
 import { renderEwbCountdown } from '@/pages/Reports/IrnEwbReport';
-import { isActive as permitActive, openPermitPdf, type HelperStatus, type Status as PermitStatus } from '@/components/ApmcPermitParts';
-import { CutBillPermitDialog } from '@/components/CutBillPermitDialog';
+import { helperProblemOf, isActive as permitActive, openPdf, type HelperStatus, type Permit, type Sources, type Status as PermitStatus } from '@/components/ApmcPermitParts';
+import { CutBillPermitDialog, requestCutBillPermit, type PermitExtras } from '@/components/CutBillPermitDialog';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { PaginationBar } from '@/components/ui/pagination-bar';
@@ -17,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Combobox } from '@/components/ui/combobox';
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SearchInput } from '@/components/ui/search-input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -35,6 +38,8 @@ export interface CutBill {
   partyId: string | null;
   farmerName: string;
   farmerPhone: string | null;
+  driverName: string | null;
+  driverPhone: string | null;
   farmerAddress: string;
   farmerPlace: string;
   farmerPincode: number;
@@ -104,26 +109,56 @@ const EMPTY = {
   ratePerKg: '',
   vehicleNumber: '',
   distanceKm: '',
+  driver: '',
+  driverMobile: '',
 };
 type Form = typeof EMPTY;
 
 /** Inside AP a market fee is due, which only the portal itself can take. */
 const AP_CODE = 37;
 
+/** Blank is fine; otherwise a 10-digit Indian mobile, with or without +91. */
+const phoneOk = (v: string) => !v.trim() || /^(91|0)?[6-9]\d{9}$/.test(v.replace(/\D/g, ''));
+const copiesTo = (b: CutBill) => [b.farmerPhone, b.driverPhone].filter(Boolean).join(' and ');
+
 const ewbActive = (b: CutBill) => !!b.ewbNumber && b.ewbStatus !== 'CANCELLED';
 
-/** Fetch a PDF with the auth header and open it in a new tab. */
-async function openPdf(path: string) {
-  const base = import.meta.env.VITE_API_URL ?? '/api';
-  const token = getToken();
-  const res = await fetch(`${base}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  if (!res.ok) {
-    let msg = 'Failed to load PDF';
-    try { msg = (await res.json())?.error ?? msg; } catch { /* not JSON */ }
-    toast.error(msg);
-    return;
+/** Print what the lorry carries: everything raised so far in one PDF, or one document alone. */
+function PrintButtons({ bill: b }: { bill: CutBill }) {
+  const docs: [string, string][] = [
+    ['Invoice', `/cut-bills/${b.id}/pdf`],
+    ...(ewbActive(b) ? [['E-Way Bill', `/cut-bills/${b.id}/ewb/pdf`] as [string, string]] : []),
+    ...(b.apmc?.hasPdf ? [['APMC permit', `/apmc-permits/${b.apmc.id}/pdf`] as [string, string]] : []),
+  ];
+  if (docs.length === 1) {
+    return (
+      <Button size="sm" variant="outline" title="Print invoice" onClick={() => void openPdf(docs[0][1])}>
+        <Printer className="h-3.5 w-3.5" /> Invoice
+      </Button>
+    );
   }
-  window.open(URL.createObjectURL(await res.blob()), '_blank');
+  const all = docs.map(([name]) => name).join(' + ');
+  return (
+    <div className="flex">
+      <Button size="sm" variant="outline" className="rounded-r-none" title={`${all}, in one PDF`} onClick={() => void openPdf(`/cut-bills/${b.id}/pack/pdf`)}>
+        <Printer className="h-3.5 w-3.5" /> Print all {docs.length}
+      </Button>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button size="sm" variant="outline" className="rounded-l-none border-l-0 px-1.5" aria-label="Print one document" title="Print one document">
+            <ChevronDown className="h-3.5 w-3.5" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-44 p-1">
+          {docs.map(([name, path]) => (
+            <PopoverClose asChild key={name}>
+              <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => void openPdf(path)}>{name} only</Button>
+            </PopoverClose>
+          ))}
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
 }
 
 export default function CutBills() {
@@ -133,11 +168,15 @@ export default function CutBills() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CutBill | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
-  const [busy, setBusy] = useState<'invoice' | 'both' | null>(null);
+  const [busy, setBusy] = useState<'invoice' | 'both' | 'all' | null>(null);
   const [ewbFor, setEwbFor] = useState<CutBill | null>(null);
   const [ewbVehicle, setEwbVehicle] = useState('');
   const [ewbDistance, setEwbDistance] = useState('');
   const [permitFor, setPermitFor] = useState<CutBill | null>(null);
+  const [permitExtras, setPermitExtras] = useState<PermitExtras | undefined>();
+  const [sendFor, setSendFor] = useState<CutBill | null>(null);
+  const [sendParty, setSendParty] = useState('');
+  const [sendDriver, setSendDriver] = useState('');
   const [cancelEwbFor, setCancelEwbFor] = useState<CutBill | null>(null);
   const [cancelReason, setCancelReason] = useState('3');
   const [cancelRemarks, setCancelRemarks] = useState('Data entry mistake');
@@ -202,6 +241,28 @@ export default function CutBills() {
     void qc.invalidateQueries({ queryKey: ['gst-report'] });
   };
 
+  // For "Invoice + E-Way Bill + APMC": can a permit be made, and the usual driver.
+  const apmcStatus = useQuery({
+    queryKey: ['apmc-permits', 'status'],
+    queryFn: () => api<HelperStatus>('/apmc-permits/status'),
+    enabled: formOpen && !editing,
+  });
+  const apmcSources = useQuery({
+    queryKey: ['apmc-permits', 'sources'],
+    queryFn: () => api<Sources>('/apmc-permits/sources'),
+    enabled: formOpen && !editing,
+  });
+  const lastPermit = apmcSources.data?.last;
+  const helperProblem = helperProblemOf(apmcStatus.data);
+  const apmcBlocked =
+    Number(form.farmerStateCode) === AP_CODE ? 'Farmer inside AP: permit is made on the portal'
+    : !apmcStatus.data ? 'Checking the APMC helper'
+    : !apmcStatus.data.keySet ? 'APMC helper is not set up yet'
+    : helperProblem ? 'APMC helper is not answering now'
+    : null;
+
+  const openPermit = (b: CutBill, extras?: PermitExtras) => { setPermitExtras(extras); setPermitFor(b); };
+
   /** The E-Way Bill is done, so the APMC permit is next, with the same details. */
   const permitNext = async (b: CutBill) => {
     if (b.apmc?.portalPermitId) return;
@@ -214,7 +275,7 @@ export default function CutBills() {
       toast.info('The APMC permit is next, but the APMC helper is not set up yet. Use the APMC button on the row once it is.', { duration: 10_000 });
       return;
     }
-    setPermitFor(b);
+    openPermit(b);
   };
 
   const genEwb = useMutation({
@@ -236,9 +297,10 @@ export default function CutBills() {
   });
 
   const sendWa = useMutation({
-    mutationFn: ({ id, phone }: { id: string; phone?: string }) =>
-      api<WaResult>(`/cut-bills/${id}/whatsapp`, { method: 'POST', body: { phone }, timeoutMs: 90_000 }),
+    mutationFn: ({ id, ...body }: { id: string; phone: string | null; driverPhone: string | null }) =>
+      api<WaResult>(`/cut-bills/${id}/whatsapp`, { method: 'POST', body, timeoutMs: 90_000 }),
     onSuccess: (r) => {
+      setSendFor(null);
       if (r.ok) toast.success('Cut bill sent on WhatsApp');
       else toast.info(`Not sent: ${r.error ?? 'the WhatsApp template is not approved yet'}`);
       invalidate();
@@ -246,18 +308,17 @@ export default function CutBills() {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
-  /** Row WhatsApp button: asks for a number when the bill has none (or to change it). */
-  const whatsappBill = (b: CutBill) => {
-    const typed = window.prompt(`Send cut bill ${b.billNumber} on WhatsApp to:`, b.farmerPhone ?? '');
-    if (typed === null) return;
-    const phone = typed.replace(/[^\d+]/g, '');
-    if (phone.replace(/\D/g, '').length < 10) { toast.error('Enter a 10-digit mobile number'); return; }
-    sendWa.mutate({ id: b.id, phone });
+  const openSend = (b: CutBill) => { setSendFor(b); setSendParty(b.farmerPhone ?? ''); setSendDriver(b.driverPhone ?? ''); };
+  const sendCopies = () => {
+    if (!sendFor) return;
+    if (!sendParty.trim() && !sendDriver.trim()) return toast.error('Enter the party or the driver number');
+    if (!phoneOk(sendParty) || !phoneOk(sendDriver)) return toast.error('Enter 10-digit mobile numbers');
+    sendWa.mutate({ id: sendFor.id, phone: sendParty.trim() || null, driverPhone: sendDriver.trim() || null });
   };
 
   const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  const openNew = () => { setEditing(null); setDistanceTyped(false); setForm({ ...EMPTY, billDate: today() }); setFormOpen(true); };
+  const openNew = () => { setEditing(null); setDistanceTyped(false); setKnmFilled(''); setForm({ ...EMPTY, billDate: today() }); setFormOpen(true); };
   const openEdit = (b: CutBill) => {
     setEditing(b);
     setDistanceTyped(b.distanceKm > 0);
@@ -275,8 +336,29 @@ export default function CutBills() {
       ratePerKg: String(Number(b.ratePerKg)),
       vehicleNumber: b.vehicleNumber ?? '',
       distanceKm: b.distanceKm ? String(b.distanceKm) : '',
+      driver: b.driverName ?? '',
+      driverMobile: b.driverPhone ?? '',
     });
+    setKnmFilled('');
     setFormOpen(true);
+  };
+
+  // Our own (KNM) lorries: the driver comes from the vehicle list in Settings the
+  // moment the number is complete. Changing to another lorry takes him out again,
+  // so a bill never goes to the wrong driver.
+  const { data: company } = useQuery({ queryKey: ['company'], queryFn: () => api<CompanyProfile>('/settings/company') });
+  const [knmFilled, setKnmFilled] = useState('');
+  const knmVehicle = findCompanyVehicle(form.vehicleNumber, company?.companyVehicles);
+  const setVehicle = (v: string) => {
+    const vehicleNumber = v.toUpperCase().replace(/\s+/g, '');
+    const knm = findCompanyVehicle(vehicleNumber, company?.companyVehicles);
+    if (knm) {
+      setKnmFilled(knm.number);
+      setForm((f) => ({ ...f, vehicleNumber, driver: knm.driverName, driverMobile: knm.driverPhone }));
+    } else if (knmFilled) {
+      setKnmFilled('');
+      setForm((f) => ({ ...f, vehicleNumber, driver: '', driverMobile: '' }));
+    } else set('vehicleNumber', vehicleNumber);
   };
 
   /** Picking a party fills the farmer's details from the Parties master. */
@@ -302,14 +384,40 @@ export default function CutBills() {
   const rate = Number(form.ratePerKg) || 0;
   const amount = Math.round(weight * rate * 100) / 100;
 
-  const submit = async (mode: 'invoice' | 'both') => {
+  /** Third leg of "Invoice + E-Way Bill + APMC". The window shows its progress, or lets it be tried again. */
+  const raisePermit = async (bill: CutBill) => {
+    const extras: PermitExtras = {
+      driver: form.driver,
+      mobile: form.driverMobile,
+      town: bill.farmerPlace,
+      vehicleType: 'HMV',
+      village: lastPermit?.destinationVillage ?? 'MPL',
+      whatsappBill: !!copiesTo(bill),
+    };
+    try {
+      const p = await requestCutBillPermit(bill, extras);
+      qc.setQueryData<Permit[]>(['apmc-permits', 'list'], (rows) => [p, ...(rows ?? [])]);
+      void qc.invalidateQueries({ queryKey: ['apmc-permits'] });
+      if (copiesTo(bill)) toast.info(`WhatsApp to ${copiesTo(bill)} goes once the APMC permit is ready, with all three documents`);
+      openPermit({ ...bill, apmc: { id: p.id, status: p.status, portalPermitId: null, validUntil: null, hasPdf: false } }, extras);
+    } catch (e) {
+      toast.error(`The APMC permit was not started: ${getErrorMessage(e)}`, { duration: 12_000 });
+      openPermit(bill, extras);
+    }
+  };
+
+  const submit = async (mode: 'invoice' | 'both' | 'all') => {
     if (!form.farmerName.trim()) return toast.error('Farmer name is required');
     if (!form.farmerAddress.trim() || !form.farmerPlace.trim()) return toast.error('Village and town are required');
     if (!/^\d{6}$/.test(form.farmerPincode.trim())) return toast.error('Enter a 6-digit pincode');
     if (weight <= 0 || rate <= 0) return toast.error('Enter the weight and the rate');
-    if (mode === 'both' && !form.vehicleNumber.trim()) return toast.error('The E-Way Bill needs the vehicle number');
-    const phoneDigits = form.farmerPhone.replace(/\D/g, '');
-    if (phoneDigits && phoneDigits.length < 10) return toast.error('Enter a 10-digit WhatsApp number, or leave it blank');
+    if (mode !== 'invoice' && !form.vehicleNumber.trim()) return toast.error('The E-Way Bill needs the vehicle number');
+    if (!phoneOk(form.farmerPhone)) return toast.error('Enter a 10-digit party number, or leave it blank');
+    if (!phoneOk(form.driverMobile)) return toast.error('Enter a 10-digit driver number, or leave it blank');
+    if (mode === 'all') {
+      if (form.driver.trim().length < 2) return toast.error('The APMC permit needs the driver or transporter name');
+      if (!form.driverMobile.trim()) return toast.error("The APMC permit needs the driver's 10-digit mobile number");
+    }
     const body = {
       billDate: form.billDate,
       partyId: form.partyId || null,
@@ -322,8 +430,11 @@ export default function CutBills() {
       weightKg: Math.round(weight),
       ratePerKg: rate,
       vehicleNumber: form.vehicleNumber || null,
+      driverName: form.driver.trim() || null,
+      driverPhone: form.driverMobile.trim() || null,
       distanceKm: Number(form.distanceKm) || 0,
-      withEwb: mode === 'both',
+      withEwb: mode !== 'invoice',
+      withApmc: mode === 'all',
     };
     setBusy(mode);
     try {
@@ -334,10 +445,11 @@ export default function CutBills() {
       else if (r.ewbNumber) toast.success(`Invoice ${r.bill.billNumber} raised with E-Way Bill ${r.ewbNumber}`);
       else if (r.ewbError) toast.error(`Invoice ${r.bill.billNumber} raised, but the E-Way Bill failed: ${r.ewbError}. Retry from the E-Way Bill button on the row.`, { duration: 12_000 });
       else toast.success(`Invoice ${r.bill.billNumber} raised`);
-      if (!editing && r.whatsappQueued) toast.info(`Sending the document on WhatsApp to ${r.bill.farmerPhone}`);
+      if (!editing && r.whatsappQueued) toast.info(`Sending the document on WhatsApp to ${copiesTo(r.bill)}`);
       setFormOpen(false);
       invalidate();
-      if (r.ewbNumber) void permitNext(r.bill);
+      if (r.ewbNumber && mode === 'all') await raisePermit(r.bill);
+      else if (r.ewbNumber) void permitNext(r.bill);
     } catch (e) {
       toast.error(getErrorMessage(e));
     } finally {
@@ -432,20 +544,9 @@ export default function CutBills() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
-                        <Button size="sm" variant="outline" title="Print invoice" onClick={() => void openPdf(`/cut-bills/${b.id}/pdf`)}>
-                          <Printer className="h-3.5 w-3.5" /> Invoice
-                        </Button>
-                        {ewbActive(b) && (
-                          <Button size="sm" variant="outline" title="Print E-Way Bill" onClick={() => void openPdf(`/cut-bills/${b.id}/ewb/pdf`)}>
-                            <Printer className="h-3.5 w-3.5" /> EWB
-                          </Button>
-                        )}
-                        {b.apmc?.hasPdf ? (
-                          <Button size="sm" variant="outline" title="Print APMC permit" onClick={() => void openPermitPdf(b.apmc!)}>
-                            <Printer className="h-3.5 w-3.5" /> APMC
-                          </Button>
-                        ) : !cancelled && ewbActive(b) && b.farmerStateCode !== AP_CODE && (
-                          <Button size="sm" title="APMC permit with the same details" onClick={() => setPermitFor(b)}>
+                        <PrintButtons bill={b} />
+                        {!b.apmc?.hasPdf && !cancelled && ewbActive(b) && b.farmerStateCode !== AP_CODE && (
+                          <Button size="sm" title="APMC permit with the same details" onClick={() => openPermit(b)}>
                             {b.apmc && permitActive(b.apmc) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Stamp className="h-3.5 w-3.5" />} APMC
                           </Button>
                         )}
@@ -453,13 +554,14 @@ export default function CutBills() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            title={b.farmerPhone ? `Send on WhatsApp to ${b.farmerPhone}` : 'Send on WhatsApp'}
+                            title={copiesTo(b) ? `Send on WhatsApp to ${copiesTo(b)}` : 'Send on WhatsApp'}
+                            aria-label={`Send cut bill ${b.billNumber} on WhatsApp`}
                             disabled={sendWa.isPending && sendWa.variables?.id === b.id}
-                            onClick={() => whatsappBill(b)}
+                            onClick={() => openSend(b)}
                           >
                             {sendWa.isPending && sendWa.variables?.id === b.id
                               ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              : <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />}
+                              : <WhatsAppIcon className="h-3.5 w-3.5 text-emerald-600" />}
                           </Button>
                         )}
                         {!cancelled && !ewbActive(b) && (
@@ -561,8 +663,9 @@ export default function CutBills() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>WhatsApp number (send document to)</Label>
+                  <Label htmlFor="cb-party-phone">Party phone (gets a WhatsApp copy)</Label>
                   <Input
+                    id="cb-party-phone"
                     type="tel"
                     inputMode="tel"
                     placeholder="10-digit mobile, optional"
@@ -570,7 +673,7 @@ export default function CutBills() {
                     onChange={(e) => set('farmerPhone', e.target.value.replace(/[^\d+\s]/g, ''))}
                   />
                   <p className="text-xs text-muted-foreground">
-                    {editing ? 'Saved on the bill. Use the WhatsApp button on the row to send.' : 'The invoice (and E-Way Bill) PDF goes here once raised.'}
+                    {editing ? 'Saved on the bill. Use the WhatsApp button on the row to send.' : 'The invoice (with the E-Way Bill and APMC permit, if raised) goes here as one PDF.'}
                   </p>
                 </div>
               </div>
@@ -595,11 +698,12 @@ export default function CutBills() {
             </section>
 
             <section className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lorry (needed for the E-Way Bill)</h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lorry (needed for the E-Way Bill and APMC)</h3>
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-1.5">
                   <Label>Vehicle number</Label>
-                  <Input value={form.vehicleNumber} onChange={(e) => set('vehicleNumber', e.target.value.toUpperCase().replace(/\s+/g, ''))} />
+                  <Input value={form.vehicleNumber} onChange={(e) => setVehicle(e.target.value)} />
+                  {knmVehicle && <p className="text-xs text-muted-foreground">{knmVehicle.driverPhone ? 'KNM lorry: driver filled in from Settings.' : 'KNM lorry, but Settings has no driver number for it.'}</p>}
                 </div>
                 <div className="space-y-1.5">
                   <Label>Distance to RVP (km)</Label>
@@ -621,6 +725,14 @@ export default function CutBills() {
                           ? "Couldn't work it out for this pincode. Type it in."
                           : 'Worked out from the pincode, like on sales.'}
                   </p>
+                </div>
+                <div className="space-y-1.5 sm:col-start-1">
+                  <Label htmlFor="cb-driver">Driver name</Label>
+                  <Input id="cb-driver" value={form.driver} onChange={(e) => set('driver', e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cb-driver-mobile">Driver phone (gets a WhatsApp copy)</Label>
+                  <Input id="cb-driver-mobile" type="tel" inputMode="tel" value={form.driverMobile} placeholder="10-digit mobile, optional" onChange={(e) => set('driverMobile', e.target.value.replace(/[^\d+\s]/g, ''))} />
                 </div>
               </div>
             </section>
@@ -646,6 +758,13 @@ export default function CutBills() {
                   <div>
                     <div className="font-medium">Invoice + E-Way Bill</div>
                     <div className="text-[11px] font-normal text-white/80">Raises both in one go</div>
+                  </div>
+                </Button>
+                <Button className="h-auto py-2 text-left" onClick={() => void submit('all')} disabled={!!busy || !!apmcBlocked}>
+                  {busy === 'all' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Stamp className="h-4 w-4" />}
+                  <div>
+                    <div className="font-medium">Invoice + E-Way Bill + APMC</div>
+                    <div className="text-[11px] font-normal opacity-80">{apmcBlocked ?? 'All three, in one PDF'}</div>
                   </div>
                 </Button>
               </div>
@@ -688,8 +807,34 @@ export default function CutBills() {
       </Dialog>
 
       {permitFor && (
-        <CutBillPermitDialog key={permitFor.id} bill={permitFor} onClose={() => { setPermitFor(null); invalidate(); }} />
+        <CutBillPermitDialog key={permitFor.id} bill={permitFor} extras={permitExtras} onClose={() => { setPermitFor(null); invalidate(); }} />
       )}
+
+      {/* Send on WhatsApp */}
+      <Dialog open={!!sendFor} onOpenChange={(o) => !o && setSendFor(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader><DialogTitle>Send cut bill {sendFor?.billNumber} on WhatsApp</DialogTitle></DialogHeader>
+          <form id="cb-send" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); sendCopies(); }}>
+            <div className="space-y-1.5">
+              <Label htmlFor="cb-send-party">Party phone</Label>
+              <Input id="cb-send-party" type="tel" inputMode="tel" value={sendParty} onChange={(e) => setSendParty(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cb-send-driver">Driver phone</Label>
+              <Input id="cb-send-driver" type="tel" inputMode="tel" value={sendDriver} onChange={(e) => setSendDriver(e.target.value)} />
+            </div>
+            <p className="text-sm text-muted-foreground sm:col-span-2">
+              Both get one PDF: the invoice{sendFor && ewbActive(sendFor) ? ', the E-Way Bill' : ''}{sendFor?.apmc?.hasPdf ? ', the APMC permit' : ''}. Leave a number blank to skip that person.
+            </p>
+          </form>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSendFor(null)}>Close</Button>
+            <Button type="submit" form="cb-send" disabled={sendWa.isPending}>
+              {sendWa.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <WhatsAppIcon className="h-4 w-4" />} Send
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Cancel EWB */}
       <Dialog open={!!cancelEwbFor} onOpenChange={(o) => !o && setCancelEwbFor(null)}>

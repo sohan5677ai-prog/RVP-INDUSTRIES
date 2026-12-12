@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ReceiptText, BadgeCheck, RotateCcw, ShieldCheck, Scale, Calculator, Clock, Loader2, Send, FileText } from 'lucide-react';
+import { ReceiptText, BadgeCheck, RotateCcw, ShieldCheck, Scale, Calculator, Clock, Loader2, FileText } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api, getErrorMessage } from '@/lib/api';
 import type { CompanyProfile, Purchase, WeightVerification } from '@/lib/types';
 import { kg, rupees, shortDate } from '@/lib/format';
@@ -867,7 +868,7 @@ export default function Verification() {
                               const again = d.status === 'SENT_TO_PARTY';
                               if (confirm(`${again ? 'Send again' : 'Send'} the quality report to ${d.partyName}${d.partyPhone ? ` (${d.partyPhone})` : ''} on WhatsApp?${again ? ' The earlier gallery link will stop working.' : ''}`)) sendQuality.mutate(d.id);
                             }}>
-                            {sendQuality.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                            {sendQuality.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <WhatsAppIcon className="h-4 w-4" />}
                             {quality.data.status === 'SENT_TO_PARTY' ? 'Send again' : 'Send to party'}
                           </Button>
                         ) : (

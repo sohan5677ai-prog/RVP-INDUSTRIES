@@ -17,7 +17,8 @@ import { Badge } from '@/components/ui/badge';
 import { Segmented } from '@/components/ui/segmented';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Loader2, Truck, Hourglass, MessageCircle, Pencil, X, Undo2, CheckCircle2, MapPin, ArrowDownToLine } from 'lucide-react';
+import { Loader2, Truck, Hourglass, Pencil, X, Undo2, CheckCircle2, MapPin, ArrowDownToLine } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 
 type RegisterFilter = 'WAITING' | 'USED' | 'DISMISSED' | 'ALL';
 
@@ -192,7 +193,7 @@ export default function LorryConfirmations() {
         <Card className="bg-card border shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Freight Quoted</CardTitle>
-            <MessageCircle className="h-4 w-4 text-green-600" />
+            <WhatsAppIcon className="h-4 w-4 text-green-600" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{rupees(waitingFreight)}</div>

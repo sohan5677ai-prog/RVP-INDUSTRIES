@@ -1,25 +1,23 @@
 # WhatsApp template: Cut Bill
 
-One new Utility template with a **Document** header, to submit on the shared
-KNM number (+917207146094). Until it is approved and its Fast2SMS
-**message_id** is set as `FAST2SMS_TMPL_CUT_BILL` on Render (or added to
-`DEFAULT_TEMPLATE_IDS` in `server/src/services/whatsapp.service.ts`), sends are
-logged as SKIPPED and the row's WhatsApp button says "Not sent".
+Utility template with a **Document** header on the shared KNM number
+(+917207146094). Submitted 2026-12-12 as `cut_bill`, Fast2SMS message_id
+**52470**, checked in as `CUT_BILL` in `DEFAULT_TEMPLATE_IDS`
+(`server/src/services/whatsapp.service.ts`). Until Meta approves it the
+provider refuses the send and it is logged FAILED. Leave
+`FAST2SMS_TMPL_CUT_BILL` unset on Render.
 
-Use the 5-digit Fast2SMS Message ID, never the 15-digit Meta Template ID.
+## cut_bill → `CUT_BILL` (Document header + 8 variables)
 
-## rvp_cut_bill → `CUT_BILL` (Document header + 8 variables)
+Sent to the **party phone** and the **driver phone** on the Cut Bill form:
 
-Sent to the **WhatsApp number** typed on the Cut Bill form:
+- automatically, right after **Invoice only** or **Invoice + E-Way Bill**,
+- with **Invoice + E-Way Bill + APMC**, once the permit PDF has arrived, and
+- again from the green WhatsApp button on the bill's row, where both numbers
+  can be changed (and are saved on the bill).
 
-- automatically, right after **Invoice only** or **Invoice + E-Way Bill**
-  (only when a number is filled in), and
-- again from the green WhatsApp button on the bill's row. It asks for the
-  number, and a changed number is saved on the bill. Use it after raising the
-  E-Way Bill later, so the farmer/driver gets the EWB too.
-
-Header: **Document**. The cut bill invoice PDF, with the inward E-Way Bill
-added as a second page when one is active. File name `Cut-Bill-<no>-<FY>.pdf`.
+Header: **Document**. One PDF: the cut bill invoice, then the inward
+E-Way Bill when one is active, then the APMC permit when one is made. File name `Cut-Bill-<no>-<FY>.pdf`.
 For the sample upload in the Fast2SMS panel, print any cut bill and attach the PDF.
 
 ```

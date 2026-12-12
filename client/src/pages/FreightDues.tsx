@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Loader2, ArrowDownToLine, ArrowUpFromLine, Truck, ArrowLeftRight, MessageCircle, ChevronRight, IndianRupee, SlidersHorizontal, Plus, Trash2, RotateCcw, Lock } from 'lucide-react';
+import { Loader2, ArrowDownToLine, ArrowUpFromLine, Truck, ArrowLeftRight, ChevronRight, IndianRupee, SlidersHorizontal, Plus, Trash2, RotateCcw, Lock } from 'lucide-react';
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { SearchInput } from '@/components/ui/search-input';
 import { usePagedRows } from '@/lib/usePagedRows';
@@ -2041,7 +2041,7 @@ export default function FreightDuesPage() {
             <Truck className="h-4 w-4" /> Transport Report
           </TabsTrigger>
           <TabsTrigger value="lorries" className="gap-2 text-sm font-semibold">
-            <MessageCircle className="h-4 w-4" /> Lorry Confirmations
+            <WhatsAppIcon className="h-4 w-4" /> Lorry Confirmations
             {waitingLorries > 0 && (
               <Badge variant="secondary" className="ml-0.5 h-5 px-1.5 text-[10px]">{waitingLorries}</Badge>
             )}

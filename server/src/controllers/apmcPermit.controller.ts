@@ -9,6 +9,8 @@ import { readStoredFile } from '../lib/storageRead.js';
 import { uploadBufferToStorage } from '../lib/upload.js';
 import { apmcHelperKey } from '../middleware/apmcHelperAuth.js';
 import { recordAudit } from '../services/audit.service.js';
+import { sendCutBillAfterPermit } from './cutBill.controller.js';
+import { logger } from '../lib/logger.js';
 import { whatsappService } from '../services/whatsapp.service.js';
 import {
   ACTIVE_STATUSES,
@@ -153,6 +155,8 @@ const createSchema = z.object({
   purchaseOrderId: z.string().optional().nullable(),
   /** Made from a Cut Bill: the supplier, state, lorry, weight and rate are read off the bill. */
   cutBillId: z.string().optional().nullable(),
+  /** With cutBillId: WhatsApp the farmer the bill, E-Way Bill and permit once the permit is in. */
+  whatsappBill: z.boolean().optional(),
   supplierName: z.string(),
   sourceTown: z.string(),
   sourceState: z.string(),
@@ -239,6 +243,12 @@ export async function createPermit(req: Request, res: Response) {
     ? await prisma.purchaseOrder.findUnique({ where: { id: b.purchaseOrderId }, select: { id: true, poNumber: true } })
     : null;
 
+  const whatsappBill = !!b.cutBillId && !!b.whatsappBill;
+  if (whatsappBill) {
+    // This try takes over the send from any earlier one that failed.
+    await prisma.apmcPermit.updateMany({ where: { cutBillId: b.cutBillId, whatsappBill: true }, data: { whatsappBill: false } });
+  }
+
   const by = await who(req);
   const row = await prisma.apmcPermit.create({
     data: {
@@ -248,6 +258,7 @@ export async function createPermit(req: Request, res: Response) {
       purchaseOrderId: po?.id ?? null,
       erpPoNumber: po?.poNumber ?? null,
       cutBillId: b.cutBillId || null,
+      whatsappBill,
       supplierName,
       sourceTown,
       sourceState: b.sourceState,
@@ -454,4 +465,7 @@ export async function helperSavePdf(req: Request, res: Response) {
   const pdfUrl = await uploadBufferToStorage(buf, 'application/pdf', '.pdf');
   await prisma.apmcPermit.update({ where: { id: p.id }, data: { pdfUrl } });
   res.json({ ok: true });
+  void sendCutBillAfterPermit(p.id).catch((err) =>
+    logger.warn(`[cut-bill] WhatsApp after permit failed: ${err instanceof Error ? err.message : err}`)
+  );
 }

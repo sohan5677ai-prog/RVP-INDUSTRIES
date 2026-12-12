@@ -6,7 +6,7 @@ import { api, ApiError, getErrorMessage } from '@/lib/api';
 import { kg } from '@/lib/format';
 import type { CutBill } from '@/pages/CutBills';
 import {
-  ActiveJob, VILLAGES, dateTime, helperProblemOf, isActive, openPermitPdf,
+  ActiveJob, VILLAGES, dateTime, helperProblemOf, isActive, openPdf,
   type HelperStatus, type Permit, type Sources,
 } from '@/components/ApmcPermitParts';
 import { Button } from '@/components/ui/button';
@@ -15,17 +15,49 @@ import { Label } from '@/components/ui/label';
 import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
+/** What the permit needs that the bill does not know. */
+export interface PermitExtras {
+  driver: string;
+  mobile: string;
+  town: string;
+  vehicleType: string;
+  village: string;
+  /** WhatsApp the party and driver all three documents once the permit is in. */
+  whatsappBill?: boolean;
+}
+
+/** Ask for the permit of a cut bill whose E-Way Bill is done. */
+export const requestCutBillPermit = (bill: CutBill, x: PermitExtras, confirmDuplicate = false) =>
+  api<Permit>('/apmc-permits', {
+    method: 'POST',
+    body: {
+      cutBillId: bill.id,
+      supplierName: bill.farmerName,
+      sourceTown: x.town,
+      sourceState: '', // state, lorry, weight and rate are read off the bill by the server
+      vehicleNumber: bill.vehicleNumber ?? '',
+      weightKg: bill.weightKg,
+      ratePerKg: Number(bill.ratePerKg),
+      vehicleType: x.vehicleType,
+      destinationVillage: x.village,
+      transporterName: x.driver,
+      transporterMobile: x.mobile,
+      whatsappBill: !!x.whatsappBill,
+      confirmDuplicate,
+    },
+  });
+
 /**
  * The step after a Cut Bill's E-Way Bill: the APMC permit for the same lorry.
  * Farmer, lorry, weight and rate come off the bill (the server reads them
  * itself); only what the bill does not know is asked for here.
  */
-export function CutBillPermitDialog({ bill, onClose }: { bill: CutBill; onClose: () => void }) {
+export function CutBillPermitDialog({ bill, extras, onClose }: { bill: CutBill; extras?: PermitExtras; onClose: () => void }) {
   const qc = useQueryClient();
   const [permitId, setPermitId] = useState(bill.apmc?.id ?? null);
-  const [town, setTown] = useState(bill.farmerPlace);
-  const [driver, setDriver] = useState('');
-  const [mobile, setMobile] = useState('');
+  const [town, setTown] = useState(extras?.town ?? bill.farmerPlace);
+  const [driver, setDriver] = useState(extras?.driver ?? bill.driverName ?? '');
+  const [mobile, setMobile] = useState(extras?.mobile ?? bill.driverPhone ?? '');
   const [vehicleType, setVehicleType] = useState('HMV');
   const [village, setVillage] = useState('MPL');
 
@@ -48,12 +80,18 @@ export function CutBillPermitDialog({ bill, onClose }: { bill: CutBill; onClose:
   const last = sources?.last;
   useEffect(() => {
     if (!last) return;
-    setDriver((v) => v || (last.transporterName ?? ''));
-    setMobile((v) => v || (last.transporterMobile ?? ''));
+    // A driver named on the bill is never paired with someone else's number.
+    if (!driver && !mobile) {
+      setDriver(last.transporterName ?? '');
+      setMobile(last.transporterMobile ?? '');
+    }
     setVillage(last.destinationVillage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the last permit arrives
   }, [last]);
 
   const permit = permits?.find((p) => p.id === permitId);
+  // Asked for, but the list has not come back with it yet.
+  const finding = !!permitId && !permits;
   const running = !!permit && isActive(permit);
   const made = !!permit?.portalPermitId && !running;
   const stopped = permit?.status === 'FAILED' || permit?.status === 'CANCELLED';
@@ -66,23 +104,11 @@ export function CutBillPermitDialog({ bill, onClose }: { bill: CutBill; onClose:
 
   const create = useMutation({
     mutationFn: (confirmDuplicate: boolean) =>
-      api<Permit>('/apmc-permits', {
-        method: 'POST',
-        body: {
-          cutBillId: bill.id,
-          supplierName: bill.farmerName,
-          sourceTown: town,
-          sourceState: '', // state, lorry, weight and rate are read off the bill by the server
-          vehicleNumber: bill.vehicleNumber ?? '',
-          weightKg: bill.weightKg,
-          ratePerKg: Number(bill.ratePerKg),
-          vehicleType,
-          destinationVillage: village,
-          transporterName: driver,
-          transporterMobile: mobile,
-          confirmDuplicate,
-        },
-      }),
+      requestCutBillPermit(
+        bill,
+        { driver, mobile, town, vehicleType, village, whatsappBill: extras?.whatsappBill || permit?.whatsappBill },
+        confirmDuplicate,
+      ),
     onSuccess: (p) => {
       // Shown as running straight away, before the list is fetched again.
       qc.setQueryData<Permit[]>(['apmc-permits', 'list'], (rows) => [p, ...(rows ?? [])]);
@@ -155,7 +181,7 @@ export function CutBillPermitDialog({ bill, onClose }: { bill: CutBill; onClose:
           </p>
         )}
 
-        {!running && !made && (
+        {!running && !made && !finding && (
           <form id="cut-bill-apmc" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); create.mutate(false); }}>
             <div className="space-y-1.5">
               <Label htmlFor="cba-driver">Driver or transporter</Label>
@@ -184,14 +210,14 @@ export function CutBillPermitDialog({ bill, onClose }: { bill: CutBill; onClose:
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{made || running ? 'Close' : 'Later'}</Button>
           {made && permit?.hasPdf && (
-            <Button onClick={() => void openPermitPdf(permit)}><FileText className="h-4 w-4" /> Open permit PDF</Button>
+            <Button onClick={() => void openPdf(`/cut-bills/${bill.id}/pack/pdf`)}><FileText className="h-4 w-4" /> Open invoice + E-Way Bill + APMC</Button>
           )}
           {permit && !running && !permit.hasPdf && (made || permit.portalPoId) && (
             <Button variant={made ? 'default' : 'outline'} disabled={!ready || retry.isPending} onClick={() => retry.mutate(permit.id)}>
               <RotateCcw className="h-4 w-4" /> {made ? 'Get PDF' : 'Try again'}
             </Button>
           )}
-          {!running && !made && (
+          {!running && !made && !finding && (
             <Button type="submit" form="cut-bill-apmc" disabled={!ready || create.isPending}>
               {create.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Stamp className="h-4 w-4" />} Generate permit
             </Button>

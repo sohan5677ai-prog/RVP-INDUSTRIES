@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  CheckCircle2, ClipboardCheck, Copy, FileText, HardDrive, Link2, Loader2, Lock, MessageCircle, Plus, QrCode, RotateCcw, Send, Settings2, ShieldCheck, Trash2, Video, XCircle,
+  CheckCircle2, ClipboardCheck, Copy, FileText, HardDrive, Link2, Loader2, Lock, Plus, QrCode, RotateCcw, Settings2, ShieldCheck, Trash2, Video, XCircle,
 } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api, getErrorMessage } from '@/lib/api';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
@@ -441,7 +442,7 @@ function ShareLinkDialog({ value, phone, onClose }: { value: { lorry: string; re
           </Button>
           <Button asChild>
             <a href={waShareUrl(phone, msg)} target="_blank" rel="noreferrer">
-              <MessageCircle className="mr-1.5 h-4 w-4" />Open in WhatsApp{phone ? '' : ' (pick contact)'}
+              <WhatsAppIcon className="mr-1.5 h-4 w-4" />Open in WhatsApp{phone ? '' : ' (pick contact)'}
             </a>
           </Button>
         </DialogFooter>
@@ -825,7 +826,7 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                         const again = d.status === 'SENT_TO_PARTY';
                         if (window.confirm(`${again ? 'Send again' : 'Send'} the quality report to ${d.party.name}${d.party.phone ? ` (${d.party.phone})` : ''} on WhatsApp?${again ? ' The earlier gallery link will stop working.' : ''}`)) send.mutate();
                       }}>
-                      {send.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
+                      {send.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <WhatsAppIcon className="mr-1.5 h-4 w-4" />}
                       {d.status === 'SENT_TO_PARTY' ? 'Send again' : 'Send to party'}
                     </Button>
                   </div>

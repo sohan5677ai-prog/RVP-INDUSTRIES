@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CircleCheck, CircleX, FileText, Loader2, LogIn, MessageCircle, Plus, RotateCcw, Stamp } from 'lucide-react';
+import { CircleCheck, CircleX, FileText, Loader2, LogIn, Plus, RotateCcw, Stamp } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api, ApiError, getErrorMessage } from '@/lib/api';
 import { kg, rupees, shortDate } from '@/lib/format';
 import { usePagedRows } from '@/lib/usePagedRows';
@@ -317,7 +318,7 @@ export default function ApmcPermits() {
                               size="sm" variant="ghost" title="Send on WhatsApp" aria-label={`Send permit ${p.portalPermitId} on WhatsApp`}
                               disabled={sendWa.isPending && sendWa.variables?.id === p.id} onClick={() => whatsapp(p)}
                             >
-                              <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
+                              <WhatsAppIcon className="h-3.5 w-3.5 text-emerald-600" />
                             </Button>
                           </>
                         )}

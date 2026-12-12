@@ -10,6 +10,7 @@ import {
   cancelCutBillEwb,
   getCutBillInvoicePdf,
   getCutBillEwbPdf,
+  getCutBillPackPdf,
   getNextCutBillNumber,
   getCutBillDistance,
   whatsappCutBill,
@@ -23,6 +24,7 @@ router.get('/distance', asyncHandler(getCutBillDistance));
 router.get('/:id', asyncHandler(getCutBill));
 router.get('/:id/pdf', asyncHandler(getCutBillInvoicePdf));
 router.get('/:id/ewb/pdf', asyncHandler(getCutBillEwbPdf));
+router.get('/:id/pack/pdf', asyncHandler(getCutBillPackPdf));
 router.post('/', asyncHandler(createCutBill));
 router.put('/:id', asyncHandler(updateCutBill));
 router.post('/:id/cancel', asyncHandler(cancelCutBill));

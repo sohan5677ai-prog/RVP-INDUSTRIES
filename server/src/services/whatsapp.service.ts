@@ -193,9 +193,8 @@ export type WaTemplateKey =
   | 'GST_ITC_REMINDER'
   // rvp_cut_bill (Utility, en, DOCUMENT header - the cut bill PDF, with the
   // inward E-Way Bill appended when one is active, 8 vars: farmer, invoice no,
-  // date, weight kg, rate /kg, amount, vehicle, EWB no). Sent to the phone typed
-  // on the Cut Bill form. See docs/whatsapp-cut-bill-template.md. Pending Meta
-  // approval: until FAST2SMS_TMPL_CUT_BILL is set the send is logged SKIPPED.
+  // date, weight kg, rate /kg, amount, vehicle, EWB no). Sent to the party and
+  // driver phones on the Cut Bill form. See docs/whatsapp-cut-bill-template.md.
   | 'CUT_BILL'
   // rvp_apmc_permit (Utility, en, DOCUMENT header - the permit PDF, 5 vars:
   // driver/transporter, vehicle, permit no, loading town, valid until). See
@@ -213,6 +212,9 @@ const DEFAULT_TEMPLATE_IDS: Partial<Record<WaTemplateKey, string>> = {
   SALE_CONTRACT_MONTHLY: '49007', // sale_contract_monthly
   TRANSPORT_CODE_SHEET: '49008', // rvp_transport_code_sheet
   GST_NOTE: '49010', // e_invoice
+  // cut_bill (document header), submitted 2026-12-12 on the shared KNM number -
+  // PENDING Meta approval. Keep FAST2SMS_TMPL_CUT_BILL blank on Render.
+  CUT_BILL: '52470',
   // Black-seed quality inspection, submitted 2026-12-04 on the shared KNM
   // number (+917207146094) - PENDING Meta approval. Panel names differ from the
   // drafted rvp_qc_* (the id is what the code sends on); leave the

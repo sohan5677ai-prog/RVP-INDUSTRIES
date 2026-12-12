@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Calendar, ArrowRight, Send, Check } from 'lucide-react';
+import { Sparkles, Calendar, ArrowRight, Check } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import ReminderDialog from '@/components/ReminderDialog';
@@ -198,7 +199,7 @@ export default function FestivalReminders() {
                   onClick={() => handleSendWishes(f)}
                   className="h-8 gap-1.5 text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
                 >
-                  <Send className="h-3 w-3" /> Send Wishes
+                  <WhatsAppIcon className="h-3 w-3" /> Send Wishes
                 </Button>
               </div>
             </div>

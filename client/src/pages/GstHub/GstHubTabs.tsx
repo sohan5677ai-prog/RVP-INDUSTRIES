@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { StatCard } from '@/components/StatCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { MessageCircle, Send, RefreshCw, Search as SearchIcon, ShieldCheck, Check } from 'lucide-react';
+import { RefreshCw, Search as SearchIcon, ShieldCheck, Check } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api, getErrorMessage } from '@/lib/api';
 import { rupees as rupeesRaw, shortDate } from '@/lib/format';
 
@@ -284,11 +285,11 @@ export function ChaserTab() {
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" asChild className="bg-emerald-600 hover:bg-emerald-700" disabled={!g.phone}>
                   <a href={waLink(g.phone, g.text)} target="_blank" rel="noreferrer" onClick={() => manual.mutate(g.partyId)}>
-                    <MessageCircle className="h-4 w-4" /> WhatsApp
+                    <WhatsAppIcon className="h-4 w-4" /> WhatsApp
                   </a>
                 </Button>
                 <Button size="sm" variant="outline" disabled={!g.phone || run.isPending} onClick={() => run.mutate([g.partyId])}>
-                  <Send className="h-4 w-4" /> Send by template
+                  <WhatsAppIcon className="h-4 w-4" /> Send by template
                 </Button>
               </div>
             </div>

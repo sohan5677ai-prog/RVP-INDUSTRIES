@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 import {
   Sparkles,
   Image as ImageIcon,
-  Send,
   RefreshCw,
   Users,
   Plus,
@@ -21,6 +20,7 @@ import {
   Loader2,
   Trash2,
 } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api, getErrorMessage } from '@/lib/api';
 import { FESTIVALS, type FestivalItem } from '@/lib/festivals';
 import { cn } from '@/lib/utils';
@@ -921,7 +921,7 @@ function WishComposer({
 
           <div className="flex justify-end">
             <Button onClick={handleSend} disabled={!canSend}>
-              <Send className="h-4 w-4" /> {send.isPending ? 'Sending…' : `Send Now (${count})`}
+              <WhatsAppIcon className="h-4 w-4" /> {send.isPending ? 'Sending…' : `Send Now (${count})`}
             </Button>
           </div>
         </CardContent>

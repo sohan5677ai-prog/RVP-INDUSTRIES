@@ -25,7 +25,7 @@ import {
   Search, Loader2, ArrowLeft, FileText, Phone, MapPin, Landmark,
   Hash, Wallet, TrendingUp, TrendingDown, Scale, Building2,
   ArrowDownRight, ArrowUpRight, ReceiptText, Copy, Check, Users, IndianRupee,
-  BellRing, AlertTriangle, CalendarClock, Trash2, Save, X,
+  AlertTriangle, CalendarClock, Trash2, Save, X,
 } from 'lucide-react';
 
 /* ------------------------------------------------------------------ helpers */
@@ -446,7 +446,7 @@ function PartyDetail({ partyId, onBack }: { partyId: string; onBack: () => void 
             >
               {remindMutation.isPending
                 ? <Loader2 className="h-4 w-4 animate-spin" />
-                : <BellRing className="h-4 w-4" />}
+                : <WhatsAppIcon className="h-4 w-4" />}
               Remind Pending Loads ({pendingLorries})
             </Button>
           )}

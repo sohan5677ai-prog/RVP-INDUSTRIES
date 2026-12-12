@@ -2,7 +2,8 @@ import { useEffect, useState, lazy, Suspense } from 'react';
 import { useSearchParams, Navigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Trash2, Truck, Save, Building2, Landmark, FileText, ShieldCheck, MessageCircle, SlidersHorizontal, Bell, Send, Pencil, X, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Truck, Save, Building2, Landmark, FileText, ShieldCheck, SlidersHorizontal, Bell, Pencil, X, Loader2 } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api, getErrorMessage } from '@/lib/api';
 import type { FreightRate, CompanyProfile, ProductTaxInfo, SaleProduct, HamaliRate, WishCategory } from '@/lib/types';
 import { WISH_CATEGORY_LABELS } from '@/lib/types';
@@ -1093,7 +1094,7 @@ function WhatsAppSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center gap-2">
-        <MessageCircle className="h-5 w-5 text-green-500" />
+        <WhatsAppIcon className="h-5 w-5 text-green-500" />
         <CardTitle className="text-base">WhatsApp Messaging</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -1423,7 +1424,7 @@ function OwnerDigestsSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) 
                         disabled={sendingThis || !company}
                         onClick={() => sendNow.mutate(job.jobKey)}
                       >
-                        <Send className="h-3.5 w-3.5" /> {sendingThis ? 'Sending…' : 'Send Now'}
+                        <WhatsAppIcon className="h-3.5 w-3.5" /> {sendingThis ? 'Sending…' : 'Send Now'}
                       </Button>
                       <button
                         type="button"

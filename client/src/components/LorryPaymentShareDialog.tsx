@@ -14,7 +14,7 @@ import {
   buildWhatsAppWebUrl,
 } from '@/lib/lorryPaymentTemplate';
 import { companyVehicleNumbers, findCompanyVehicle } from '@/lib/calc';
-import { Copy, Check, Send, ExternalLink, Loader2, Truck, UserCheck, ShieldCheck } from 'lucide-react';
+import { Copy, Check, ExternalLink, Loader2, Truck, UserCheck, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 
@@ -435,7 +435,7 @@ function LorryPaymentShareDialogInner({
             disabled={sending}
             className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white w-full sm:w-auto ml-auto"
           >
-            {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+            {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <WhatsAppIcon className="h-3.5 w-3.5" />}
             {sending ? 'Sending…' : 'Send WhatsApp'}
           </Button>
         </DialogFooter>

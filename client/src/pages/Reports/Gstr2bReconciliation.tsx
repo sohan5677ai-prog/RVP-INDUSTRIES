@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   HelpCircle,
-  MessageCircle,
   Download,
   Calendar,
   FileSpreadsheet,
@@ -16,6 +15,7 @@ import {
   ShieldAlert,
   Loader2,
 } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api } from '@/lib/api';
 import { rupees, shortDate } from '@/lib/format';
 import { PageHeader } from '@/components/PageHeader';
@@ -502,7 +502,7 @@ export default function Gstr2bReconciliation() {
                             onClick={() => openWhatsApp(row)}
                             title="Send legal WhatsApp notice to supplier to file GSTR-1"
                           >
-                            <MessageCircle className="w-3 h-3 text-emerald-600" />
+                            <WhatsAppIcon className="w-3 h-3 text-emerald-600" />
                             <span>Notify</span>
                           </Button>
                         ) : isMissingBooks ? (

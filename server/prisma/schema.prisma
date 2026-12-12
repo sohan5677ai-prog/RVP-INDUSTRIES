@@ -3281,6 +3281,8 @@ model CutBill {
   transDocDate    DateTime?
   transporterId   String?
   transporterName String?
+  driverName      String?
+  driverPhone     String? // gets a WhatsApp copy, like farmerPhone
 
   // E-Way Bill
   ewbNumber        String?
@@ -4261,6 +4263,7 @@ model ApmcPermit {
   purchaseOrderId    String? // ERP purchase order it was filled from, if any
   erpPoNumber        String?
   cutBillId          String? // Cut Bill it was made from, if any
+  whatsappBill       Boolean   @default(false) // send the cut bill pack to the farmer once the PDF is in
   supplierName       String?
   sourceTown         String?
   sourceState        String?

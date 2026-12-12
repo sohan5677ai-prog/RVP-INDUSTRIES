@@ -3,7 +3,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
   Clock,
-  Send,
   CheckCircle2,
   RefreshCw,
   Search,
@@ -18,6 +17,7 @@ import {
   Check,
   SlidersHorizontal,
 } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api, getErrorMessage } from '@/lib/api';
 import type { DueOnDateInvoice, DuesOnDateResponse } from '@/lib/types';
 import { rupees, shortDate } from '@/lib/format';
@@ -322,7 +322,7 @@ export default function DuesOnThisDay() {
               }}
               disabled={!data || data.invoices.length === 0 || sendBulkMutation.isPending}
             >
-              <Send className="h-3.5 w-3.5" />
+              <WhatsAppIcon className="h-3.5 w-3.5" />
               Send All Due on Date
             </Button>
           </div>
@@ -744,7 +744,7 @@ export default function DuesOnThisDay() {
                         disabled={sendSingleMutation.isPending}
                         className="gap-1.5 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
                       >
-                        <Send className="h-3.5 w-3.5" />
+                        <WhatsAppIcon className="h-3.5 w-3.5" />
                         Send Reminder
                       </Button>
 
@@ -806,7 +806,7 @@ export default function DuesOnThisDay() {
               disabled={sendBulkMutation.isPending}
               className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 font-semibold"
             >
-              <Send className="h-3.5 w-3.5" />
+              <WhatsAppIcon className="h-3.5 w-3.5" />
               {sendBulkMutation.isPending ? 'Sending…' : 'Send Selected'}
             </Button>
 
@@ -829,7 +829,7 @@ export default function DuesOnThisDay() {
           <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-emerald-600">
-                <Send className="h-5 w-5" />
+                <WhatsAppIcon className="h-5 w-5" />
                 Send Payment Reminder
               </DialogTitle>
               <DialogDescription>
@@ -910,7 +910,7 @@ export default function DuesOnThisDay() {
                 disabled={sendSingleMutation.isPending}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
               >
-                <Send className="h-3.5 w-3.5" />
+                <WhatsAppIcon className="h-3.5 w-3.5" />
                 {sendSingleMutation.isPending ? 'Sending…' : 'Send WhatsApp Message'}
               </Button>
             </DialogFooter>
@@ -924,7 +924,7 @@ export default function DuesOnThisDay() {
           <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-emerald-600">
-                <Send className="h-5 w-5" />
+                <WhatsAppIcon className="h-5 w-5" />
                 Send All Dues on {shortDate(selectedDate)}
               </DialogTitle>
               <DialogDescription>
@@ -977,7 +977,7 @@ export default function DuesOnThisDay() {
                 disabled={sendBulkMutation.isPending}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 font-semibold"
               >
-                <Send className="h-3.5 w-3.5" />
+                <WhatsAppIcon className="h-3.5 w-3.5" />
                 {sendBulkMutation.isPending ? 'Sending…' : 'Confirm & Send All'}
               </Button>
             </DialogFooter>

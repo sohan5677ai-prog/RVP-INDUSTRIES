@@ -2,10 +2,10 @@ import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Sparkles,
-  Send,
   CalendarDays,
   PartyPopper,
 } from 'lucide-react';
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -118,7 +118,7 @@ export default function FestivalCalendarWidget({ className }: { className?: stri
               onClick={() => navigate('/wishes')}
               className="h-7 text-xs gap-1 hover:bg-amber-500/10 hover:border-amber-500/30"
             >
-              <Send className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+              <WhatsAppIcon className="h-3 w-3 text-amber-600 dark:text-amber-400" />
               <span>Broadcast Wishes</span>
             </Button>
           </div>
@@ -233,7 +233,7 @@ export default function FestivalCalendarWidget({ className }: { className?: stri
                           : 'bg-primary hover:bg-primary/90 text-primary-foreground'
                       )}
                     >
-                      <Send className="h-3 w-3" />
+                      <WhatsAppIcon className="h-3 w-3" />
                       <span>Send Wishes</span>
                     </Button>
                   </div>

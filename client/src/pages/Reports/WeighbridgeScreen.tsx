@@ -27,7 +27,6 @@ import {
   IndianRupee,
   Trash2,
   Banknote,
-  MessageCircle,
   BadgeCheck,
   Warehouse,
   ArrowRight,
@@ -2599,7 +2598,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                             className="h-8 gap-1 text-xs font-semibold text-emerald-700"
                             title="WhatsApp the driver and Hamali Team"
                           >
-                            <MessageCircle className="h-3.5 w-3.5" />
+                            <WhatsAppIcon className="h-3.5 w-3.5" />
                             Remind Driver + Hamali
                           </Button>
                           <Button

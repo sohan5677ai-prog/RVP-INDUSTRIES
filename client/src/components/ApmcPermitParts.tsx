@@ -33,6 +33,7 @@ export interface Permit {
   distanceKm: string | null;
   validUntil: string | null;
   hasPdf: boolean;
+  whatsappBill?: boolean;
   createdAt: string;
 }
 
@@ -75,11 +76,11 @@ export const isActive = (p: { status: Status }) => p.status === 'QUEUED' || p.st
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true });
 
-/** Fetch the permit PDF with the auth header and open it in a new tab. */
-export async function openPermitPdf(p: { id: string }) {
+/** Fetch a PDF with the auth header and open it in a new tab. */
+export async function openPdf(path: string) {
   const base = import.meta.env.VITE_API_URL ?? '/api';
   const token = getToken();
-  const res = await fetch(`${base}/apmc-permits/${p.id}/pdf`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await fetch(`${base}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!res.ok) {
     let msg = 'Could not open the PDF';
     try { msg = (await res.json())?.error ?? msg; } catch { /* not JSON */ }
@@ -88,6 +89,8 @@ export async function openPermitPdf(p: { id: string }) {
   }
   window.open(URL.createObjectURL(await res.blob()), '_blank');
 }
+
+export const openPermitPdf = (p: { id: string }) => openPdf(`/apmc-permits/${p.id}/pdf`);
 
 /** Why permits cannot be made right now, or null. */
 export function helperProblemOf(status: HelperStatus | undefined): string | null {

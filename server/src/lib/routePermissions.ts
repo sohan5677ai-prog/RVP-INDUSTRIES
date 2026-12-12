@@ -95,6 +95,8 @@ export const ROUTE_RULES: readonly RouteRule[] = [
 
   { methods: READ, path: '/cut-bills*', permission: 'purchase.view' },
   { methods: 'ALL', path: '/cut-bills*', permission: 'purchase.manage', note: 'farmer purchase invoice + inward EWB' },
+  { methods: READ, path: '/apmc-permits*', permission: 'purchase.view' },
+  { methods: 'ALL', path: '/apmc-permits*', permission: 'purchase.manage', note: 'raises a government transit permit for inward seed' },
   { methods: READ, path: '/purchase-orders*', permission: 'purchase.view' },
   { methods: READ, path: '/purchases*', permission: 'purchase.view' },
   { methods: READ, path: '/stock-in*', permission: 'purchase.view' },

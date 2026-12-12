@@ -64,6 +64,13 @@ const KNOWN_PUBLIC = new Set([
   // opens one with a 12 h HMAC-signed link for that inspection only.
   'GET /api/public/quality-bay/:key',
   'POST /api/public/quality-bay/:key/open/:id',
+  // apmc-helper/, the program in India that works the APMC permit portal. It has
+  // no session; every route is behind requireApmcHelper (shared APMC_HELPER_KEY,
+  // constant-time check, 503 when unset). Sees only permit jobs.
+  'GET /api/apmc-helper/poll',
+  'GET /api/apmc-helper/jobs/:id',
+  'POST /api/apmc-helper/jobs/:id',
+  'POST /api/apmc-helper/jobs/:id/pdf',
   'GET /api/webhooks/whatsapp',
   'POST /api/webhooks/whatsapp',
   'POST /api/webhooks/whatsapp/jobs/:job',

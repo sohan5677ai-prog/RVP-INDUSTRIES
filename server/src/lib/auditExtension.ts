@@ -37,6 +37,9 @@ const UNAUDITED_MODELS: ReadonlySet<string> = new Set([
   // chain write per lane would sit on the dispatch board's render path.
   'RouteLane',
   'WhatsAppLog',
+  // Job progress for the APMC helper: a dozen writes a permit, some carrying a
+  // CAPTCHA picture. The controller audits the human actions itself.
+  'ApmcPermit',
   'EmailLog',
   'PrintJob',
   'PoSerialCounter',

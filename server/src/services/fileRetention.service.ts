@@ -151,6 +151,7 @@ const PROTECTED_COLUMNS: { delegate: string; column: string; nullable: boolean }
   { delegate: 'wishBroadcast', column: 'imageUrl', nullable: true },
   { delegate: 'driverKataSubmission', column: 'imageUrl', nullable: false },
   { delegate: 'weighbridgeTicket', column: 'slipImageUrl', nullable: true },
+  { delegate: 'apmcPermit', column: 'pdfUrl', nullable: true },
 ];
 
 /**

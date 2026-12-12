@@ -190,7 +190,12 @@ export type WaTemplateKey =
   // invoices are missing from RVP's GSTR-2B. See docs/whatsapp-gst-hub-templates.md.
   // Pending Meta approval: until FAST2SMS_TMPL_GST_ITC_REMINDER is set the
   // send is SKIPPED and the Hub offers the manual WhatsApp button instead.
-  | 'GST_ITC_REMINDER';
+  | 'GST_ITC_REMINDER'
+  // rvp_apmc_permit (Utility, en, DOCUMENT header - the permit PDF, 5 vars:
+  // driver/transporter, vehicle, permit no, loading town, valid until). See
+  // docs/whatsapp-apmc-permit-template.md. Pending Meta approval: until
+  // FAST2SMS_TMPL_APMC_PERMIT is set the send is logged SKIPPED.
+  | 'APMC_PERMIT';
 
 const DEFAULT_TEMPLATE_IDS: Partial<Record<WaTemplateKey, string>> = {
   // Contract, code-sheet and GST-note templates, submitted 2026-11-30 on the
@@ -2281,6 +2286,30 @@ export const whatsappService = {
         documentFilename: args.document.filename,
         relatedType: args.kind === 'CREDIT' ? 'CREDIT_NOTE' : 'DEBIT_NOTE',
         relatedId: args.noteId,
+      },
+      args.phones
+    );
+  },
+
+  /** APMC permit PDF → the driver / transporter carrying the load. */
+  async sendApmcPermit(args: {
+    name: string;
+    phones: Array<string | null | undefined>;
+    vehicleNumber: string;
+    permitNo: string;
+    fromTown: string;
+    validUntil: string;
+    permitId: string;
+    document: { url: string; filename: string };
+  }) {
+    return sendToPartyAndInternal(
+      {
+        templateKey: 'APMC_PERMIT',
+        variables: [args.name, args.vehicleNumber, args.permitNo, args.fromTown, args.validUntil],
+        mediaUrl: args.document.url,
+        documentFilename: args.document.filename,
+        relatedType: 'APMC_PERMIT',
+        relatedId: args.permitId,
       },
       args.phones
     );

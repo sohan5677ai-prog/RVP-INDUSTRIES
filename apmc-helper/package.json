@@ -1,0 +1,12 @@
+{
+  "name": "apmc-helper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Makes APMC primary permits for the RVP ERP from a server in India",
+  "main": "src/helper.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/helper.js",
+    "test": "node --test test/portal.test.js"
+  }
+}

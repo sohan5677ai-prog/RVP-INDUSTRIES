@@ -63,6 +63,8 @@ import deliveryChallanRoutes from './deliveryChallan.routes.js';
 import gstr2bRoutes from './gstr2b.routes.js';
 import gstHubRoutes from './gstHub.routes.js';
 import cutBillRoutes from './cutBill.routes.js';
+import apmcPermitRoutes from './apmcPermit.routes.js';
+import apmcHelperRoutes from './apmcHelper.routes.js';
 import gpsRoutes from './gps.routes.js';
 import {
   streamCctvHandler,
@@ -158,6 +160,10 @@ router.use('/public/quality', qualityPublicRoutes);
 router.use('/public/quality-report', qualityReportRouter);
 // The unloading-bay QR: lists waiting lorries, opens one with a 12 h link.
 router.use('/public/quality-bay', qualityBayRouter);
+
+// The APMC portal helper (apmc-helper/, a program on a server in India). Not a
+// person, so no session: it presents APMC_HELPER_KEY, checked in the router.
+router.use('/apmc-helper', apmcHelperRoutes);
 
 // Subscription/licensing endpoints. Mounted BEFORE the global requireAuth and
 // the subscription gate: its Razorpay webhook is public (no JWT), and its
@@ -265,6 +271,7 @@ router.use('/', archiveRoutes);
 router.use('/weighbridge', weighbridgeRoutes);
 router.use('/delivery-challans', deliveryChallanRoutes);
 router.use('/cut-bills', cutBillRoutes);
+router.use('/apmc-permits', apmcPermitRoutes);
 router.use('/gstr2b', gstr2bRoutes);
 router.use('/gst-hub', gstHubRoutes);
 router.use('/', gpsRoutes);

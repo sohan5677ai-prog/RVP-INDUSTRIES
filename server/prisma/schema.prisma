@@ -4240,3 +4240,48 @@ model GstAlertLog {
   key    String   @id
   sentAt DateTime @default(now())
 }
+
+// APMC primary permits (agrlmktg.ap.gov.in) for tamarind seed coming IN from
+// outside Andhra Pradesh: portal Purchase Order -> Primary Permit -> PDF.
+// The portal only answers Indian connections, so apmc-helper/ (a small program
+// on a server in India) does the portal work; a row here is both the permit and
+// the job it polls for. kind LOGIN rows are sign-ins only.
+// ---------------------------------------------------------------------------
+model ApmcPermit {
+  id                 String    @id @default(cuid())
+  kind               String    @default("PERMIT") // PERMIT | LOGIN
+  status             String    @default("QUEUED") // QUEUED, RUNNING, CAPTCHA, DONE, FAILED, CANCELLED
+  step               String?
+  logs               Json? // [{ t, msg }]
+  error              String?
+  attempt            Int       @default(1)
+  captchaImage       String? // data: URL, only while status = CAPTCHA
+  captchaAnswer      String? // cleared as soon as the helper reads it
+  // What the permit says. Snapshots: later party/PO edits don't rewrite it.
+  purchaseOrderId    String? // ERP purchase order it was filled from, if any
+  erpPoNumber        String?
+  supplierName       String?
+  sourceTown         String?
+  sourceState        String?
+  vehicleNumber      String? // normalised A-Z0-9
+  vehicleType        String    @default("HMV") // portal vehicle type code
+  weightKg           Int?
+  ratePerKg          Decimal?  @db.Decimal(12, 2)
+  destinationVillage String    @default("MPL") // MPL | RURAL (both Punganur)
+  transporterName    String?
+  transporterMobile  String?
+  // From the portal
+  portalPoId         String?
+  portalPermitId     String?   @unique
+  distanceKm         Decimal?  @db.Decimal(10, 2)
+  validFrom          DateTime?
+  validUntil         DateTime?
+  pdfUrl             String?
+  createdBy          String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([vehicleNumber])
+}

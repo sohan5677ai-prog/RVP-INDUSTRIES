@@ -141,3 +141,8 @@ services:
       # Shared secret for the public /webhooks/whatsapp/jobs/:job cron endpoints.
       - key: CRON_SECRET
         sync: false
+      # Shared secret with apmc-helper/ (the APMC permit program on the India VM).
+      - key: APMC_HELPER_KEY
+        sync: false
+      - key: FAST2SMS_TMPL_APMC_PERMIT
+        sync: false

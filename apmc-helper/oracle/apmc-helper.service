@@ -1,0 +1,15 @@
+[Unit]
+Description=RVP APMC permit helper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/apmc-helper
+ExecStart=/usr/bin/node src/helper.js
+Restart=always
+RestartSec=10
+Environment=TZ=Asia/Kolkata
+
+[Install]
+WantedBy=multi-user.target

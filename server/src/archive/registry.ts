@@ -254,6 +254,8 @@ export const EXCLUDED: ArchiveModel[] = [
     note: 'GST notices and replies can run for years past the FY they are about; they stay live, never archived.' },
   { name: 'GstAlertLog', delegate: 'gstAlertLog', cls: 'EXCLUDED', order: 0,
     note: 'Which GST Hub alarms were already sent; operational state.' },
+  { name: 'ApmcPermit', delegate: 'apmcPermit', cls: 'EXCLUDED', order: 0,
+    note: 'APMC transit permits and their helper job state; valid for hours, the official copy lives on the market-committee portal.' },
   // Phase 1 identity tables. All of them are credentials or security telemetry
   // rather than the client's books, and every one carries something that must
   // not travel in a file handed to a CA.

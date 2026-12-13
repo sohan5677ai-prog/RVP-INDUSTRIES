@@ -65,6 +65,26 @@ export function istFinancialYearStart(date: Date): number {
   return month >= 4 ? year : year - 1;
 }
 
+/**
+ * A calendar date picked or typed by a person: `YYYY-MM-DD` or `DD/MM/YYYY`
+ * (also `DD-MM-YYYY`), as IST midnight. Never hand these to `new Date()`: it
+ * reads 05/12/2026 as 12 May and rejects 13/12/2026 outright. A full ISO
+ * timestamp is accepted too. Returns null when it is not a real date.
+ */
+export function parseIstDateInput(value: string): Date | null {
+  const s = value.trim();
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const dmy = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (!iso && !dmy) {
+    const d = /^\d{4}-\d{2}-\d{2}T/.test(s) ? new Date(s) : null;
+    return d && !Number.isNaN(d.getTime()) ? d : null;
+  }
+  const [year, month, day] = (iso ? [iso[1], iso[2], iso[3]] : [dmy![3], dmy![2], dmy![1]]).map(Number);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  return new Date(check.getTime() - IST_OFFSET_MS);
+}
+
 /** IST is a fixed +05:30 offset with no DST, so the shift is a constant. */
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 

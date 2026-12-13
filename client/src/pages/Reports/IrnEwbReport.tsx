@@ -41,18 +41,32 @@ interface TaxproReportData {
 }
 
 interface InwardEwbItem {
-  ewbNo: number | string;
+  ewbNo: string;
   ewbDate: string;
-  genGstin?: string;
+  supplierGstin: string;
+  supplierName: string;
   docNo: string;
   docDate: string;
-  fromGstin?: string;
-  fromTrdName?: string;
-  toGstin?: string;
   totalValue: number;
   validUpto: string;
   status: string;
-  rejectStatus?: string;
+  rejected: boolean;
+}
+
+/** NIC spells the same field differently between its list and single-bill APIs. */
+function toInwardItem(r: Record<string, any>): InwardEwbItem {
+  return {
+    ewbNo: String(r.ewbNo ?? r.ewayBillNo ?? ''),
+    ewbDate: r.ewayBillDate ?? r.ewbDate ?? '',
+    supplierGstin: r.fromGstin ?? r.genGstin ?? '',
+    supplierName: String(r.fromTradeName ?? r.fromTrdName ?? '').replace(/\s+/g, ' ').trim(),
+    docNo: r.docNo ?? '',
+    docDate: r.docDate ?? '',
+    totalValue: Number(r.totInvValue ?? r.totalValue ?? 0) || 0,
+    validUpto: r.validUpto || '-',
+    status: r.status || 'ACT',
+    rejected: r.rejectStatus === 'Y',
+  };
 }
 
 const DOC_TYPE_LABEL: Record<EmailLog['documentType'], string> = {
@@ -62,13 +76,13 @@ const DOC_TYPE_LABEL: Record<EmailLog['documentType'], string> = {
   DEBIT_NOTE: 'Debit Note',
 };
 
-function getYesterdayDdMmYyyy() {
+function getYesterdayIso() {
   const d = new Date();
   d.setDate(d.getDate() - 1);
   const day = String(d.getDate()).padStart(2, '0');
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const year = d.getFullYear();
-  return `${day}/${month}/${year}`;
+  return `${year}-${month}-${day}`;
 }
 
 export function renderEwbCountdown(validUpto: string | Date | null | undefined, isCancelled = false) {
@@ -152,15 +166,17 @@ export default function IrnEwbReport() {
   });
 
   // Inward E-Way Bills (Purchases) State & Query - Default to yesterday because NIC blocks today's inward query (NIC 366)
-  const [inwardDate, setInwardDate] = useState(getYesterdayDdMmYyyy());
+  const [inwardDate, setInwardDate] = useState(getYesterdayIso());
   const {
     data: inwardData,
-    isLoading: loadingInward,
+    isFetching: loadingInward,
+    error: inwardError,
     refetch: refetchInward,
-  } = useQuery<{ success: boolean; data: any }>({
+  } = useQuery<{ success: boolean; ewayBills: Record<string, any>[] }>({
     queryKey: ['inward-ewb', inwardDate],
-    queryFn: () => api<{ success: boolean; data: any }>(`/taxpro/inward-ewb?date=${encodeURIComponent(inwardDate)}`),
+    queryFn: () => api<{ success: boolean; ewayBills: Record<string, any>[] }>(`/taxpro/inward-ewb?date=${encodeURIComponent(inwardDate)}`),
     enabled: false,
+    retry: false, // every NIC query costs a TaxPro credit
   });
 
   // Transporter Lookup State
@@ -419,8 +435,8 @@ export default function IrnEwbReport() {
   const { page: ewbPage, setPage: setEwbPage, pageSize: ewbPageSize, setPageSize: setEwbPageSize, totalPages: ewbTotalPages, total: ewbTotal, pageRows: visibleEwbSales } = usePagedRows(ewbSales, 25);
 
   // Inward E-Way Bills list parsing
-  const rawInwardList = inwardData?.data?.custom_fields?.ewbList || inwardData?.data?.ewbList || inwardData?.data;
-  const inwardList: InwardEwbItem[] = Array.isArray(rawInwardList) ? rawInwardList : [];
+  const inwardList = (inwardData?.ewayBills ?? []).map(toInwardItem);
+  const inwardDateLabel = inwardDate.split('-').reverse().join('/');
 
   return (
     <div className="space-y-6">
@@ -710,15 +726,16 @@ export default function IrnEwbReport() {
           <div className="bg-card p-4 rounded-xl border border-border shadow-sm flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="space-y-0.5">
-                <Label className="text-xs font-semibold">Select Date (DD/MM/YYYY)</Label>
+                <Label className="text-xs font-semibold">Bill date</Label>
                 <div className="flex items-center gap-2">
                   <Input
-                    className="w-36 h-9 font-mono text-sm"
+                    type="date"
+                    className="w-40 h-9 font-mono text-sm"
                     value={inwardDate}
+                    max={getYesterdayIso()}
                     onChange={(e) => setInwardDate(e.target.value)}
-                    placeholder="DD/MM/YYYY"
                   />
-                  <Button size="sm" onClick={() => refetchInward()} disabled={loadingInward}>
+                  <Button size="sm" onClick={() => refetchInward()} disabled={loadingInward || !inwardDate}>
                     {loadingInward ? <RefreshCw className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Search className="h-3.5 w-3.5 mr-1.5" />}
                     Fetch Supplier EWBs
                   </Button>
@@ -749,8 +766,12 @@ export default function IrnEwbReport() {
               <TableBody>
                 {loadingInward ? (
                   <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Querying Government Portal...</TableCell></TableRow>
+                ) : inwardError ? (
+                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-destructive">{getErrorMessage(inwardError)}</TableCell></TableRow>
+                ) : !inwardData ? (
+                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Click &quot;Fetch Supplier EWBs&quot; to load the bills for this date.</TableCell></TableRow>
                 ) : inwardList.length === 0 ? (
-                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No inward E-Way Bills found for {inwardDate}. Click &quot;Fetch Supplier EWBs&quot; to load.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No supplier raised an E-Way Bill on our GSTIN on {inwardDateLabel}.</TableCell></TableRow>
                 ) : (
                   inwardList.map((item, idx) => (
                     <TableRow key={idx}>
@@ -759,26 +780,26 @@ export default function IrnEwbReport() {
                         <div className="text-[11px] text-muted-foreground">{item.ewbDate}</div>
                       </TableCell>
                       <TableCell>
-                        <div className="font-medium text-foreground">{item.fromTrdName || item.genGstin || '-'}</div>
-                        <div className="font-mono text-xs text-muted-foreground">{item.fromGstin || item.genGstin}</div>
+                        <div className="font-medium text-foreground">{item.supplierName || '-'}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{item.supplierGstin}</div>
                       </TableCell>
                       <TableCell>
                         <div className="font-medium">{item.docNo}</div>
                         <div className="text-xs text-muted-foreground">{item.docDate}</div>
                       </TableCell>
                       <TableCell className="font-mono font-semibold">
-                        {rupees(item.totalValue || 0)}
+                        {rupees(item.totalValue)}
                       </TableCell>
                       <TableCell className="font-mono text-xs">
                         {item.validUpto}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={item.rejectStatus === 'Y' ? 'destructive' : 'default'}>
-                          {item.rejectStatus === 'Y' ? 'REJECTED' : (item.status || 'ACT')}
+                        <Badge variant={item.rejected ? 'destructive' : 'default'}>
+                          {item.rejected ? 'REJECTED' : item.status}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
-                        {item.rejectStatus !== 'Y' && (
+                        {!item.rejected && (
                           <Button
                             size="sm"
                             variant="outline"

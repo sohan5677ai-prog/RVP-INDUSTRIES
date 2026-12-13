@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { logger } from '../lib/logger.js';
 import { prisma } from '../lib/prisma.js';
 import { getCompanyProfileRow } from '../controllers/settings.controller.js';
-import { istParts } from '../lib/istDate.js';
+import { istParts, parseIstDateInput } from '../lib/istDate.js';
 import { resolveProductHsn } from '../lib/calc.js';
 import { resolveOrderEffectiveDetails } from '../lib/orderAddress.js';
 
@@ -2027,9 +2027,13 @@ export class TaxproService {
   public static async getInwardEwayBills(dateStr?: string) {
     const company = await getCompanyProfileRow();
     const isMock = this.credsMissing(company);
-    const dateFormatted = dateStr
-      ? this.formatNICDate(new Date(dateStr))
-      : this.formatNICDate(new Date());
+    const yesterday = this.formatNICDate(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    const queryDate = dateStr ? parseIstDateInput(dateStr) : new Date(Date.now() - 24 * 60 * 60 * 1000);
+    if (!queryDate) throw new Error(`"${dateStr}" is not a valid date. Use DD/MM/YYYY.`);
+    const dateFormatted = this.formatNICDate(queryDate);
+    if (dateFormatted === this.formatNICDate(new Date()) || queryDate.getTime() > Date.now()) {
+      throw new Error(`NIC does not list inward E-Way Bills generated today (Error 366). Please choose yesterday (${yesterday}) or earlier.`);
+    }
 
     if (isMock) {
       return {
@@ -2061,9 +2065,9 @@ export class TaxproService {
       logger.error('TaxPro GetEwayBillsofOtherParty Error:', err);
       const msg = String(err?.message || '');
       if (msg.includes('366') || /today/i.test(msg)) {
-        throw new Error(`NIC policy restriction (Error 366): Inward E-Way Bills generated today cannot be retrieved. Please query yesterday (${(() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('en-GB'); })()}) or earlier.`);
+        throw new Error(`NIC policy restriction (Error 366): Inward E-Way Bills generated today cannot be retrieved. Please query yesterday (${yesterday}) or earlier.`);
       }
-      if (msg.includes('325') || /could not retrieve/i.test(msg)) {
+      if (msg.includes('325') || /could not retrieve|no record/i.test(msg)) {
         return {
           success: true,
           date: dateFormatted,

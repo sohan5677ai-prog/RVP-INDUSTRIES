@@ -51,7 +51,7 @@ import userNoteRoutes from './userNote.routes.js';
 import roleRoutes from './role.routes.js';
 import auditRoutes from './audit.routes.js';
 import qualityInspectionRoutes from './qualityInspection.routes.js';
-import qualityPublicRoutes, { qualityBayRouter, qualityReportRouter } from './qualityPublic.routes.js';
+import qualityPublicRoutes, { hamaliApproveRouter, qualityBayRouter, qualityReportRouter } from './qualityPublic.routes.js';
 import { verifyWhatsAppWebhook, handleWhatsAppWebhook, runWhatsAppJob } from '../controllers/whatsapp.controller.js';
 import { handleResendWebhook } from '../controllers/resendWebhook.controller.js';
 import { verifyGpsWebhook, handleGpsPush } from '../controllers/gps.controller.js';
@@ -160,6 +160,7 @@ router.use('/public/quality', qualityPublicRoutes);
 router.use('/public/quality-report', qualityReportRouter);
 // The unloading-bay QR: lists waiting lorries, opens one with a 12 h link.
 router.use('/public/quality-bay', qualityBayRouter);
+router.use('/public/hamali-approve', hamaliApproveRouter);
 
 // The APMC portal helper (apmc-helper/, a program on a server in India). Not a
 // person, so no session: it presents APMC_HELPER_KEY, checked in the router.

@@ -6,6 +6,8 @@ import { bayKeyMatches } from '../lib/qualityBay.js';
 import { istCalendar } from '../lib/istDate.js';
 import { recordManualHamaliCost } from './manualHamaliCost.controller.js';
 import { getHamaliRate } from './settings.controller.js';
+import { verifyApproveToken } from '../lib/hamaliApproveToken.js';
+import { noteHamaliWorkSubmitted } from '../services/hamaliWorkNotify.service.js';
 import { PAPPU_BAG_KG, PAPPU_TRANSFER_DESTINATION } from '../schemas/manualHamaliCost.schema.js';
 
 /**
@@ -124,6 +126,7 @@ export async function submitBayWork(req: Request, res: Response) {
       enteredBy: d.enteredBy || null,
     },
   });
+  noteHamaliWorkSubmitted(row.id);
   res.status(201).json(publicDto(row));
 }
 
@@ -151,7 +154,8 @@ const daySchema = z.object({
  * sends only the EXTRA to the owner, a lower one is refused.
  *
  * A changed line is deleted and created again rather than updated, so that an
- * approval screen already open cannot book a number the owner has not seen.
+ * Approve button already in the owner's WhatsApp (or an open review screen)
+ * cannot book a number the owner has not seen.
  */
 export async function saveBayDay(req: Request, res: Response) {
   checkKey(req);
@@ -160,14 +164,14 @@ export async function saveBayDay(req: Request, res: Response) {
   const date = new Date(`${d.date}T00:00:00.000Z`);
   const stale = () => new HttpError(409, 'This day was changed meanwhile. Check the numbers and send again.');
 
-  const sent = await prisma.$transaction(async (tx) => {
+  const createdIds = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'hamali-work:' + d.date}))`;
     const rows = await tx.hamaliWorkEntry.findMany({
       where: { date, status: { in: ['PENDING', 'APPROVED'] } },
       orderBy: { createdAt: 'asc' },
     });
     const dayNote = d.note ?? rows.find((r) => r.status === 'PENDING' && r.note)?.note ?? null;
-    let created = 0;
+    const ids: string[] = [];
 
     for (const item of d.items) {
       const mine = rows.filter((r) => r.type === item.type);
@@ -189,7 +193,7 @@ export async function saveBayDay(req: Request, res: Response) {
       if (bags === 0) continue;
       const transfer = isTransfer(item.type);
       const lorry = transfer ? (d.lorryNumber ?? pending.find((r) => r.lorryNumber)?.lorryNumber) : null;
-      await tx.hamaliWorkEntry.create({
+      const row = await tx.hamaliWorkEntry.create({
         data: {
           date,
           type: item.type,
@@ -200,7 +204,7 @@ export async function saveBayDay(req: Request, res: Response) {
           note: dayNote || null,
         },
       });
-      created += 1;
+      ids.push(row.id);
     }
 
     if (d.note !== undefined) {
@@ -212,10 +216,11 @@ export async function saveBayDay(req: Request, res: Response) {
         data: { lorryNumber: d.lorryNumber.toUpperCase() || null },
       });
     }
-    return created;
+    return ids;
   }, { maxWait: 10_000, timeout: 20_000 });
 
-  res.json({ ok: true, sent });
+  for (const id of createdIds) noteHamaliWorkSubmitted(id);
+  res.json({ ok: true, sent: createdIds.length });
 }
 
 /** DELETE /public/quality-bay/:key/work/:id - the crew can take back a still-pending entry. */
@@ -228,17 +233,8 @@ export async function deleteBayWork(req: Request, res: Response) {
 
 // ──────────────────────────────── owner side ─────────────────────────────────
 
-/** GET /hamali-work?status=PENDING|APPROVED|REJECTED|ALL - entries plus suggested rates. */
-export async function listHamaliWork(req: Request, res: Response) {
-  const status = String(req.query.status ?? 'PENDING').toUpperCase();
-  const where = status === 'ALL' ? {} : { status: status as 'PENDING' | 'APPROVED' | 'REJECTED' };
-  const rows = await prisma.hamaliWorkEntry.findMany({
-    where,
-    orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-    take: status === 'PENDING' ? 500 : 300,
-  });
-
-  // Suggested rate per type: the last rate the owner actually charged, else the standard one.
+/** Suggested rate per type: the last rate the owner actually charged, else the standard one. */
+export async function getSuggestedRates(): Promise<Record<string, number | null>> {
   const suggestedRates: Record<string, number | null> = {};
   for (const t of WORK_TYPES) {
     const last = await prisma.manualHamaliCost.findFirst({
@@ -251,6 +247,20 @@ export async function listHamaliWork(req: Request, res: Response) {
       ? Number(lastRate)
       : isTransfer(t) ? await getHamaliRate('PAPPU_TRANSFER') : DEFAULT_BAG_RATE[t] ?? null;
   }
+  return suggestedRates;
+}
+
+/** GET /hamali-work?status=PENDING|APPROVED|REJECTED|ALL - entries plus suggested rates. */
+export async function listHamaliWork(req: Request, res: Response) {
+  const status = String(req.query.status ?? 'PENDING').toUpperCase();
+  const where = status === 'ALL' ? {} : { status: status as 'PENDING' | 'APPROVED' | 'REJECTED' };
+  const rows = await prisma.hamaliWorkEntry.findMany({
+    where,
+    orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+    take: status === 'PENDING' ? 500 : 300,
+  });
+
+  const suggestedRates = await getSuggestedRates();
 
   // Bags already approved for the same work on the same day: the crew raised its
   // count after approval, and this pending line is only the extra.
@@ -351,4 +361,38 @@ export async function reopenHamaliWork(req: Request, res: Response) {
   });
   if (!count) throw new HttpError(409, 'Only a rejected entry can be reopened.');
   res.json({ ok: true });
+}
+
+// ───────────────── one-press approval from the owner's WhatsApp ─────────────────
+
+/**
+ * POST /public/hamali-approve/:token - the "Approve" button on the owner's
+ * WhatsApp alert. The token (signed, see hamaliWorkNotify.service) names the
+ * burst of entries that alert summarised; approving books each at the usual
+ * rate (the last one charged). Entries with no usual rate, or already
+ * reviewed / taken back by the crew, are left for the app. Idempotent.
+ */
+export async function approveFromWhatsapp(req: Request, res: Response) {
+  const win = verifyApproveToken(String(req.params.token));
+  if (!win) throw new HttpError(404, 'This approval link is not valid or has expired.');
+  const rows = await prisma.hamaliWorkEntry.findMany({
+    where: { createdAt: { gte: new Date(win.from * 1000), lte: new Date(win.to * 1000) } },
+    orderBy: { createdAt: 'asc' },
+  });
+  const rates = await getSuggestedRates();
+  let approved = 0;
+  let needRate = 0;
+  const already = rows.filter((r) => r.status !== 'PENDING').length;
+  for (const r of rows.filter((x) => x.status === 'PENDING')) {
+    const rate = rates[r.type];
+    if (rate == null || rate <= 0) { needRate++; continue; }
+    try {
+      await approveOne({ id: r.id, rate }, null);
+      approved++;
+    } catch {
+      needRate++;
+    }
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ approved, needRate, already, total: rows.length });
 }

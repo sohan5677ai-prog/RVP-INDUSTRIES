@@ -50,6 +50,7 @@ const Login = lazyWithPreload('/login', () => import('@/pages/Login'));
 const KataCabin = lazyWithPreload('/kata-cabin', () => import('@/pages/KataCabin'));
 const QualityInspect = lazy(() => import('@/pages/QualityInspect'));
 const QualityReport = lazy(() => import('@/pages/QualityReport'));
+const HamaliApprove = lazy(() => import('@/pages/HamaliApprove'));
 const QualityBay = lazy(() => import('@/pages/QualityBay'));
 const QualityInspections = lazyWithPreload('/quality-inspections', () => import('@/pages/QualityInspections'));
 const ForgotPassword = lazyWithPreload('/forgot-password', () => import('@/pages/ForgotPassword'));
@@ -169,6 +170,7 @@ export default function App() {
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/kata-cabin" element={<KataCabin />} />
+                <Route path="/hamali-approve/:token" element={<HamaliApprove />} />
                 <Route path="/qc/bay/:key" element={<QualityBay />} />
                 <Route path="/qc/:token" element={<QualityInspect />} />
                 <Route path="/qr/:token" element={<QualityReport />} />

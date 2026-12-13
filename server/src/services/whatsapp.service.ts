@@ -196,6 +196,11 @@ export type WaTemplateKey =
   // date, weight kg, rate /kg, amount, vehicle, EWB no). Sent to the party and
   // driver phones on the Cut Bill form. See docs/whatsapp-cut-bill-template.md.
   | 'CUT_BILL'
+  // hamali_work_done_report (Utility, en, no header, 4 vars: work date(s),
+  // entered by, entry count, one-line summary) - owner nudge when the hamali
+  // crew submits daily work. Dynamic Approve button -> /hamali-approve/<token>.
+  // See docs/whatsapp-hamali-work-template.md.
+  | 'HAMALI_WORK_UPDATE'
   // rvp_apmc_permit (Utility, en, DOCUMENT header - the permit PDF, 5 vars:
   // driver/transporter, vehicle, permit no, loading town, valid until). See
   // docs/whatsapp-apmc-permit-template.md. Pending Meta approval: until
@@ -215,6 +220,7 @@ const DEFAULT_TEMPLATE_IDS: Partial<Record<WaTemplateKey, string>> = {
   // cut_bill (document header), submitted 2026-12-12 on the shared KNM number -
   // PENDING Meta approval. Keep FAST2SMS_TMPL_CUT_BILL blank on Render.
   CUT_BILL: '52470',
+  HAMALI_WORK_UPDATE: '52226', // hamali_work_done_report, approved by Meta
   // Black-seed quality inspection, submitted 2026-12-04 on the shared KNM
   // number (+917207146094) - PENDING Meta approval. Panel names differ from the
   // drafted rvp_qc_* (the id is what the code sends on); leave the
@@ -690,6 +696,7 @@ const OWNER_INTERNAL_TEMPLATES: ReadonlySet<WaTemplateKey> = new Set<WaTemplateK
   'INTERNAL_KATA_ALERT',
   'QC_OWNER_REVIEW',
   'QC_OWNER_VIDEO',
+  'HAMALI_WORK_UPDATE',
   'INBOUND_MESSAGE', // internal "a customer just messaged / market-price reminder" alert
   'MARKET_PRICE_REMINDER', // goes to the internal members to enter the day's prices
 ]);

@@ -11,7 +11,7 @@ import {
   openFromBay,
   submitInspection,
 } from '../controllers/qualityInspection.controller.js';
-import { deleteBayWork, listBayWork, saveBayDay, submitBayWork } from '../controllers/hamaliWork.controller.js';
+import { approveFromWhatsapp, deleteBayWork, listBayWork, saveBayDay, submitBayWork } from '../controllers/hamaliWork.controller.js';
 
 /**
  * The hamali team's inspection page. No session: the unguessable link token
@@ -54,5 +54,10 @@ qualityBayRouter.get('/:key/work', asyncHandler(listBayWork));
 qualityBayRouter.post('/:key/work', asyncHandler(submitBayWork));
 qualityBayRouter.put('/:key/work/day', asyncHandler(saveBayDay));
 qualityBayRouter.delete('/:key/work/:id', asyncHandler(deleteBayWork));
+
+/** One-press approval of the crew's work from the owner's WhatsApp alert. */
+export const hamaliApproveRouter = Router();
+hamaliApproveRouter.use(qualityPublicLimiter);
+hamaliApproveRouter.post('/:token', asyncHandler(approveFromWhatsapp));
 
 export default router;

@@ -45,7 +45,8 @@ type Draft = { qty: string; rate: string };
 
 /** Header button with the pending count; opens the review dialog. */
 export function HamaliWorkReviewButton() {
-  const [open, setOpen] = useState(false);
+  // The owner's WhatsApp nudge links to ?crew=1 - open straight into the review.
+  const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get('crew') === '1');
   const { data } = useQuery({
     queryKey: ['hamali-work', 'PENDING'],
     queryFn: () => api<ListResponse>('/hamali-work?status=PENDING'),

@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { CheckCircle2, CircleAlert, Loader2 } from 'lucide-react';
 import { API_BASE } from '@/lib/apiBase';
 
-/** Landing page of the owner's WhatsApp "Approve" button: approves on load (POST), shows the result. */
+/**
+ * Landing page of the owner's WhatsApp "Approve" button: approves on load (POST),
+ * shows the result. A link the server does not recognise (the template's fixed
+ * sample link, or an expired one) goes to Crew entries instead, behind the login.
+ */
 interface Result { approved: number; needRate: number; already: number; total: number }
 
 export default function HamaliApprove() {
   const { token = '' } = useParams();
-  const [state, setState] = useState<{ kind: 'busy' } | { kind: 'ok'; r: Result } | { kind: 'err'; msg: string }>({ kind: 'busy' });
+  const [state, setState] = useState<{ kind: 'busy' } | { kind: 'review' } | { kind: 'ok'; r: Result } | { kind: 'err'; msg: string }>({ kind: 'busy' });
 
   useEffect(() => {
     let alive = true;
@@ -16,11 +20,14 @@ export default function HamaliApprove() {
       .then(async (res) => {
         const body = await res.json().catch(() => ({}));
         if (!alive) return;
+        if (res.status === 404) { setState({ kind: 'review' }); return; }
         setState(res.ok ? { kind: 'ok', r: body as Result } : { kind: 'err', msg: body?.error || body?.message || 'Could not approve.' });
       })
       .catch(() => alive && setState({ kind: 'err', msg: 'No connection. Try again.' }));
     return () => { alive = false; };
   }, [token]);
+
+  if (state.kind === 'review') return <Navigate to="/accounts/hamali-ledger?crew=1" replace />;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">

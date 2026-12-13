@@ -10,6 +10,7 @@ import {
   deletePurchaseOrder,
   voidPurchaseOrder,
   unvoidPurchaseOrder,
+  closePurchaseOrderGroup,
   issueRequirementCode,
 } from '../controllers/purchaseOrder.controller.js';
 import {
@@ -52,6 +53,8 @@ router.delete('/purchase-orders/:id', asyncHandler(deletePurchaseOrder));
 router.post('/purchase-orders/:id/void', asyncHandler(voidPurchaseOrder));
 router.post('/purchase-orders/:id/unvoid', asyncHandler(unvoidPurchaseOrder));
 router.post('/purchase-orders/:id/restore', asyncHandler(unvoidPurchaseOrder));
+// Close the rest of the order: nothing more is coming on it.
+router.post('/purchase-orders/:id/close-order', asyncHandler(closePurchaseOrderGroup));
 // The DDMON-NN code handed to the transporter when this lorry is asked for, plus
 // the message to send him. Idempotent - re-reading returns the same code.
 router.post('/purchase-orders/:id/requirement-code', asyncHandler(issueRequirementCode));

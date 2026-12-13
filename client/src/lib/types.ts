@@ -510,6 +510,31 @@ export interface PurchaseOrder {
   poSeriesKey?: string | null;
   poSerial?: number | null;
   poFy?: string | null;
+  /** Why a CANCELLED PO was closed; null = voided by hand. */
+  closedReason?: 'ORDER_FILLED' | 'ORDER_CLOSED' | null;
+  /** Whole-order totals; only with ?withOrder=true, null on single-lorry orders. */
+  order?: {
+    orderedKg: number;
+    arrivedKg: number;
+    balanceKg: number;
+    arrivedLorries: number;
+    openSlots: number;
+    estimatedLorries: number;
+    state: 'OPEN' | 'ASK' | 'FILLED' | 'CLOSED';
+  } | null;
+}
+
+/** What the ERP did to the rest of an order after one of its lorries was weighed. */
+export interface OrderUpdate {
+  orderedKg: number;
+  arrivedKg: number;
+  balanceKg: number;
+  openSlots: number;
+  closed: number;
+  reopened: number;
+  added: number;
+  askClose: boolean;
+  purchaseOrderId: string;
 }
 
 // Order-level: PENDING → PARTIAL (some dispatched) → DISPATCHED (fully).

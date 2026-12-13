@@ -4,7 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Plus, Pencil, Trash2, Scale, PackageCheck, Coins, Weight } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
-import type { Purchase, StockIn } from '@/lib/types';
+import type { OrderUpdate, Purchase, StockIn } from '@/lib/types';
+import { announceOrderUpdate } from '@/components/OrderBalancePrompt';
 import { calcHamali, calcKataFee, DEFAULT_HAMALI_RATE, isVehicleExempt } from '@/lib/calc';
 import { kg, rupees, shortDate, toTonnes } from '@/lib/format';
 import { PaginationBar } from '@/components/ui/pagination-bar';
@@ -119,9 +120,10 @@ function PurchaseFormDialog({
       const body = editing
         ? { stockInId: editing.stockInId, rvpSecondWeightKg: Number(rvpSecondWeight), hamaliRate: rate, purchaseDate }
         : { stockInId, rvpSecondWeightKg: Number(rvpSecondWeight), hamaliRate: rate, purchaseDate };
-      return api<PurchaseRow>(url, { method, body });
+      return api<PurchaseRow & { orderUpdate?: OrderUpdate | null }>(url, { method, body });
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
+      announceOrderUpdate(res?.orderUpdate);
       onSuccess();
     },
     onError: (e: Error) => toast.error(getErrorMessage(e)),

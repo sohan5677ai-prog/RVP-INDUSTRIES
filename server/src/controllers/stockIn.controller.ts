@@ -2,6 +2,7 @@ import { logger } from '../lib/logger.js';
 import type { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
+import { rebalanceOrder } from '../services/poBalance.service.js';
 import { HttpError } from '../lib/httpError.js';
 import { createStockInSchema, createUrpStockInSchema } from '../schemas/purchase.schema.js';
 import { uploadFileToStorage } from '../lib/upload.js';
@@ -196,6 +197,7 @@ export async function createStockIn(req: Request, res: Response) {
       where: { id: data.purchaseOrderId },
       data: {
         status: nextStatus,
+        closedReason: null,
       },
     });
 
@@ -209,10 +211,13 @@ export async function createStockIn(req: Request, res: Response) {
     { name: po.party.name, phone: po.party.phone, phone2: po.party.phone2, waLanguage: po.party.waLanguage }
   );
 
+  // Real weight in: refit the rest of the order to what is actually left.
+  const orderUpdate = await rebalanceOrder(po.poGroupId);
+
   clearCache('pappu_order_margins');
   clearCache('unified_stock_engine');
 
-  res.json(stockIn);
+  res.json({ ...stockIn, orderUpdate });
 }
 
 export async function createUrpStockIn(req: Request, res: Response) {
@@ -467,10 +472,12 @@ export async function updateStockIn(req: Request, res: Response) {
     return row;
   });
 
+  const orderUpdate = await rebalanceOrder(stockIn.purchaseOrder.poGroupId);
+
   clearCache('pappu_order_margins');
   clearCache('unified_stock_engine');
 
-  res.json(updated);
+  res.json({ ...updated, orderUpdate });
 }
 
 export async function deleteStockIn(req: Request, res: Response) {
@@ -505,6 +512,8 @@ export async function deleteStockIn(req: Request, res: Response) {
       });
     }
   });
+
+  await rebalanceOrder(stockIn.purchaseOrder.poGroupId);
 
   clearCache('pappu_order_margins');
   clearCache('unified_stock_engine');

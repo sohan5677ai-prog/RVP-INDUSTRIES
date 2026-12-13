@@ -1,6 +1,7 @@
 import { getPurchaseRegister } from '../services/purchaseRegister.service.js';
 import type { Request, Response } from 'express';
 import { prisma } from '../lib/prisma.js';
+import { rebalanceOrder } from '../services/poBalance.service.js';
 import { Prisma } from '@prisma/client';
 import { HttpError } from '../lib/httpError.js';
 import { createPurchaseSchema, updatePurchaseFreightCostsSchema } from '../schemas/purchase.schema.js';
@@ -181,10 +182,12 @@ export async function createPurchase(req: Request, res: Response) {
     return createdPurchase;
   });
 
+  const orderUpdate = await rebalanceOrder(stockIn.purchaseOrder.poGroupId);
+
   clearCache('pappu_order_margins');
   clearCache('unified_stock_engine');
 
-  res.status(201).json(purchase);
+  res.status(201).json({ ...purchase, orderUpdate });
 }
 
 export async function updatePurchase(req: Request, res: Response) {
@@ -298,16 +301,18 @@ export async function updatePurchase(req: Request, res: Response) {
     return updatedPurchase;
   });
 
+  const orderUpdate = await rebalanceOrder(purchase.stockIn.purchaseOrder.poGroupId);
+
   clearCache('pappu_order_margins');
   clearCache('unified_stock_engine');
 
-  res.json(updated);
+  res.json({ ...updated, orderUpdate });
 }
 
 export async function deletePurchase(req: Request, res: Response) {
   const purchase = await prisma.purchase.findUnique({
     where: { id: req.params.id },
-    select: { id: true, stockInId: true },
+    select: { id: true, stockInId: true, stockIn: { select: { purchaseOrder: { select: { poGroupId: true } } } } },
   });
   if (!purchase) throw new HttpError(404, 'Purchase not found');
 
@@ -324,6 +329,8 @@ export async function deletePurchase(req: Request, res: Response) {
       },
     });
   });
+
+  await rebalanceOrder(purchase.stockIn.purchaseOrder.poGroupId);
 
   clearCache('pappu_order_margins');
   clearCache('unified_stock_engine');

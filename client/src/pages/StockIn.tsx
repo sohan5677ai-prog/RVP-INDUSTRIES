@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 import { Plus, FileText, Pencil, Trash2, Sparkles, Loader2, UploadCloud, ChevronRight, Truck, PackageCheck, Clock, ClipboardPaste, X, Ban, Compass, Scale } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { usePasteImage, readImageFromClipboard } from '@/lib/usePasteImage';
-import type { PurchaseOrder, StockIn as StockInType } from '@/lib/types';
+import type { OrderUpdate, PurchaseOrder, StockIn as StockInType } from '@/lib/types';
+import { OrderBalancePrompt, announceOrderUpdate } from '@/components/OrderBalancePrompt';
 import { kg, rupees, shortDate } from '@/lib/format';
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { usePagedRows } from '@/lib/usePagedRows';
@@ -213,7 +214,7 @@ function StockInFormDialog({
   pendingPOs: PurchaseOrder[] | undefined;
   /** Preselects a PO when the form is opened from a deep link (?record=<poId>). */
   initialPoId?: string;
-  onSuccess: () => void;
+  onSuccess: (orderUpdate?: OrderUpdate | null) => void;
 }) {
   const [poId, setPoId] = useState('');
   const [arrivalDate, setArrivalDate] = useState(new Date().toISOString().slice(0, 10));
@@ -443,10 +444,10 @@ function StockInFormDialog({
 
       const url = editing ? `/stock-in/${editing.id}` : '/stock-in';
       const method = editing ? 'PUT' : 'POST';
-      return api(url, { method, body: fd, multipart: true });
+      return api<{ orderUpdate?: OrderUpdate | null }>(url, { method, body: fd, multipart: true });
     },
-    onSuccess: () => {
-      onSuccess();
+    onSuccess: (res) => {
+      onSuccess(res?.orderUpdate);
     },
     onError: (e: Error) => toast.error(getErrorMessage(e)),
   });
@@ -1033,6 +1034,7 @@ export default function StockIn() {
   // real lorry.
   const paramRecord = searchParams.get('record');
   const [recordPoId, setRecordPoId] = useState<string | undefined>();
+  const [balancePrompt, setBalancePrompt] = useState<OrderUpdate | null>(null);
   const recordHandled = useRef(false);
 
   useEffect(() => {
@@ -1219,11 +1221,13 @@ export default function StockIn() {
         editing={editing}
         pendingPOs={pendingPOs}
         initialPoId={recordPoId}
-        onSuccess={() => {
+        onSuccess={(orderUpdate) => {
           ['stock-in', 'purchase-orders', 'purchases', 'verifications', 'stock-by-price', 'pappu-margins', 'profit-loss', 'dashboard', 'silos'].forEach(
             (k) => qc.invalidateQueries({ queryKey: [k] }),
           );
           toast.success(editing ? 'Stock-in updated' : 'Stock-in recorded');
+          announceOrderUpdate(orderUpdate);
+          if (orderUpdate?.askClose) setBalancePrompt(orderUpdate);
           setOpen(false);
           setEditing(null);
           setRecordPoId(undefined);
@@ -1231,6 +1235,8 @@ export default function StockIn() {
       />}
 
       
+      <OrderBalancePrompt update={balancePrompt} onClose={() => setBalancePrompt(null)} />
+
       {urpOpen && <UrpStockInDialog open={urpOpen} onOpenChange={setUrpOpen} />}
 
       {/* Dialog: Generate Inward E-Way Bill */}

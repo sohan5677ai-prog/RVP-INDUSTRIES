@@ -82,9 +82,16 @@ export function formatPoGroupLabel(
   const key = pos[0].poSeriesKey!;
   const fy = pos[0].poFy!;
   const serials = pos.map((p) => p.poSerial!);
-  const min = Math.min(...serials);
-  const max = Math.max(...serials);
   const pad = (n: number) => String(n).padStart(2, '0');
-  return min === max ? `${key}/${pad(min)}/${fy}` : `${key}/${pad(min)}-${pad(max)}/${fy}`;
+  // POs added later to fill the order continue the party's series, so they may
+  // sit past another order's numbers: show each run, e.g. DCS/01-20,35-36/26-27.
+  const runs: [number, number][] = [];
+  for (const n of [...serials].sort((a, b) => a - b)) {
+    const run = runs[runs.length - 1];
+    if (run && n <= run[1] + 1) run[1] = n;
+    else runs.push([n, n]);
+  }
+  const ranges = runs.map(([a, b]) => (a === b ? pad(a) : `${pad(a)}-${pad(b)}`)).join(',');
+  return `${key}/${ranges}/${fy}`;
 }
 

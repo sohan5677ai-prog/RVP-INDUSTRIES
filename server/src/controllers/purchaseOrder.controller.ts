@@ -11,9 +11,10 @@ import { whatsappService } from '../services/whatsapp.service.js';
 import { maybeCatchUpAutoStarts } from '../services/qualityAuto.service.js';
 import { clearCache } from '../lib/cache.js';
 import { nextRequirementCode } from '../lib/lorryCode.js';
+import { adjustOrderTotal, closeOrder, restorePo, summariseOrders } from '../services/poBalance.service.js';
 
 export async function listPurchaseOrders(req: Request, res: Response) {
-  const { status, skip, take, all } = listPurchaseOrdersSchema.parse(req.query);
+  const { status, skip, take, all, withOrder } = listPurchaseOrdersSchema.parse(req.query);
   const isAll = all === 'true';
   const orders = await prisma.purchaseOrder.findMany({
     skip: isAll ? undefined : skip,
@@ -22,7 +23,9 @@ export async function listPurchaseOrders(req: Request, res: Response) {
     orderBy: { poDate: 'desc' },
     include: { party: true, stockIns: { select: { id: true } } },
   });
-  res.json(orders);
+  if (withOrder !== 'true') return res.json(orders);
+  const summaries = await summariseOrders([...new Set(orders.map((o) => o.poGroupId).filter((g): g is string => !!g))]);
+  res.json(orders.map((o) => ({ ...o, order: (o.poGroupId && summaries.get(o.poGroupId)) || null })));
 }
 
 export async function getPurchaseOrder(req: Request, res: Response) {
@@ -98,6 +101,7 @@ export async function createPurchaseOrder(req: Request, res: Response) {
           gstAmount: data.hasGst ? (poTonnage * data.pricePerKg * 0.05) : 0,
           lorryCount: 1, // each PO represents exactly 1 lorry
           poGroupId,
+          orderTotalKg: data.tonnageKg,
           unfixedContractId: data.unfixedContractId ?? null,
           createdBy: req.user!.userId,
         },
@@ -190,6 +194,7 @@ export async function bulkCreatePurchaseOrders(req: Request, res: Response) {
               tonnageKg: poTonnage,
               lorryCount: 1,
               poGroupId,
+              orderTotalKg: parsed.tonnageKg,
               createdBy: req.user!.userId,
             },
           });
@@ -227,20 +232,28 @@ export async function updatePurchaseOrder(req: Request, res: Response) {
     }
   }
 
-  const updated = await prisma.purchaseOrder.update({
-    where: { id: req.params.id },
-    data: {
-      poDate: data.poDate,
-      partyId: data.partyId,
-      pricePerKg: data.pricePerKg,
-      priceType: data.priceType,
-      plannedLocation: data.plannedLocation,
-      hasGst: data.hasGst,
-      gstAmount: data.hasGst ? (data.tonnageKg * data.pricePerKg * 0.05) : 0,
-      tonnageKg: data.tonnageKg,
-      lorryCount: data.lorryCount,
-    },
-    include: { party: true },
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.purchaseOrder.update({
+      where: { id: req.params.id },
+      data: {
+        poDate: data.poDate,
+        partyId: data.partyId,
+        pricePerKg: data.pricePerKg,
+        priceType: data.priceType,
+        plannedLocation: data.plannedLocation,
+        hasGst: data.hasGst,
+        gstAmount: data.hasGst ? (data.tonnageKg * data.pricePerKg * 0.05) : 0,
+        tonnageKg: data.tonnageKg,
+        lorryCount: data.lorryCount,
+      },
+      include: { party: true },
+    });
+    // Resizing a lorry still to come changes what is ordered. A landed or
+    // cancelled one is not part of the balance, so its size says nothing.
+    if (po.status === 'PENDING' && po.stockIns.length === 0) {
+      await adjustOrderTotal(tx, po.poGroupId, data.tonnageKg - po.tonnageKg);
+    }
+    return row;
   });
 
   clearCache('pappu_order_margins');
@@ -274,6 +287,7 @@ export async function deletePurchaseOrder(req: Request, res: Response) {
     await tx.purchaseOrder.delete({
       where: { id: req.params.id },
     });
+    if (po.status !== 'CANCELLED') await adjustOrderTotal(tx, po.poGroupId, -po.tonnageKg);
     // Roll the serial counter back so the freed PO number is reused next time.
     if (po.poSeriesKey && po.poFy) {
       await releasePoSerial(tx, po.poSeriesKey, po.poFy);
@@ -302,10 +316,16 @@ export async function voidPurchaseOrder(req: Request, res: Response) {
   if (po.status === 'COMPLETED') {
     throw new HttpError(400, 'Cannot void a completed purchase order');
   }
-  const updated = await prisma.purchaseOrder.update({
-    where: { id: req.params.id },
-    data: { status: 'CANCELLED' },
-    include: { party: true },
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.purchaseOrder.update({
+      where: { id: req.params.id },
+      data: { status: 'CANCELLED' },
+      include: { party: true },
+    });
+    // Voiding a lorry takes its tonnage off the order - otherwise the next
+    // weighment would see it as still owed and spread it over the others.
+    await adjustOrderTotal(tx, po.poGroupId, -po.tonnageKg);
+    return row;
   });
 
   clearCache('pappu_order_margins');
@@ -318,17 +338,9 @@ export async function voidPurchaseOrder(req: Request, res: Response) {
  * Unvoid (restore) a cancelled purchase order - set status back to PENDING.
  */
 export async function unvoidPurchaseOrder(req: Request, res: Response) {
-  const po = await prisma.purchaseOrder.findUnique({
+  await restorePo(req.params.id);
+  const updated = await prisma.purchaseOrder.findUnique({
     where: { id: req.params.id },
-    include: { party: true },
-  });
-  if (!po) throw new HttpError(404, 'Purchase order not found');
-  if (po.status !== 'CANCELLED') {
-    throw new HttpError(400, 'Only cancelled purchase orders can be restored');
-  }
-  const updated = await prisma.purchaseOrder.update({
-    where: { id: req.params.id },
-    data: { status: 'PENDING' },
     include: { party: true },
   });
 
@@ -336,6 +348,19 @@ export async function unvoidPurchaseOrder(req: Request, res: Response) {
   clearCache('unified_stock_engine');
 
   res.json(updated);
+}
+
+/**
+ * Close an order short: every PO still waiting is closed, because the party is
+ * sending nothing more. Undone by restoring any of the POs it closed.
+ */
+export async function closePurchaseOrderGroup(req: Request, res: Response) {
+  const result = await closeOrder(req.params.id);
+
+  clearCache('pappu_order_margins');
+  clearCache('unified_stock_engine');
+
+  res.json(result);
 }
 
 /**

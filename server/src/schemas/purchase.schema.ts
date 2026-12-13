@@ -26,7 +26,9 @@ export const listPurchaseOrdersSchema = z.object({
   status: z.preprocess(emptyToUndefined, poStatusEnum.optional()),
   skip: z.preprocess(emptyToUndefined, z.coerce.number().int().nonnegative().optional()),
   take: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional().default(100)),
-  all: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).optional())
+  all: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).optional()),
+  // Attach each PO's order totals (ordered / arrived / balance).
+  withOrder: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).optional())
 });
 
 // Multipart: all values arrive as strings, so coerce.

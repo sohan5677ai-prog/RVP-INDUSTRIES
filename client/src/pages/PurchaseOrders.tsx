@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Pencil, Trash2, ChevronRight, Ban, ClipboardList, Clock, Truck, Scale, Table2, Undo2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronRight, Ban, ClipboardList, Clock, Truck, Scale, Table2, Undo2, PackageCheck } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import type { Party, PurchaseOrder, POStatus } from '@/lib/types';
 import { BulkImportDialog } from '@/components/BulkImportDialog';
@@ -63,6 +63,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import { useCloseOrder } from '@/components/OrderBalancePrompt';
 import { QualityHint } from '@/components/QualityHint';
 
 const statusVariant: Record<POStatus, 'soft' | 'success' | 'warning' | 'outline' | 'destructive'> = {
@@ -89,6 +90,12 @@ const poSchema = z.object({
 });
 type POForm = z.infer<typeof poSchema>;
 
+/** POs the ERP or the user closed because the order needs no more lorries. */
+const CLOSED_LABEL = {
+  ORDER_FILLED: 'Not needed – order filled',
+  ORDER_CLOSED: 'Not needed – order closed',
+} as const;
+
 const PO_EXPORT_COLUMNS: ExportColumn<PurchaseOrder>[] = [
   { header: 'Date', value: (p) => shortDate(p.poDate) },
   { header: 'PO Number', value: (p) => p.poNumber },
@@ -98,7 +105,7 @@ const PO_EXPORT_COLUMNS: ExportColumn<PurchaseOrder>[] = [
   { header: 'Planned', value: (p) => (p.plannedLocation === 'STOCK' ? 'Stock' : 'RVP') },
   { header: 'Tonnage (t)', value: (p) => toTonnes(p.tonnageKg).toFixed(2), excel: (p) => toTonnes(p.tonnageKg), numFmt: '#,##0.00', align: 'right' },
   { header: 'Arrived', value: (p) => (p.stockIns?.length ? 'Arrived' : 'Awaiting') },
-  { header: 'Status', value: (p) => p.status },
+  { header: 'Status', value: (p) => (p.closedReason ? CLOSED_LABEL[p.closedReason] : p.status) },
 ];
 
 export default function PurchaseOrders() {
@@ -114,7 +121,7 @@ export default function PurchaseOrders() {
     queryKey: ['purchase-orders', filter],
     queryFn: () =>
       api<PurchaseOrder[]>(
-        `/purchase-orders?all=true${filter === 'ALL' ? '' : `&status=${filter}`}`
+        `/purchase-orders?all=true&withOrder=true${filter === 'ALL' ? '' : `&status=${filter}`}`
       ),
   });
 
@@ -287,11 +294,13 @@ export default function PurchaseOrders() {
     onError: (e: Error) => toast.error(getErrorMessage(e)),
   });
 
+  const closeOrderMutation = useCloseOrder();
+
   const allPos = orders ?? [];
-  const lorriesTotal = allPos.length;
+  const lorriesTotal = allPos.filter((p) => !p.closedReason).length;
   const lorriesArrived = allPos.reduce((s, p) => s + (p.stockIns?.length ? 1 : 0), 0);
   const pendingCount = allPos.filter((p) => p.status === 'PENDING').length;
-  const totalTonnageAll = allPos.reduce((s, p) => s + p.tonnageKg, 0);
+  const totalTonnageAll = allPos.reduce((s, p) => s + (p.closedReason ? 0 : p.tonnageKg), 0);
 
   const filterOptions: { label: string; value: POStatus | 'ALL' }[] = (['ALL', ...STATUSES] as const).map((s) => ({
     label: s === 'ALL' ? 'All' : s[0] + s.slice(1).toLowerCase(),
@@ -373,9 +382,12 @@ export default function PurchaseOrders() {
               const ordered = [...pos].sort((a, b) => (a.poNumber || '').localeCompare(b.poNumber || ''));
               const isOpen = expanded.has(groupId);
               const party = ordered[0].party?.name ?? '-';
-              const totalTonnage = ordered.reduce((sum, p) => sum + p.tonnageKg, 0);
+              // Closed slots were never lorries of their own, so they count for nothing here.
+              const live = ordered.filter((p) => !p.closedReason);
+              const order = ordered[0].order;
+              const totalTonnage = order?.orderedKg ?? live.reduce((sum, p) => sum + p.tonnageKg, 0);
               const arrived = ordered.reduce((sum, p) => sum + (p.stockIns?.length ?? 0), 0);
-              const statuses = [...new Set(ordered.map((p) => p.status))];
+              const statuses = [...new Set((live.length ? live : ordered).map((p) => p.status))];
               const combinedStatus = statuses.length === 1 ? statuses[0] : null;
               const label = formatPoGroupLabel(ordered);
 
@@ -405,15 +417,66 @@ export default function PurchaseOrders() {
                       {rupees(ordered[0].pricePerKg)}
                       <span className="block text-[10px] font-normal text-muted-foreground">{ordered[0].priceType === 'BASE' ? 'Base price' : 'Delivery price'}</span>
                     </TableCell>
-                    <TableCell className="text-right font-medium">{arrived} / {ordered.length}</TableCell>
-                    <TableCell className="text-right">{kg(totalTonnage)}</TableCell>
+                    <TableCell className="text-right font-medium">{order
+                        ? `${order.arrivedLorries} / ${order.arrivedLorries + order.openSlots}`
+                        : `${arrived} / ${live.length}`}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {kg(totalTonnage)}
+                      {order && order.arrivedLorries > 0 && (
+                        <span className="block text-[10px] font-normal text-muted-foreground">
+                          Arrived {toTonnes(order.arrivedKg).toFixed(2)} t
+                          {order.state === 'CLOSED'
+                            ? ' · closed short'
+                            : order.state === 'FILLED'
+                              ? ' · order filled'
+                              : ` · Balance ${toTonnes(order.balanceKg).toFixed(2)} t, about ${order.estimatedLorries} ${order.estimatedLorries === 1 ? 'lorry' : 'lorries'}`}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell>
                       {combinedStatus
                         ? <Badge variant={statusVariant[combinedStatus]}>{combinedStatus}</Badge>
                         : <Badge variant="outline">MIXED</Badge>}
                     </TableCell>
                     <TableCell className="text-right">
-                      {ordered.some((p) => p.status === 'CANCELLED') && (
+                      {order && order.arrivedLorries > 0 && order.openSlots > 0 && (
+                        <Button
+                          size="sm"
+                          variant={order.state === 'ASK' || order.state === 'FILLED' ? 'outline' : 'ghost'}
+                          className="h-8"
+                          title="No more lorries are coming on this order"
+                          disabled={closeOrderMutation.isPending}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const left = order.state === 'FILLED' ? 'The order is filled.' : `${toTonnes(order.balanceKg).toFixed(2)} t has not arrived.`;
+                            if (confirm(`${left} Close ${label}? Its ${order.openSlots} pending PO(s) will no longer be expected.`)) {
+                              closeOrderMutation.mutate(ordered[0].id);
+                            }
+                          }}
+                        >
+                          <PackageCheck className="h-3.5 w-3.5 mr-1" /> Close order
+                        </Button>
+                      )}
+                      {ordered.some((p) => p.closedReason === 'ORDER_CLOSED') && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 text-amber-700 hover:text-amber-800 hover:bg-amber-50"
+                          title="More lorries are coming after all"
+                          disabled={unvoidMutation.isPending}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (confirm(`Reopen ${label}? Its balance will be pending again.`)) {
+                              // One is enough: the server brings back as many as the balance needs.
+                              unvoidMutation.mutate(ordered.find((p) => p.closedReason === 'ORDER_CLOSED')!.id);
+                            }
+                          }}
+                        >
+                          <Undo2 className="h-3.5 w-3.5 mr-1" /> Reopen
+                        </Button>
+                      )}
+                      {live.some((p) => p.status === 'CANCELLED') && (
                         <div className="flex justify-end gap-1">
                           <Button
                             size="sm"
@@ -423,7 +486,7 @@ export default function PurchaseOrders() {
                             disabled={unvoidMutation.isPending}
                             onClick={(e) => {
                               e.stopPropagation();
-                              const cancelledPos = ordered.filter((p) => p.status === 'CANCELLED');
+                              const cancelledPos = live.filter((p) => p.status === 'CANCELLED');
                               const msg = cancelledPos.length === 1
                                 ? `Restore purchase order ${cancelledPos[0].poNumber} back to Pending?`
                                 : `Restore ${cancelledPos.length} cancelled purchase order(s) for ${label} back to Pending?`;
@@ -442,7 +505,7 @@ export default function PurchaseOrders() {
                   {/* Individual per-lorry POs */}
                   {isOpen && (
                     <ExpandPanel colSpan={8}>
-                      <PanelLabel>Lorries · {ordered.length}</PanelLabel>
+                      <PanelLabel>Lorries · {live.length}</PanelLabel>
                       <PanelStack>
                         {ordered.map((po) => (
                           <PanelCard
@@ -453,8 +516,10 @@ export default function PurchaseOrders() {
                               <>
                                 <PanelTitle>
                                   <span className="font-sans text-xs font-semibold text-foreground/90">{po.poNumber}</span>
-                                  <Badge variant={statusVariant[po.status]}>{po.status}</Badge>
-                                  {po.stockIns?.length
+                                  {po.closedReason
+                                    ? <Badge variant="outline">{CLOSED_LABEL[po.closedReason]}</Badge>
+                                    : <Badge variant={statusVariant[po.status]}>{po.status}</Badge>}
+                                  {po.closedReason ? null : po.stockIns?.length
                                     ? <Badge variant="success">Arrived</Badge>
                                     : <Badge variant="outline">Awaiting</Badge>}
                                   {po.plannedLocation === 'STOCK' && (

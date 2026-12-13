@@ -779,12 +779,20 @@ model PurchaseOrder {
   plannedLocation    PlannedLocation         @default(RVP)
   hasGst             Boolean                 @default(false)
   gstAmount          Decimal                 @default(0) @db.Decimal(14, 2)
-  tonnageKg          Int // approx, in kg
+  // Guess while the lorry is awaited; its real net weight once it has landed, so
+  // the live POs of an order always add up to it (see lib/poBalance.ts).
+  tonnageKg          Int // in kg
   actualTonnageKg    Int? // actual arrived weight in kg (set at stock-in)
   lorryCount         Int? // approx number of lorries ordered
   // Links all per-lorry POs created together from one order, so they can be
   // grouped back into a single logical order in the UI.
   poGroupId          String?
+  // What the whole order (poGroupId) was placed for, repeated on each of its POs.
+  // Null on orders raised before this existed, until their next weighment.
+  orderTotalKg       Int?
+  // Why a CANCELLED PO was closed: ORDER_FILLED = the arrived lorries already fill
+  // the order; ORDER_CLOSED = the user closed it short. Null = voided by hand.
+  closedReason       String?
   status             POStatus                @default(PENDING)
   expectedYieldPct   Decimal                 @default(60) @db.Decimal(5, 2)
   createdBy          String
@@ -819,6 +827,7 @@ model PurchaseOrder {
   @@index([poDate])
   @@index([status])
   @@index([unfixedContractId])
+  @@index([poGroupId])
 }
 
 // Running per-series-per-financial-year counter backing PO numbering

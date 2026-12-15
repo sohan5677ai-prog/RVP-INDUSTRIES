@@ -15,8 +15,10 @@ export interface WeightReadoutProps {
   stable: boolean;
   recentFault: boolean;
   lastFaultTime: number | null;
-  /** 'NO DLC' / 'NO DLS' / 'OVERLOAD' / 'SCALE ERROR' while the indicator reports a fault. */
+  /** 'NO DLC' / 'NO DLS' / 'OVERLOAD' / 'SCALE ERROR' / 'NO SIGNAL' while the indicator reports a fault. */
   faultLabel: string | null;
+  /** Text the indicator is sending that the ERP cannot read, if any. */
+  unreadableText: string | null;
   /** True when the fault was flagged by hand rather than detected. */
   faultFlaggedManually: boolean;
   onToggleFault: () => void;
@@ -42,7 +44,7 @@ type Status = { key: string; label: string; tone: Tone; detail: string };
 
 function statusOf(p: WeightReadoutProps): Status {
   if (p.faultLabel) {
-    const detail = p.faultLabel === 'OVERLOAD' ? 'Indicator over range' : p.faultLabel === 'SCALE ERROR' ? 'Indicator reported an error' : 'Load cell signal lost';
+    const detail = p.faultLabel === 'NO SIGNAL' ? 'Indicator stopped sending' : p.faultLabel === 'OVERLOAD' ? 'Indicator over range' : p.faultLabel === 'SCALE ERROR' ? 'Indicator reported an error' : 'Load cell signal lost';
     return { key: 'fault', label: p.faultLabel, tone: 'bad', detail };
   }
   if (p.isManual) return { key: 'manual', label: 'Manual', tone: 'warn', detail: 'Typed from the indicator' };
@@ -161,7 +163,17 @@ export function WeightReadout(props: WeightReadoutProps) {
             >
               <AlertTriangle className="h-7 w-7 text-red-400" />
               <span className="font-mono text-5xl font-semibold tracking-tight text-red-400 md:text-6xl">{props.faultLabel}</span>
-              <span className="text-sm text-red-200">The indicator has lost the load cell signal.</span>
+              <span className="text-sm text-red-200">{props.faultLabel === 'NO SIGNAL'
+                  ? 'The weight box is not sending a weight. Check what its display shows (NO DLC means the load cell is disconnected).'
+                  : props.faultLabel === 'OVERLOAD'
+                  ? 'The weight box is over its range.'
+                  : props.faultLabel === 'SCALE ERROR'
+                  ? 'The weight box is reporting an error.'
+                  : 'The indicator has lost the load cell signal.'}
+              </span>
+              {props.unreadableText && (
+                <span className="font-mono text-xs text-red-200/80">Box is sending: {props.unreadableText}</span>
+              )}
               <span className="text-xs font-semibold text-amber-300 underline underline-offset-4">Enter the weight manually (F8)</span>
             </button>
           ) : props.isManual ? (

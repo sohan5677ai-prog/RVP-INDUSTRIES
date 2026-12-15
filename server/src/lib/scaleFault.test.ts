@@ -5,6 +5,8 @@ describe('detectScaleFault (one indicator frame)', () => {
   it('classifies real indicator fault frames', () => {
     expect(detectScaleFault('no dlc')).toBe('NO DLC');
     expect(detectScaleFault('NODLC')).toBe('NO DLC');
+    expect(detectScaleFault('n0dLC')).toBe('NO DLC'); // zero for the letter O
+    expect(detectScaleFault('NO  DLC')).toBe('NO DLC');
     expect(detectScaleFault('  No-DLS ')).toBe('NO DLS');
     expect(detectScaleFault('oL')).toBe('OVERLOAD');
     expect(detectScaleFault('------')).toBe('OVERLOAD');

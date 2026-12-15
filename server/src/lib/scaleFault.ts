@@ -11,7 +11,7 @@
  *    so a single noisy frame neither raises nor clears the fault.
  */
 const FAULT_WORD =
-  /(?:^|[^A-Z0-9])(NO[\s-]?DL[CS]?|DL[CS]|ERR(?:OR)?|OVERLOAD|OPEN|FAIL(?:ED)?)(?![A-Z])/;
+  /(?:^|[^A-Z0-9])(N[O0][\s-]*DL[CS]?|DL[CS]|ERR(?:OR)?|OVERLOAD|OPEN|FAIL(?:ED)?)(?![A-Z])/;
 const ONLY_QUESTION_MARKS = /^[\s?]+$/;
 const DASHES = /-{4,}|^OL$/;
 

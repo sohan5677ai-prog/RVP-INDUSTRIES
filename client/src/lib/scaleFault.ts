@@ -11,11 +11,15 @@
  *    so a single noisy frame neither raises nor clears the fault.
  */
 const FAULT_WORD =
-  /(?:^|[^A-Z0-9])(NO[\s-]?DL[CS]?|DL[CS]|ERR(?:OR)?|OVERLOAD|OPEN|FAIL(?:ED)?)(?![A-Z])/;
+  /(?:^|[^A-Z0-9])(N[O0][\s-]*DL[CS]?|DL[CS]|ERR(?:OR)?|OVERLOAD|OPEN|FAIL(?:ED)?)(?![A-Z])/;
 const ONLY_QUESTION_MARKS = /^[\s?]+$/;
 const DASHES = /-{4,}|^OL$/;
 
-export type ScaleFault = 'NO DLC' | 'NO DLS' | 'OVERLOAD' | 'SCALE ERROR';
+/**
+ * 'NO SIGNAL' exists on the client only: the USB port is open but the indicator
+ * has sent nothing readable for a while (see the watchdog in scaleContext).
+ */
+export type ScaleFault = 'NO DLC' | 'NO DLS' | 'OVERLOAD' | 'SCALE ERROR' | 'NO SIGNAL';
 
 export const FAULT_DEBOUNCE_FRAMES = 2;
 
@@ -38,6 +42,8 @@ export function describeScaleFault(fault: ScaleFault): string {
       return 'Load cell signal lost';
     case 'OVERLOAD':
       return 'Indicator over range';
+    case 'NO SIGNAL':
+      return 'Indicator stopped sending weight';
     default:
       return 'Indicator reported an error';
   }

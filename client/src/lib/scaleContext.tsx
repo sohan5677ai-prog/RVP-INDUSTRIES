@@ -63,6 +63,8 @@ export interface ScaleContextType {
   recentFault: boolean;
   /** Timestamp (ms) of the last DLC/hardware fault */
   lastFaultTime: number | null;
+  /** What the indicator is sending while none of it can be read as a weight or a known fault */
+  unreadableText: string | null;
 }
 
 const ScaleContext = createContext<ScaleContextType | undefined>(undefined);
@@ -72,6 +74,8 @@ const STORAGE_BAUD_RATE = 'rvp_scale_baud_rate';
 const DEFAULT_BAUD_RATE = 2400;
 /** Matches the server's DLC_COOLDOWN_MS: how long "RECOVERING" shows after a fault clears. */
 const RECOVERY_WINDOW_MS = 30_000;
+/** The indicator streams continuously, so this long without a readable frame means the weight on screen is dead. */
+const SIGNAL_LOST_MS = 5_000;
 
 export function ScaleProvider({ children }: { children: ReactNode }) {
   // The scale SSE stream and live-reading poll are no longer anonymous; this
@@ -114,6 +118,12 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
   // Debounces per-frame fault results from the local USB indicator.
   const faultTrackerRef = useRef(createFaultTracker());
   const lastLocalFaultRef = useRef<number>(0);
+  // Signal watchdog: last readable frame, last byte of any kind, and what it said.
+  const lastFrameAtRef = useRef<number>(0);
+  const lastByteAtRef = useRef<number>(0);
+  const lastPreviewRef = useRef<string>('');
+  const lastFrameFaultRef = useRef<ScaleFault | null>(null);
+  const [unreadableText, setUnreadableText] = useState<string | null>(null);
 
   // Throttle broadcast to universal server hub
   const lastBroadcastRef = useRef<{
@@ -218,6 +228,8 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
     // fault and weight are decided from complete frames below, never from this.
     const preview = bufferRef.current.slice(-25).replace(/\x03/g, '♥').replace(/[\r\n]+/g, '↵');
     setRawText(preview);
+    lastByteAtRef.current = Date.now();
+    lastPreviewRef.current = preview;
 
     // The newest complete frame decides. Each entry is either a weight or a fault.
     let frameText: string | null = null;
@@ -275,9 +287,11 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
     }
 
     if (frameFault === null && frameWeight === null) return;
+    lastFrameAtRef.current = Date.now();
+    lastFrameFaultRef.current = frameFault;
+    setUnreadableText(null);
 
     const tracker = faultTrackerRef.current;
-    const wasFault = tracker.fault;
     const steadyFault = tracker.push(frameFault);
 
     if (steadyFault) {
@@ -298,7 +312,7 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
     // One unconfirmed fault frame: no weight in it, and not enough to raise the fault.
     if (frameWeight === null) return;
 
-    if (wasFault) setFault(null);
+    setFault(null); // also clears a fault raised by the signal watchdog
     setError(null);
     setLiveWeight(frameWeight);
     setLastUpdated(new Date());
@@ -325,41 +339,73 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
    * Continuous read loop directly on Uint8Array to avoid TransformStream buffering/stalls.
    */
   const startReading = useCallback(async (port: WebSerialPort) => {
-    if (!port.readable) return;
-
     keepReadingRef.current = true;
-    const reader = port.readable.getReader();
-    readerRef.current = reader;
-    const decoder = new TextDecoder('utf-8', { fatal: false });
-    const bufferRef = { current: '' };
 
-    try {
-      // Assert DTR and RTS signals so the RS232-USB bridge continuously streams
+    // A line error (the indicator power-cycling, a break, a garbled byte) kills
+    // the current stream, but the browser then hands out a fresh port.readable.
+    // Carry on with that one; it is null only when the USB device is really gone.
+    while (keepReadingRef.current && port.readable) {
+      const reader: ReadableStreamDefaultReader<Uint8Array> = port.readable.getReader();
+      readerRef.current = reader;
+      const decoder = new TextDecoder('utf-8', { fatal: false });
+      const bufferRef = { current: '' };
+      let ended = false;
+
       try {
-        await (port as any).setSignals?.({ dataTerminalReady: true, requestToSend: true });
-      } catch {
-        /* ignore if device doesn't support signal manipulation */
-      }
-
-      while (keepReadingRef.current) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        if (value && value.length > 0) {
-          const textChunk = decoder.decode(value, { stream: true });
-          processChunk(textChunk, bufferRef);
+        // Assert DTR and RTS signals so the RS232-USB bridge continuously streams
+        try {
+          await (port as any).setSignals?.({ dataTerminalReady: true, requestToSend: true });
+        } catch {
+          /* ignore if device doesn't support signal manipulation */
         }
+
+        while (keepReadingRef.current) {
+          const { value, done } = await reader.read();
+          if (done) {
+            ended = true;
+            break;
+          }
+          if (value && value.length > 0) {
+            const textChunk = decoder.decode(value, { stream: true });
+            processChunk(textChunk, bufferRef);
+          }
+        }
+      } catch (err: any) {
+        if (keepReadingRef.current) {
+          console.error('Scale reading error:', err);
+          setError(err?.message || 'Error reading scale data');
+        }
+      } finally {
+        try {
+          reader.releaseLock();
+        } catch {}
       }
-    } catch (err: any) {
-      if (keepReadingRef.current) {
-        console.error('Scale reading error:', err);
-        setError(err?.message || 'Error reading scale data');
-      }
-    } finally {
-      try {
-        reader.releaseLock();
-      } catch {}
+      if (ended) break;
     }
   }, [processChunk]);
+
+  /**
+   * Signal watchdog. Many indicators simply stop transmitting (or send text we
+   * do not know) while they show NO DLC. Without this the last good weight
+   * stayed on screen marked STABLE and could be saved on a ticket. Nothing is
+   * broadcast meanwhile, so other PCs go OFFLINE through the server's timeout.
+   */
+  useEffect(() => {
+    if (!isLocalConnected) return;
+    const id = setInterval(() => {
+      const now = Date.now();
+      if (now - lastFrameAtRef.current < SIGNAL_LOST_MS) return;
+      const lost = faultTrackerRef.current.fault ?? lastFrameFaultRef.current ?? 'NO SIGNAL';
+      recentReadingsRef.current = [];
+      setLiveWeight(null);
+      setIsStable(false);
+      setRecentFault(false);
+      setFault(lost);
+      setError(`${lost} (${describeScaleFault(lost)})`);
+      setUnreadableText(now - lastByteAtRef.current < SIGNAL_LOST_MS ? lastPreviewRef.current : null);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isLocalConnected]);
 
   /**
    * Internal helper to open an existing or selected port.
@@ -378,6 +424,8 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
 
       portRef.current = port;
       faultTrackerRef.current.reset();
+      lastFrameAtRef.current = Date.now();
+      lastFrameFaultRef.current = null;
       setFault(null);
       setIsConnected(true);
       setIsLocalConnected(true);
@@ -487,6 +535,7 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
       // Unplugged is OFFLINE, not a load-cell fault.
       faultTrackerRef.current.reset();
       setFault(null);
+      setUnreadableText(null);
       reportDisconnect();
     }
   }, [reportDisconnect]);
@@ -564,6 +613,9 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
 
       if (!data.isConnected) {
         setFault(null);
+        // Never leave the last weight standing on an offline screen.
+        setLiveWeight(null);
+        setIsStable(false);
         if (data.error) setError(data.error);
         setIsConnected(false);
         return;
@@ -696,6 +748,7 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
         fault,
         recentFault,
         lastFaultTime,
+        unreadableText,
       }}
     >
       {children}

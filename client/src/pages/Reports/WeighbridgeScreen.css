@@ -16,7 +16,7 @@
 
 .kata-operations-strip {
   display: grid;
-  grid-template-columns: minmax(180px, 1.2fr) repeat(3, minmax(150px, 1fr));
+  grid-template-columns: minmax(180px, 1.2fr) repeat(4, minmax(150px, 1fr));
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--border) 88%, var(--foreground));
   border-radius: 18px;
@@ -261,7 +261,7 @@
 
 @media (max-width: 1023px) {
   .kata-operations-strip {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .kata-ops-brand {

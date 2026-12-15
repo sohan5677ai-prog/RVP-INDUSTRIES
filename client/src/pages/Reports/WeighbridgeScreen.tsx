@@ -36,6 +36,7 @@ import {
 import { SERVER_ORIGIN } from '@/lib/apiBase';
 import { KataClock } from '@/components/kata/KataClock';
 import { SegmentedToggle } from '@/components/kata/SegmentedToggle';
+import { KataActivityTimer } from '@/components/kata/KataActivityTimer';
 import { WeightReadout } from '@/components/kata/WeightReadout';
 import { OriginalWeightPanel } from '@/components/kata/OriginalWeightPanel';
 import { parseTargetNet, projectTargetNet } from '@/lib/kataTarget';
@@ -787,6 +788,18 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
     queryKey: ['weighbridge-tickets'],
     queryFn: () => api<WeighbridgeTicket[]>('/weighbridge/tickets?limit=100'),
   });
+
+  // Newest weighment of any kind, so a typed-weight ticket also resets the idle timer.
+  const lastTicketAt = useMemo(() => {
+    let newest = 0;
+    for (const t of [...allTickets, ...rawPendingTickets]) {
+      for (const at of [t.firstWeighedAt, t.secondWeighedAt, t.createdAt]) {
+        const ms = at ? Date.parse(at) : NaN;
+        if (ms > newest) newest = ms;
+      }
+    }
+    return newest || null;
+  }, [allTickets, rawPendingTickets]);
 
   const historyQuery = useMemo(() => {
     const params = new URLSearchParams({ all: 'true', sort: historySort });
@@ -1740,6 +1753,11 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
             <KataClock part="date" />
             <b><KataClock part="time" /></b>
           </div>
+          <KataActivityTimer
+            weightKg={scale.liveWeight}
+            downLabel={isNoDls ? noDlcLabel : scale.isScaleOnline ? null : 'Offline'}
+            lastTicketAt={lastTicketAt}
+          />
           <div className="kata-ops-cell">
             <Scale className="h-4 w-4" />
             <span>Scale link</span>
@@ -2370,6 +2388,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
               recentFault={scale.recentFault}
               lastFaultTime={scale.lastFaultTime}
               faultLabel={isNoDls ? noDlcLabel : null}
+              unreadableText={scale.unreadableText}
               faultFlaggedManually={manualNoDls}
               onToggleFault={toggleNoDlc}
               portLabel={scale.serverPort || 'COM4'}

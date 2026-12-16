@@ -55,3 +55,31 @@ describe('cut bill E-Way Bill distance', () => {
     expect(sent).toEqual([722]);
   });
 });
+
+describe('NIC dates on a cut bill', () => {
+  it('reads the 12-hour format NIC really sends, as IST', async () => {
+    nic(() => ok());
+    await go(722);
+    const { data } = update.mock.calls[0][0];
+    expect(data.ewbDate.toISOString()).toBe('2026-12-16T11:30:00.000Z');
+    expect(data.ewbValidUpto.toISOString()).toBe('2026-12-20T18:29:00.000Z');
+  });
+
+  it('does not swap day and month, and handles 12 AM/PM and 24-hour times', () => {
+    const iso = (v: string) => TaxproService.parseNicDate(v).toISOString();
+    expect(iso('05/12/2026 10:00:00 AM')).toBe('2026-12-05T04:30:00.000Z');
+    expect(iso('05/12/2026 12:15:00 PM')).toBe('2026-12-05T06:45:00.000Z');
+    expect(iso('05/12/2026 12:15:00 AM')).toBe('2026-12-04T18:45:00.000Z');
+    expect(iso('05/12/2026 17:30:00')).toBe('2026-12-05T12:00:00.000Z');
+    expect(iso('05/12/2026')).toBe('2026-12-04T18:30:00.000Z');
+    expect(iso('2026-12-05 17:30:00')).toBe('2026-12-05T12:00:00.000Z');
+  });
+
+  it('still saves the bill number if the date is unreadable', async () => {
+    nic(() => ({ ...ok(), ewayBillDate: 'garbage', validUpto: 'garbage' }));
+    await go(722);
+    const { data } = update.mock.calls[0][0];
+    expect(data.ewbNumber).toBe('123456789012');
+    expect(isNaN(data.ewbDate.getTime())).toBe(false);
+  });
+});

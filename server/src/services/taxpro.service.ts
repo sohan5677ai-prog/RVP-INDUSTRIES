@@ -242,6 +242,17 @@ export class TaxproService {
     let str = String(raw).trim();
     if (!str) return new Date();
 
+    // "16/12/2026 05:32:00 PM" - how the standalone E-Way Bill API writes it.
+    // Read explicitly: JS cannot parse it on day 13+, and swaps day and month
+    // before that.
+    const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)?)?$/i.exec(str);
+    if (dmy) {
+      const [, d, m, y, hh = '0', mm = '00', ss = '00', ap] = dmy;
+      const hour = ap ? (Number(hh) % 12) + (/pm/i.test(ap) ? 12 : 0) : Number(hh);
+      const two = (v: string | number) => String(v).padStart(2, '0');
+      return new Date(`${y}-${two(m)}-${two(d)}T${two(hour)}:${mm}:${ss}+05:30`);
+    }
+
     if (/[Z+-]\d{2}:?\d{2}$/i.test(str)) {
       const parsed = new Date(str);
       return isNaN(parsed.getTime()) ? new Date(raw) : parsed;
@@ -266,6 +277,18 @@ export class TaxproService {
 
     const d = new Date(str);
     return isNaN(d.getTime()) ? new Date(raw) : d;
+  }
+
+  /**
+   * NIC date for saving a bill that NIC has already created. An unreadable date
+   * must never lose the bill number, so it falls back instead of failing.
+   */
+  private static nicDateOr(raw: string | null | undefined, fallback: Date): Date {
+    if (!raw) return fallback;
+    const parsed = this.parseNicDate(raw);
+    if (!isNaN(parsed.getTime())) return parsed;
+    logger.warn(`[taxpro] unreadable NIC date "${raw}", using ${fallback.toISOString()}`);
+    return fallback;
   }
 
   /**
@@ -2633,8 +2656,8 @@ export class TaxproService {
 
       const data = this.parseData(json?.Data ?? json?.data) || json || {};
       const ewbNo = String(data.ewayBillNo || data.EwbNo || data.ewbNo);
-      const ewbDate = data.ewayBillDate || data.EwbDt ? this.parseNicDate(data.ewayBillDate || data.EwbDt) : new Date();
-      const validUpto = data.validUpto ? this.parseNicDate(data.validUpto) : new Date(Date.now() + 86400000 * 2);
+      const ewbDate = this.nicDateOr(data.ewayBillDate || data.EwbDt, new Date());
+      const validUpto = this.nicDateOr(data.validUpto, new Date(Date.now() + 86400000 * 2));
 
       const updated = await prisma.deliveryChallan.update({
         where: { id: challanId },
@@ -2830,8 +2853,8 @@ export class TaxproService {
 
       const data = this.parseData(json?.Data ?? json?.data) || json || {};
       const ewbNo = String(data.ewayBillNo || data.EwbNo || data.ewbNo);
-      const ewbDate = data.ewayBillDate || data.EwbDt ? this.parseNicDate(data.ewayBillDate || data.EwbDt) : new Date();
-      const validUpto = data.validUpto ? this.parseNicDate(data.validUpto) : new Date(Date.now() + 86400000 * 2);
+      const ewbDate = this.nicDateOr(data.ewayBillDate || data.EwbDt, new Date());
+      const validUpto = this.nicDateOr(data.validUpto, new Date(Date.now() + 86400000 * 2));
 
       const updated = await prisma.stockIn.update({
         where: { id: stockInId },
@@ -3047,8 +3070,8 @@ export class TaxproService {
       }
       const data = this.parseData(json?.Data ?? json?.data) || json || {};
       const ewbNo = String(data.ewayBillNo || data.EwbNo || data.ewbNo);
-      const ewbDate = data.ewayBillDate || data.EwbDt ? this.parseNicDate(data.ewayBillDate || data.EwbDt) : new Date();
-      const validUpto = data.validUpto ? this.parseNicDate(data.validUpto) : new Date(Date.now() + 86400000 * 2);
+      const ewbDate = this.nicDateOr(data.ewayBillDate || data.EwbDt, new Date());
+      const validUpto = this.nicDateOr(data.validUpto, new Date(Date.now() + 86400000 * 2));
       // When sent 0, NIC names its figure only in the alert text:
       // "Distance between these two pincodes is 680, ".
       const nicKm = Number(

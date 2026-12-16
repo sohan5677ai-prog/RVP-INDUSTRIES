@@ -28,6 +28,9 @@ import { readStoredFile } from '../lib/storageRead.js';
 /** Series key in PoSerialCounter. Not a valid party nickname, so it can't collide. */
 const SERIES_KEY = 'CUT-BILL';
 
+/** File name the farmer and driver see: "Purchase-Bill-1-26-27". */
+const pdfName = (b: { billNumber: string; billFy: string }) => `Purchase-Bill-${b.billNumber}-${b.billFy}`;
+
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 const billSchema = z.object({
@@ -38,6 +41,8 @@ const billSchema = z.object({
   withEwb: z.boolean().optional(),
   /** The APMC permit follows straight after, so the farmer's copy waits for it. */
   withApmc: z.boolean().optional(),
+  /** The form's switch: send the party a WhatsApp copy too. Off unless asked for. */
+  whatsappParty: z.boolean().optional(),
   partyId: z.string().optional().nullable(),
   farmerName: z.string().trim().min(1, 'Farmer name is required'),
   farmerGstin: z.string().trim().optional().nullable(),
@@ -101,6 +106,7 @@ function toData(p: z.infer<typeof billSchema>) {
     driverName: p.driverName || null,
     driverPhone: p.driverPhone || null,
     remarks: p.remarks || null,
+    ...(p.whatsappParty !== undefined ? { whatsappParty: p.whatsappParty } : {}),
   };
 }
 
@@ -191,9 +197,26 @@ export async function getNextCutBillNumber(req: Request, res: Response) {
   res.json({ fy, next: await nextSerial(fy) });
 }
 
+/**
+ * Take the copy that was waiting for this bill's E-Way Bill. True once only, so
+ * it can never go twice.
+ */
+async function claimHeldCopy(id: string): Promise<boolean> {
+  const { count } = await prisma.cutBill.updateMany({ where: { id, whatsappHeld: true }, data: { whatsappHeld: false } });
+  return count > 0;
+}
+
+/** Automatic copy, in the background: a failed send is in WhatsAppLog, not an error on the save. */
+function sendCopyLater(bill: { id: string; billNumber: string }) {
+  void sendCutBillWhatsapp(bill.id, {}, true).catch((err) =>
+    logger.warn(`[cut-bill] WhatsApp send failed for ${bill.billNumber}: ${err instanceof Error ? err.message : err}`)
+  );
+}
+
 export async function createCutBill(req: Request, res: Response) {
   const parsed = billSchema.parse(req.body);
   const fy = computeFY(parsed.billDate);
+  const hasPhone = !!((parsed.whatsappParty && parsed.farmerPhone) || parsed.driverPhone);
   const row = await prisma.$transaction(async (tx) => {
     let serial: number;
     if (parsed.invoiceNo) {
@@ -222,6 +245,8 @@ export async function createCutBill(req: Request, res: Response) {
         billNumber: String(serial),
         billSerial: serial,
         billFy: fy,
+        // With an E-Way Bill asked for, no copy goes out until it exists.
+        whatsappHeld: !!parsed.withEwb && hasPhone,
         createdBy: req.user?.name ?? null,
       },
     });
@@ -229,31 +254,25 @@ export async function createCutBill(req: Request, res: Response) {
 
   // "Invoice + E-Way Bill": the invoice is saved either way; an E-Way Bill
   // failure is reported back so it can be retried from the row.
-  // The document goes to the phone on the form once the invoice (and the
-  // E-Way Bill, if asked for) is done. In the background: never holds up the
-  // save, and a failed send is logged in WhatsAppLog, not reported as an error.
-  const hasPhone = !!(row.farmerPhone || row.driverPhone);
-  const sendLater = () => {
-    if (!hasPhone) return;
-    void sendCutBillWhatsapp(row.id).catch((err) =>
-      logger.warn(`[cut-bill] WhatsApp send failed for ${row.billNumber}: ${err instanceof Error ? err.message : err}`)
-    );
-  };
-
+  // The WhatsApp copy waits for it: a lorry paper without its E-Way Bill must
+  // not go out. It stays held on the bill and goes when the retry succeeds.
   if (parsed.withEwb) {
+    let ewb;
     try {
-      const ewb = await TaxproService.generateCutBillEwb(row.id, { transDistance: await ewbDistanceFor(row) });
-      const hold = !!parsed.withApmc;
-      res.status(201).json({ bill: ewb.cutBill, ewbNumber: ewb.ewbNumber, ewbMessage: ewb.message, whatsappQueued: hasPhone && !hold });
-      if (hold) return; // sent with the permit: sendCutBillAfterPermit
+      ewb = await TaxproService.generateCutBillEwb(row.id, { transDistance: await ewbDistanceFor(row) });
     } catch (err: any) {
-      res.status(201).json({ bill: row, ewbError: err?.message || 'E-Way Bill generation failed', whatsappQueued: hasPhone });
+      res.status(201).json({ bill: row, ewbError: err?.message || 'E-Way Bill generation failed', whatsappQueued: false, whatsappHeld: hasPhone });
+      return;
     }
-    sendLater();
+    const claimed = await claimHeldCopy(row.id).catch(() => false);
+    // With APMC it goes with the permit instead: sendCutBillAfterPermit
+    const send = claimed && !parsed.withApmc;
+    res.status(201).json({ bill: { ...ewb.cutBill, whatsappHeld: false }, ewbNumber: ewb.ewbNumber, ewbMessage: ewb.message, whatsappQueued: send });
+    if (send) sendCopyLater(row);
     return;
   }
   res.status(201).json({ bill: row, whatsappQueued: hasPhone });
-  sendLater();
+  if (hasPhone) sendCopyLater(row);
 }
 
 export async function updateCutBill(req: Request, res: Response) {
@@ -295,14 +314,20 @@ export async function cancelCutBill(req: Request, res: Response) {
 }
 
 export async function generateCutBillEwb(req: Request, res: Response) {
+  let bill;
+  let result;
   try {
-    const bill = await prisma.cutBill.findUnique({ where: { id: req.params.id } });
+    bill = await prisma.cutBill.findUnique({ where: { id: req.params.id } });
     if (!bill) throw new Error('Cut bill not found');
     const body = req.body || {};
-    res.json(await TaxproService.generateCutBillEwb(bill.id, { ...body, transDistance: await ewbDistanceFor(bill, body.transDistance) }));
+    result = await TaxproService.generateCutBillEwb(bill.id, { ...body, transDistance: await ewbDistanceFor(bill, body.transDistance) });
   } catch (err: any) {
     throw new HttpError(400, err?.message || 'E-Way Bill generation failed');
   }
+  // The copy that was held when the first try failed.
+  const send = await claimHeldCopy(bill.id).catch(() => false);
+  res.json({ ...result, whatsappQueued: send });
+  if (send) sendCopyLater(bill);
 }
 
 export async function cancelCutBillEwb(req: Request, res: Response) {
@@ -350,7 +375,7 @@ export async function getCutBillInvoicePdf(req: Request, res: Response) {
   if (!bill) throw new HttpError(404, 'Cut bill not found');
   const buffer = await buildInvoicePdf(bill);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `inline; filename="Cut-Bill-${bill.billNumber}-${bill.billFy}.pdf"`);
+  res.setHeader('Content-Disposition', `inline; filename="${pdfName(bill)}.pdf"`);
   res.send(buffer);
 }
 
@@ -454,7 +479,7 @@ export async function getCutBillPackPdf(req: Request, res: Response) {
   // A lorry must not leave with a page quietly missing.
   if (failed.length) throw new HttpError(502, `Could not add the ${failed.join(' and the ')} to the PDF. Try again, or print it separately.`);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `inline; filename="Cut-Bill-${bill.billNumber}-${bill.billFy}-all.pdf"`);
+  res.setHeader('Content-Disposition', `inline; filename="${pdfName(bill)}-all.pdf"`);
   res.send(buffer);
 }
 
@@ -466,16 +491,17 @@ export async function sendCutBillAfterPermit(permitId: string) {
   const claimed = await prisma.apmcPermit.updateMany({ where: { id: permitId, whatsappBill: true }, data: { whatsappBill: false } });
   if (!claimed.count) return;
   const p = await prisma.apmcPermit.findUnique({ where: { id: permitId }, select: { cutBillId: true } });
-  if (p?.cutBillId) await sendCutBillWhatsapp(p.cutBillId);
+  if (p?.cutBillId) await sendCutBillWhatsapp(p.cutBillId, {}, true);
 }
 
 /**
  * The cut bill PDF (with the active E-Way Bill and the APMC permit appended) to
  * the party and the driver, on the cut_bill template. Numbers given here replace
  * the ones on the bill (null = leave that person out) and are saved on it.
+ * `auto` = not sent by hand: the party is left out unless the bill's switch is on.
  * Office copy rides along as usual.
  */
-async function sendCutBillWhatsapp(id: string, to: { phone?: string | null; driverPhone?: string | null } = {}) {
+async function sendCutBillWhatsapp(id: string, to: { phone?: string | null; driverPhone?: string | null } = {}, auto = false) {
   let bill = await prisma.cutBill.findUnique({ where: { id } });
   if (!bill) throw new HttpError(404, 'Cut bill not found');
   if (bill.status === 'CANCELLED') throw new HttpError(400, 'This cut bill is cancelled');
@@ -490,7 +516,7 @@ async function sendCutBillWhatsapp(id: string, to: { phone?: string | null; driv
   }
   // One number entered in both places gets one copy.
   const seen = new Set<string>();
-  const phones = [bill.farmerPhone, bill.driverPhone].filter((p): p is string => {
+  const phones = [auto && !bill.whatsappParty ? null : bill.farmerPhone, bill.driverPhone].filter((p): p is string => {
     const key = clean10DigitPhone(p);
     if (!key || seen.has(key)) return false;
     seen.add(key);
@@ -512,7 +538,7 @@ async function sendCutBillWhatsapp(id: string, to: { phone?: string | null; driv
     vehicleNumber: bill.vehicleNumber,
     ewbNumber: withEwb ? bill.ewbNumber : null,
     billId: bill.id,
-    document: { url, filename: `Cut-Bill-${bill.billNumber}-${bill.billFy}.pdf` },
+    document: { url, filename: `${pdfName(bill)}.pdf` },
   });
 }
 

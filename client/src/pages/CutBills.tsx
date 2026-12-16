@@ -53,11 +53,15 @@ export interface CutBill {
   ewbValidUpto: string | null;
   ewbStatus: string | null;
   status: 'ACTIVE' | 'CANCELLED';
+  /** Automatic WhatsApp copies also go to the party. */
+  whatsappParty?: boolean;
+  /** A WhatsApp copy is waiting for the E-Way Bill. */
+  whatsappHeld?: boolean;
   /** The APMC permit made from this bill, if any (list only). */
   apmc?: { id: string; status: PermitStatus; portalPermitId: string | null; validUntil: string | null; hasPdf: boolean } | null;
 }
 
-type SaveResult = { bill: CutBill; ewbNumber?: string; ewbError?: string; whatsappQueued?: boolean };
+type SaveResult = { bill: CutBill; ewbNumber?: string; ewbError?: string; whatsappQueued?: boolean; whatsappHeld?: boolean };
 type WaResult = { ok: boolean; skipped?: boolean; error?: string };
 
 const STATES: [number, string][] = [
@@ -120,6 +124,8 @@ const AP_CODE = 37;
 /** Blank is fine; otherwise a 10-digit Indian mobile, with or without +91. */
 const phoneOk = (v: string) => !v.trim() || /^(91|0)?[6-9]\d{9}$/.test(v.replace(/\D/g, ''));
 const copiesTo = (b: CutBill) => [b.farmerPhone, b.driverPhone].filter(Boolean).join(' and ');
+/** Who gets a copy without pressing Send: the party only when switched on. */
+const autoCopiesTo = (b: CutBill) => [b.whatsappParty ? b.farmerPhone : null, b.driverPhone].filter(Boolean).join(' and ');
 
 const ewbActive = (b: CutBill) => !!b.ewbNumber && b.ewbStatus !== 'CANCELLED';
 
@@ -168,6 +174,7 @@ export default function CutBills() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CutBill | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
+  const [waParty, setWaParty] = useState(false);
   const [busy, setBusy] = useState<'invoice' | 'both' | 'all' | null>(null);
   const [ewbFor, setEwbFor] = useState<CutBill | null>(null);
   const [ewbVehicle, setEwbVehicle] = useState('');
@@ -293,8 +300,8 @@ export default function CutBills() {
 
   const genEwb = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
-      api<{ message: string; ewbNumber: string; cutBill: CutBill }>(`/cut-bills/${id}/ewb`, { method: 'POST', body, timeoutMs: 90_000 }),
-    onSuccess: (r) => { toast.success(`E-Way Bill ${r.ewbNumber} generated`); setEwbFor(null); invalidate(); void permitNext({ ...r.cutBill, apmc: ewbFor?.apmc }); },
+      api<{ message: string; ewbNumber: string; cutBill: CutBill; whatsappQueued?: boolean }>(`/cut-bills/${id}/ewb`, { method: 'POST', body, timeoutMs: 90_000 }),
+    onSuccess: (r) => { toast.success(`E-Way Bill ${r.ewbNumber} generated`); if (r.whatsappQueued) toast.info(`Sending the document on WhatsApp to ${autoCopiesTo(r.cutBill)}`); setEwbFor(null); invalidate(); void permitNext({ ...r.cutBill, apmc: ewbFor?.apmc }); },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
   const cancelEwb = useMutation({
@@ -331,9 +338,10 @@ export default function CutBills() {
 
   const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  const openNew = () => { setEditing(null); setDistanceTyped(false); setKnmFilled(''); setForm({ ...EMPTY, billDate: today() }); setFormOpen(true); };
+  const openNew = () => { setEditing(null); setDistanceTyped(false); setKnmFilled(''); setWaParty(false); setForm({ ...EMPTY, billDate: today() }); setFormOpen(true); };
   const openEdit = (b: CutBill) => {
     setEditing(b);
+    setWaParty(!!b.whatsappParty);
     setDistanceTyped(b.distanceKm > 0);
     setForm({
       invoiceNo: b.billNumber,
@@ -405,13 +413,13 @@ export default function CutBills() {
       town: bill.farmerPlace,
       vehicleType: 'HMV',
       village: lastPermit?.destinationVillage ?? 'MPL',
-      whatsappBill: !!copiesTo(bill),
+      whatsappBill: !!autoCopiesTo(bill),
     };
     try {
       const p = await requestCutBillPermit(bill, extras);
       qc.setQueryData<Permit[]>(['apmc-permits', 'list'], (rows) => [p, ...(rows ?? [])]);
       void qc.invalidateQueries({ queryKey: ['apmc-permits'] });
-      if (copiesTo(bill)) toast.info(`WhatsApp to ${copiesTo(bill)} goes once the APMC permit is ready, with all three documents`);
+      if (autoCopiesTo(bill)) toast.info(`WhatsApp to ${autoCopiesTo(bill)} goes once the APMC permit is ready, with all three documents`);
       openPermit({ ...bill, apmc: { id: p.id, status: p.status, portalPermitId: null, validUntil: null, hasPdf: false } }, extras);
     } catch (e) {
       toast.error(`The APMC permit was not started: ${getErrorMessage(e)}`, { duration: 12_000 });
@@ -425,6 +433,7 @@ export default function CutBills() {
     if (!/^\d{6}$/.test(form.farmerPincode.trim())) return toast.error('Enter a 6-digit pincode');
     if (weight <= 0 || rate <= 0) return toast.error('Enter the weight and the rate');
     if (mode !== 'invoice' && !form.vehicleNumber.trim()) return toast.error('The E-Way Bill needs the vehicle number');
+    if (waParty && (!editing || editing.whatsappHeld) && !form.farmerPhone.trim()) return toast.error('Enter the party phone, or switch off its WhatsApp copy');
     if (!phoneOk(form.farmerPhone)) return toast.error('Enter a 10-digit party number, or leave it blank');
     if (!phoneOk(form.driverMobile)) return toast.error('Enter a 10-digit driver number, or leave it blank');
     if (mode === 'all') {
@@ -448,6 +457,7 @@ export default function CutBills() {
       distanceKm: Number(form.distanceKm) || 0,
       withEwb: mode !== 'invoice',
       withApmc: mode === 'all',
+      whatsappParty: waParty,
     };
     setBusy(mode);
     try {
@@ -456,9 +466,9 @@ export default function CutBills() {
         : await api<SaveResult>('/cut-bills', { method: 'POST', body, timeoutMs: 90_000 });
       if (editing) toast.success(`Invoice ${r.bill.billNumber} updated`);
       else if (r.ewbNumber) toast.success(`Invoice ${r.bill.billNumber} raised with E-Way Bill ${r.ewbNumber}`);
-      else if (r.ewbError) toast.error(`Invoice ${r.bill.billNumber} raised, but the E-Way Bill failed: ${r.ewbError}. Retry from the E-Way Bill button on the row.`, { duration: 12_000 });
+      else if (r.ewbError) toast.error(`Invoice ${r.bill.billNumber} raised, but the E-Way Bill failed: ${r.ewbError}. Retry from the E-Way Bill button on the row.${r.whatsappHeld ? ' No WhatsApp has been sent; it goes once the E-Way Bill is made.' : ''}`, { duration: 12_000 });
       else toast.success(`Invoice ${r.bill.billNumber} raised`);
-      if (!editing && r.whatsappQueued) toast.info(`Sending the document on WhatsApp to ${copiesTo(r.bill)}`);
+      if (!editing && r.whatsappQueued) toast.info(`Sending the document on WhatsApp to ${autoCopiesTo(r.bill)}`);
       setFormOpen(false);
       invalidate();
       if (r.ewbNumber && mode === 'all') await raisePermit(r.bill);
@@ -676,7 +686,7 @@ export default function CutBills() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="cb-party-phone">Party phone (gets a WhatsApp copy)</Label>
+                  <Label htmlFor="cb-party-phone">Party phone</Label>
                   <Input
                     id="cb-party-phone"
                     type="tel"
@@ -685,8 +695,27 @@ export default function CutBills() {
                     value={form.farmerPhone}
                     onChange={(e) => set('farmerPhone', e.target.value.replace(/[^\d+\s]/g, ''))}
                   />
+                  {(!editing || editing.whatsappHeld) && (
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                      <Label htmlFor="cb-wa-party" className="cursor-pointer">Send WhatsApp to party</Label>
+                      <button
+                        id="cb-wa-party"
+                        type="button"
+                        role="switch"
+                        aria-checked={waParty}
+                        onClick={() => setWaParty((v) => !v)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${waParty ? 'bg-emerald-600' : 'bg-muted-foreground/40'}`}
+                      >
+                        <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${waParty ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+                      </button>
+                    </div>
+                  )}
                   <p className="text-xs text-muted-foreground">
-                    {editing ? 'Saved on the bill. Use the WhatsApp button on the row to send.' : 'The invoice (with the E-Way Bill and APMC permit, if raised) goes here as one PDF.'}
+                    {editing && !editing.whatsappHeld
+                      ? 'Saved on the bill. Use the WhatsApp button on the row to send.'
+                      : waParty
+                        ? 'Gets one PDF. If an E-Way Bill is asked for, it goes only after that is made.'
+                        : 'Nothing is sent to the party.'}
                   </p>
                 </div>
               </div>
@@ -820,6 +849,9 @@ export default function CutBills() {
                   </p>
                 </div>
               </div>
+              {ewbFor.whatsappHeld && autoCopiesTo(ewbFor) && (
+                <p className="text-muted-foreground">The WhatsApp copy to {autoCopiesTo(ewbFor)} goes once this is generated.</p>
+              )}
             </div>
           )}
           <DialogFooter>

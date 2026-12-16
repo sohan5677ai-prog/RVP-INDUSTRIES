@@ -9,6 +9,7 @@ import { PDFDocument } from 'pdf-lib';
  */
 
 const billFind = vi.fn();
+const billUpdateMany = vi.fn();
 const permitFindFirst = vi.fn();
 const permitFindUnique = vi.fn();
 const permitUpdateMany = vi.fn();
@@ -25,7 +26,7 @@ const tx = {
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     $transaction: (fn: (t: unknown) => unknown) => fn(tx),
-    cutBill: { findUnique: (...a: unknown[]) => billFind(...a), update: async ({ data }: any) => ({ ...(await billFind()), ...data }) },
+    cutBill: { findUnique: (...a: unknown[]) => billFind(...a), update: async ({ data }: any) => ({ ...(await billFind()), ...data }), updateMany: (...a: unknown[]) => billUpdateMany(...a) },
     apmcPermit: {
       findFirst: (...a: unknown[]) => permitFindFirst(...a),
       findUnique: (...a: unknown[]) => permitFindUnique(...a),
@@ -44,7 +45,7 @@ vi.mock('../services/whatsapp.service.js', () => ({ whatsappService: { sendCutBi
 vi.mock('../lib/upload.js', () => ({ uploadBufferToStorage: (...a: unknown[]) => upload(...a) }));
 vi.mock('../lib/storageRead.js', () => ({ readStoredFile: (...a: unknown[]) => readStored(...a) }));
 
-const { createCutBill, getCutBillPackPdf, sendCutBillAfterPermit, whatsappCutBill } = await import('./cutBill.controller.js');
+const { createCutBill, generateCutBillEwb, getCutBillPackPdf, sendCutBillAfterPermit, whatsappCutBill } = await import('./cutBill.controller.js');
 
 /** A one-page PDF whose width tells the documents apart. */
 async function page(width: number) {
@@ -56,7 +57,7 @@ const widths = async (b: Buffer) => (await PDFDocument.load(b)).getPages().map((
 
 const bill = {
   id: 'cb1', billNumber: '134', billFy: '26-27', billDate: new Date('2026-12-12'), status: 'ACTIVE',
-  farmerName: 'Ravi', farmerAddress: 'Village', farmerPlace: 'Krishnagiri', farmerPincode: 635001, farmerStateCode: 33, farmerPhone: '9876543210',
+  farmerName: 'Ravi', farmerAddress: 'Village', farmerPlace: 'Krishnagiri', farmerPincode: 635001, farmerStateCode: 33, farmerPhone: '9876543210', whatsappParty: true, whatsappHeld: false,
   productName: 'Tamarind Seed', hsnCode: '1207', weightKg: 12000, ratePerKg: 38, totalValue: 456000, vehicleNumber: 'TN29AB1234', distanceKm: 150,
   ewbNumber: '181000000001', ewbStatus: 'GENERATED', ewbDate: new Date(), ewbValidUpto: new Date(),
 };
@@ -80,6 +81,7 @@ beforeEach(async () => {
   readStored.mockResolvedValue(await page(302));
   upload.mockResolvedValue('https://files/x.pdf');
   sendCutBill.mockResolvedValue({ ok: true });
+  billUpdateMany.mockResolvedValue({ count: 1 });
 });
 
 describe('cut bill pack PDF', () => {
@@ -119,6 +121,48 @@ describe("the farmer's WhatsApp copy", () => {
     expect(sendCutBill).not.toHaveBeenCalled();
     expect((await create(false)).whatsappQueued).toBe(true);
     expect(sendCutBill).toHaveBeenCalledTimes(1);
+  });
+
+  const body = { ...bill, invoiceNo: 134, withEwb: true, driverPhone: undefined as string | undefined };
+  const raise = async (over: Record<string, unknown>) => {
+    const res = makeRes();
+    await createCutBill({ body: { ...body, ...over }, user: {} } as unknown as Request, res as Response);
+    await new Promise((r) => setTimeout(r, 300));
+    return res.json.mock.calls[0][0];
+  };
+  const retry = async () => {
+    const res = makeRes();
+    await generateCutBillEwb({ params: { id: 'cb1' }, body: {} } as unknown as Request, res as Response);
+    await new Promise((r) => setTimeout(r, 300));
+    return res.json.mock.calls[0][0];
+  };
+
+  it('is held when the E-Way Bill fails, and goes once when a retry makes it', async () => {
+    generateEwb.mockRejectedValue(new Error('NIC down'));
+    const r = await raise({});
+    expect(r).toMatchObject({ ewbError: 'NIC down', whatsappQueued: false, whatsappHeld: true });
+    expect(tx.cutBill.create.mock.calls[0][0].data.whatsappHeld).toBe(true);
+    await expect(retry()).rejects.toThrow('NIC down');
+    expect(sendCutBill).not.toHaveBeenCalled();
+
+    generateEwb.mockResolvedValue({ cutBill: bill, ewbNumber: bill.ewbNumber, message: 'ok' });
+    expect((await retry()).whatsappQueued).toBe(true);
+    expect(sendCutBill).toHaveBeenCalledTimes(1);
+    expect(sendCutBill.mock.calls[0][0]).toMatchObject({ ewbNumber: bill.ewbNumber, document: { filename: 'Purchase-Bill-134-26-27.pdf' } });
+
+    billUpdateMany.mockResolvedValue({ count: 0 });
+    expect((await retry()).whatsappQueued).toBe(false);
+    expect(sendCutBill).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the party out unless the switch is on', async () => {
+    generateEwb.mockResolvedValue({ cutBill: bill, ewbNumber: bill.ewbNumber, message: 'ok' });
+    expect((await raise({ whatsappParty: undefined, withEwb: false })).whatsappQueued).toBe(false);
+    expect(sendCutBill).not.toHaveBeenCalled();
+
+    billFind.mockResolvedValue({ ...bill, whatsappParty: false, driverPhone: '9000000001' });
+    await raise({ whatsappParty: false, driverPhone: '9000000001' });
+    expect(sendCutBill.mock.calls[0][0].phones).toEqual(['9000000001']);
   });
 
   it('goes once when the permit PDF arrives, with all three documents', async () => {

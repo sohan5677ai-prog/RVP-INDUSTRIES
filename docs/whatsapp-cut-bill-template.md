@@ -9,15 +9,17 @@ provider refuses the send and it is logged FAILED. Leave
 
 ## cut_bill → `CUT_BILL` (Document header + 8 variables)
 
-Sent to the **party phone** and the **driver phone** on the Cut Bill form:
+Sent to the **driver phone** on the Cut Bill form, and to the **party phone**
+when **Send WhatsApp to party** is switched on (off by default):
 
-- automatically, right after **Invoice only** or **Invoice + E-Way Bill**,
+- automatically, right after **Invoice only** or **Invoice + E-Way Bill**
+  (if the E-Way Bill fails, nothing goes until a retry makes it),
 - with **Invoice + E-Way Bill + APMC**, once the permit PDF has arrived, and
 - again from the green WhatsApp button on the bill's row, where both numbers
   can be changed (and are saved on the bill).
 
 Header: **Document**. One PDF: the cut bill invoice, then the inward
-E-Way Bill when one is active, then the APMC permit when one is made. File name `Cut-Bill-<no>-<FY>.pdf`.
+E-Way Bill when one is active, then the APMC permit when one is made. File name `Purchase-Bill-<no>-<FY>.pdf`.
 For the sample upload in the Fast2SMS panel, print any cut bill and attach the PDF.
 
 ```

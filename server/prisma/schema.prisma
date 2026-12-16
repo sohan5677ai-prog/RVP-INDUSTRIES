@@ -3293,6 +3293,9 @@ model CutBill {
   driverName      String?
   driverPhone     String? // gets a WhatsApp copy, like farmerPhone
 
+  whatsappParty Boolean @default(false) // the form's switch: automatic copies also go to the party
+  whatsappHeld  Boolean @default(false) // asked for with an E-Way Bill that is not made yet: sent once it is
+
   // E-Way Bill
   ewbNumber        String?
   ewbDate          DateTime?

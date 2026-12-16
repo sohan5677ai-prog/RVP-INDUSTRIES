@@ -1,4 +1,5 @@
 import { logger } from './logger.js';
+import { kmBetween, ROAD_FACTOR } from './gpsPlaces.js';
 
 /**
  * Road distance between two Indian PIN codes, for the E-Way Bill's
@@ -31,7 +32,7 @@ const USER_AGENT = 'RVP-ERP/1.0 (E-Way Bill distance; +https://github.com/sohan5
 const REQUEST_TIMEOUT_MS = 15_000;
 const NOMINATIM_MIN_GAP_MS = 1_100;
 
-const geocodeCache = new Map<string, { lat: number; lon: number } | null>();
+const geocodeCache = new Map<string, { lat: number; lon: number }>();
 const distanceCache = new Map<number, number>();
 
 let nominatimChain: Promise<unknown> = Promise.resolve();
@@ -58,6 +59,34 @@ function normalisePin(pin: string | null | undefined): string | null {
   return /^[1-9][0-9]{5}$/.test(digits) ? digits : null;
 }
 
+/**
+ * The same OSM postcode data from Photon, a separate host. Nominatim refuses
+ * or rate-limits shared cloud addresses, which is what our server has.
+ */
+async function photonPincode(pin: string): Promise<{ lat: number; lon: number } | null> {
+  try {
+    const res = await fetch(`https://photon.komoot.io/api/?q=${pin}&limit=5&bbox=68,6,98,37`, {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      features?: Array<{
+        properties?: { name?: string; postcode?: string; countrycode?: string };
+        geometry?: { coordinates?: [number, number] };
+      }>;
+    };
+    // Free-text search: only accept a hit that really is this Indian PIN.
+    const hit = json.features?.find(
+      (f) => f.properties?.countrycode === 'IN' && (f.properties.name === pin || f.properties.postcode === pin),
+    );
+    const at = hit?.geometry?.coordinates;
+    return at ? { lat: at[1], lon: at[0] } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** PIN code -> lat/lon, or null when OSM doesn't know it. */
 async function geocodePincode(pin: string): Promise<{ lat: number; lon: number } | null> {
   if (geocodeCache.has(pin)) return geocodeCache.get(pin)!;
@@ -79,7 +108,11 @@ async function geocodePincode(pin: string): Promise<{ lat: number; lon: number }
       // ignore and try fallback
     }
 
-    // 2. Fallback: Lookup PostOffice / District from India Post directory API and geocode that area
+    // 2. Same data, different host
+    const photon = await photonPincode(pin);
+    if (photon) return photon;
+
+    // 3. Fallback: Lookup PostOffice / District from India Post directory API and geocode that area
     try {
       const postRes = await fetch(`https://api.postalpincode.in/pincode/${pin}`, {
         signal: AbortSignal.timeout(8000),
@@ -108,7 +141,9 @@ async function geocodePincode(pin: string): Promise<{ lat: number; lon: number }
     return null;
   });
 
-  geocodeCache.set(pin, point);
+  // Never remember a miss: it is usually the service being down, and caching it
+  // would leave this PIN without a distance until the server restarts.
+  if (point) geocodeCache.set(pin, point);
   return point;
 }
 
@@ -175,7 +210,15 @@ export async function roadDistanceKm(
         logger.warn(`[distance] no OSM point for PIN ${!a ? from : to} - cannot calculate the E-Way Bill distance`);
         return null;
       }
-      metres = await osrmMetres(a, b);
+      metres = await osrmMetres(a, b).catch((err) => {
+        logger.warn(`[distance] router unavailable for ${from} -> ${to}: ${err instanceof Error ? err.message : String(err)}`);
+        return null;
+      });
+      // Router down: straight line times the usual road ratio. Not cached, so
+      // the next lookup asks for the real route again.
+      if (metres == null) {
+        return Math.max(1, Math.ceil(kmBetween(a.lat, a.lon, b.lat, b.lon) * ROAD_FACTOR));
+      }
     }
     if (metres == null) return null;
 

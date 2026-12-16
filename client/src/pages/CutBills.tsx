@@ -211,11 +211,24 @@ export default function CutBills() {
     queryKey: ['cut-bills', 'distance', form.farmerPincode],
     queryFn: () => api<{ km: number | null; source: string | null; detail: string | null }>(`/cut-bills/distance?pincode=${form.farmerPincode}`, { timeoutMs: 30_000 }),
     enabled: formOpen && pinReady,
-    staleTime: Infinity,
+    staleTime: (q) => (q.state.data?.km ? Infinity : 0),
   });
   useEffect(() => {
     if (formOpen && !distanceTyped && distanceQ.data?.km) setForm((f) => ({ ...f, distanceKm: String(distanceQ.data!.km) }));
   }, [distanceQ.data, formOpen, distanceTyped]);
+
+  // Same lookup for the "E-Way Bill later" dialog, when the bill has no distance yet.
+  const [ewbDistanceTyped, setEwbDistanceTyped] = useState(false);
+  const ewbPin = ewbFor ? String(ewbFor.farmerPincode) : '';
+  const ewbDistanceQ = useQuery({
+    queryKey: ['cut-bills', 'distance', ewbPin],
+    queryFn: () => api<{ km: number | null; source: string | null; detail: string | null }>(`/cut-bills/distance?pincode=${ewbPin}`, { timeoutMs: 30_000 }),
+    enabled: !!ewbFor && !ewbFor.distanceKm,
+    // A failed lookup is asked again next time; a found distance is kept.
+    staleTime: (q) => (q.state.data?.km ? Infinity : 0),
+  });
+  const ewbAutoKm = ewbFor?.distanceKm || ewbDistanceQ.data?.km || 0;
+  const ewbDistanceShown = ewbDistanceTyped ? ewbDistance : ewbAutoKm ? String(ewbAutoKm) : '';
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -457,7 +470,7 @@ export default function CutBills() {
     }
   };
 
-  const openEwb = (b: CutBill) => { setEwbFor(b); setEwbVehicle(b.vehicleNumber ?? ''); setEwbDistance(b.distanceKm ? String(b.distanceKm) : ''); };
+  const openEwb = (b: CutBill) => { setEwbFor(b); setEwbVehicle(b.vehicleNumber ?? ''); setEwbDistance(''); setEwbDistanceTyped(false); };
 
   return (
     <div className="space-y-6">
@@ -712,7 +725,7 @@ export default function CutBills() {
                       inputMode="numeric"
                       value={form.distanceKm}
                       onChange={(e) => { setDistanceTyped(true); set('distanceKm', e.target.value.replace(/\D/g, '')); }}
-                      placeholder={pinReady ? (distanceQ.isFetching ? 'Working out…' : 'Enter by hand') : 'Fills in from the pincode'}
+                      placeholder={pinReady ? (distanceQ.isFetching ? 'Working out…' : 'Automatic') : 'Fills in from the pincode'}
                     />
                     {distanceQ.isFetching && <Loader2 className="absolute right-2 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
                   </div>
@@ -722,7 +735,7 @@ export default function CutBills() {
                       : distanceQ.data?.km
                         ? `Automatic: ${distanceQ.data.detail}`
                         : pinReady && !distanceQ.isFetching
-                          ? "Couldn't work it out for this pincode. Type it in."
+                          ? 'Leave it blank. The E-Way Bill portal works it out from the pincode.'
                           : 'Worked out from the pincode, like on sales.'}
                   </p>
                 </div>
@@ -788,8 +801,23 @@ export default function CutBills() {
                   <Input value={ewbVehicle} onChange={(e) => setEwbVehicle(e.target.value.toUpperCase().replace(/\s+/g, ''))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Approx distance (km, blank = automatic)</Label>
-                  <Input inputMode="numeric" value={ewbDistance} onChange={(e) => setEwbDistance(e.target.value.replace(/\D/g, ''))} />
+                  <Label htmlFor="ewb-distance">Distance to RVP (km)</Label>
+                  <Input
+                    id="ewb-distance"
+                    inputMode="numeric"
+                    value={ewbDistanceShown}
+                    placeholder={ewbDistanceQ.isFetching ? 'Working out…' : 'Automatic'}
+                    onChange={(e) => { setEwbDistanceTyped(true); setEwbDistance(e.target.value.replace(/\D/g, '')); }}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {ewbDistanceTyped
+                      ? <>Typed by hand. <button type="button" className="text-primary hover:underline" onClick={() => setEwbDistanceTyped(false)}>Use automatic</button></>
+                      : ewbAutoKm
+                        ? `Filled in from pincode ${ewbPin}.`
+                        : ewbDistanceQ.isFetching
+                          ? `Working it out from pincode ${ewbPin}.`
+                          : 'Leave it blank. The E-Way Bill portal works it out from the pincode.'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -798,7 +826,7 @@ export default function CutBills() {
             <Button variant="outline" onClick={() => setEwbFor(null)}>Close</Button>
             <Button
               disabled={genEwb.isPending || !ewbVehicle.trim()}
-              onClick={() => ewbFor && genEwb.mutate({ id: ewbFor.id, body: { vehicleNumber: ewbVehicle, transDistance: Number(ewbDistance) || undefined, transMode: '1' } })}
+              onClick={() => ewbFor && genEwb.mutate({ id: ewbFor.id, body: { vehicleNumber: ewbVehicle, transDistance: Number(ewbDistanceShown) || undefined, transMode: '1' } })}
             >
               {genEwb.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Generate E-Way Bill
             </Button>

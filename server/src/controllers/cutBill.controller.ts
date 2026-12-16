@@ -175,12 +175,14 @@ export async function getCutBillDistance(req: Request, res: Response) {
   res.json({ km: d?.km ?? null, source: d?.source ?? null, detail: d?.detail ?? null });
 }
 
-/** The distance an E-Way Bill goes out with: typed, else on the bill, else worked out. */
+/**
+ * The distance an E-Way Bill goes out with: typed, else on the bill, else
+ * worked out. 0 when it can't be: NIC then calculates it from the two PINs.
+ */
 async function ewbDistanceFor(bill: { id: string; farmerPincode: number; distanceKm: number }, typed?: unknown) {
   const manual = Number(typed) > 0 ? Number(typed) : bill.distanceKm > 0 ? bill.distanceKm : null;
   const d = await resolveCutBillDistance(bill.farmerPincode, manual, bill.id);
-  if (!d) throw new Error(`Couldn't work out the distance from PIN ${bill.farmerPincode} to RVP. Enter it by hand.`);
-  return d.km;
+  return d?.km ?? 0;
 }
 
 export async function getNextCutBillNumber(req: Request, res: Response) {

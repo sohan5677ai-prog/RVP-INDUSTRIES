@@ -2992,7 +2992,7 @@ export class TaxproService {
     if (transDocNo) payload.transDocNo = transDocNo;
     if (transDocDate) payload.transDocDate = this.formatNICDate(transDocDate);
 
-    const save = (ewbNumber: string, ewbDate: Date, ewbValidUpto: Date) =>
+    const save = (ewbNumber: string, ewbDate: Date, ewbValidUpto: Date, distanceKm = distance) =>
       prisma.cutBill.update({
         where: { id: cutBillId },
         data: {
@@ -3001,7 +3001,7 @@ export class TaxproService {
           ewbValidUpto,
           ewbStatus: 'GENERATED',
           ewbCancelledDate: null,
-          distanceKm: distance,
+          distanceKm,
           transMode,
           vehicleType,
           vehicleNumber: vehNo || bill.vehicleNumber,
@@ -3021,7 +3021,7 @@ export class TaxproService {
     }
 
     try {
-      const json = await this.withEwbAuth(company, company.gstin || '', (token) => {
+      const submit = () => this.withEwbAuth(company, company.gstin || '', (token) => {
         const path = company.taxproSandbox
           ? `/ewaybillapi/dec/v1.03/ewayapi?${this.ewbQueryString(company, company.gstin || '', 'GENEWAYBILL', { authtoken: token })}`
           : `/v1.03/dec/ewayapi?action=GENEWAYBILL&authtoken=${encodeURIComponent(token)}`;
@@ -3031,11 +3031,31 @@ export class TaxproService {
           body: JSON.stringify(payload),
         });
       });
+      let json: any;
+      try {
+        json = await submit();
+      } catch (err: any) {
+        // Our map figure strayed too far from NIC's own PIN-to-PIN one (no bill
+        // was made). Send 0 so NIC uses its own, as on sales.
+        const rejected =
+          /distance/i.test(err?.message || '') ||
+          (Array.isArray(err?.errorDetails) && err.errorDetails.some((e: any) => /distance/i.test(e?.ErrorMessage || '')));
+        if (!payload.transDistance || !rejected) throw err;
+        logger.warn(`[taxpro] NIC rejected cut bill distance ${payload.transDistance} km (${err.message}). Retrying with 0 (NIC calculates it).`);
+        payload.transDistance = 0;
+        json = await submit();
+      }
       const data = this.parseData(json?.Data ?? json?.data) || json || {};
       const ewbNo = String(data.ewayBillNo || data.EwbNo || data.ewbNo);
       const ewbDate = data.ewayBillDate || data.EwbDt ? this.parseNicDate(data.ewayBillDate || data.EwbDt) : new Date();
       const validUpto = data.validUpto ? this.parseNicDate(data.validUpto) : new Date(Date.now() + 86400000 * 2);
-      const updated = await save(ewbNo, ewbDate, validUpto);
+      // When sent 0, NIC names its figure only in the alert text:
+      // "Distance between these two pincodes is 680, ".
+      const nicKm = Number(
+        data.distance || data.transDistance || /pincodes?\s+is\s+(\d+)/i.exec(String(data.alert ?? json?.alert ?? ''))?.[1],
+      );
+      const filedKm = payload.transDistance === 0 && nicKm > 0 ? Math.round(nicKm) : distance;
+      const updated = await save(ewbNo, ewbDate, validUpto, filedKm);
       return { success: true, ewbNumber: ewbNo, cutBill: updated, message: 'Cut Bill E-Way Bill generated' };
     } catch (err: any) {
       logger.error('TaxPro Cut Bill EWB Error:', err);

@@ -91,6 +91,10 @@ const KNOWN_PUBLIC = new Set([
   // authorization, and a missing or stale one is a 403. It replaces handing out
   // never-expiring Supabase public URLs. See controllers/file.controller.ts.
   'GET /api/files/:name',
+  // Quality photos, videos and report PDFs, fetched by WhatsApp. Same contract:
+  // HMAC token over the exact path and expiry, strict path pattern, then a
+  // redirect to a 60-second signed URL on the private bucket.
+  'GET /api/files/qm/:dir/:name',
 ]);
 
 const table = routeTable();
@@ -165,6 +169,13 @@ describe('resolution rules', () => {
     expect(resolveRoutePermission('POST', '/sale-dispatches/abc/mark-delivered').permission).toBe(
       'sale.dispatch.manage'
     );
+  });
+
+  it('gates the crew work review like the other hamali charges', () => {
+    expect(resolveRoutePermission('GET', '/hamali-work').permission).toBe('purchase.view');
+    for (const path of ['/hamali-work/approve', '/hamali-work/abc/reject', '/hamali-work/abc/reopen']) {
+      expect(resolveRoutePermission('POST', path).permission).toBe('purchase.hamali.manage');
+    }
   });
 
   it('does not let a :param swallow extra segments', () => {

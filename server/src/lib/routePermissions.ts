@@ -75,6 +75,10 @@ export const ROUTE_RULES: readonly RouteRule[] = [
   { methods: 'ALL', path: '/hamali-verifications*', permission: 'purchase.hamali.manage' },
   { methods: READ, path: '/manual-hamali-costs*', permission: 'purchase.view' },
   { methods: 'ALL', path: '/manual-hamali-costs*', permission: 'purchase.hamali.manage' },
+  // The crew's daily work entries. Approving books a charge, so the route also
+  // requires ADMIN/OWNER/DEVELOPER; this permission alone is not enough.
+  { methods: READ, path: '/hamali-work*', permission: 'purchase.view' },
+  { methods: 'ALL', path: '/hamali-work*', permission: 'purchase.hamali.manage', note: 'owner role also checked on the route' },
 
   // Unfixed-price contracts. Fixing and cancelling a fixing are admin-only;
   // the controller enforces the ADMIN role as well, since RBAC may run in audit mode.

@@ -1,7 +1,7 @@
 import cron from 'node-cron';
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
-import { verifyAuditChain, recordAudit } from '../services/audit.service.js';
+import { fullCheckDetail, recordAudit, verifyRecentAuditChain } from '../services/audit.service.js';
 import { raiseAlert, resolveAlerts } from '../services/securityAlert.service.js';
 import {
   evaluateAll,
@@ -22,10 +22,10 @@ import {
  * This looks, hourly, and writes what it finds somewhere a person will see.
  * ---------------------------------------------------------------------------
  *
- * Hourly rather than every few minutes because the chain check reads every
- * audit row, and because none of these conditions needs a five-minute
- * response - the point is that they are noticed at all, within the hour,
- * rather than in a fortnight.
+ * Hourly rather than every few minutes because none of these conditions needs
+ * a five-minute response - the point is that they are noticed at all, within the hour,
+ * rather than in a fortnight. The audit chain is walked in full once a day and
+ * only its new rows hourly; see verifyRecentAuditChain.
  */
 
 const ENABLED = process.env.SECURITY_MONITOR_ENABLED !== 'false';
@@ -33,11 +33,16 @@ const ENABLED = process.env.SECURITY_MONITOR_ENABLED !== 'false';
 /** How far back the event rules look. Comfortably more than the interval. */
 const EVENT_LOOKBACK_MINUTES = 90;
 
-async function gatherSignals(now: Date): Promise<Signals> {
+type ChainCheck = Awaited<ReturnType<typeof verifyRecentAuditChain>>;
+
+async function gatherSignals(
+  now: Date,
+  fullChain: boolean
+): Promise<{ signals: Signals; chainCheck: ChainCheck }> {
   const since = new Date(now.getTime() - 24 * 3600_000);
   const eventsSince = new Date(now.getTime() - EVENT_LOOKBACK_MINUTES * 60_000);
 
-  const [recentLogins, recentAudit, chainReport, lastBackup] = await Promise.all([
+  const [recentLogins, recentAudit, chainCheck, lastBackup] = await Promise.all([
     prisma.loginAttempt.findMany({
       where: { createdAt: { gte: since } },
       select: { username: true, ip: true, outcome: true, createdAt: true },
@@ -51,7 +56,7 @@ async function gatherSignals(now: Date): Promise<Signals> {
       select: { action: true, entityLabel: true, userName: true, oldValues: true, newValues: true, createdAt: true },
       take: 2000,
     }),
-    verifyAuditChain(),
+    verifyRecentAuditChain(now, fullChain),
     // The backup runs on an office PC and writes to OneDrive, which this
     // process cannot see; it leaves a backup.taken row instead. See
     // services/backupHeartbeat.service.ts.
@@ -62,20 +67,28 @@ async function gatherSignals(now: Date): Promise<Signals> {
     }),
   ]);
 
-  return {
+  const signals: Signals = {
     recentLogins: recentLogins.map((l) => ({ ...l, outcome: String(l.outcome) })),
     recentAudit,
-    chain: { ok: chainReport.ok, checked: chainReport.checked, failures: chainReport.failures.length },
+    chain: {
+      ok: chainCheck.failureCount === 0,
+      checked: chainCheck.report.checked,
+      failures: chainCheck.failureCount,
+    },
     lastBackupAt: lastBackup?.createdAt ?? null,
   };
+  return { signals, chainCheck };
 }
 
-export async function runSecurityMonitor(now: Date = new Date()): Promise<{
+export async function runSecurityMonitor(
+  now: Date = new Date(),
+  { fullChain = false }: { fullChain?: boolean } = {}
+): Promise<{
   raised: number;
   resolved: number;
 }> {
   const thresholds = thresholdsFromEnv();
-  const signals = await gatherSignals(now);
+  const { signals, chainCheck } = await gatherSignals(now, fullChain);
   const alerts = evaluateAll(signals, thresholds, now);
 
   let raised = 0;
@@ -99,7 +112,7 @@ export async function runSecurityMonitor(now: Date = new Date()): Promise<{
     if (!firing.has(rule)) resolved += await resolveAlerts(rule);
   }
 
-  await recordChainHeartbeat(signals, now);
+  await recordChainHeartbeat(chainCheck);
 
   if (raised > 0 || resolved > 0) {
     logger.info(`[security-monitor] raised ${raised}, cleared ${resolved}`);
@@ -112,29 +125,20 @@ export async function runSecurityMonitor(now: Date = new Date()): Promise<{
  * and fine" from "never checked".
  *
  * Not every run: hourly would add 8,760 rows a year to the trail this is
- * meant to keep readable, which is the mistake made twice already. Once every
- * twelve hours is enough for a heartbeat - and a FAILURE is recorded
- * immediately, because that one is evidence rather than a heartbeat.
+ * meant to keep readable, which is the mistake made twice already. The daily
+ * full walk is recorded, both as the heartbeat and as the point the hourly
+ * checks continue from - and a FAILURE is recorded immediately, because that
+ * one is evidence rather than a heartbeat.
  */
-const CHAIN_HEARTBEAT_HOURS = 12;
-
-async function recordChainHeartbeat(signals: Signals, now: Date): Promise<void> {
+async function recordChainHeartbeat({ full, report, failureCount }: ChainCheck): Promise<void> {
+  if (!full && failureCount === 0) return;
   try {
-    if (signals.chain.ok) {
-      const last = await prisma.auditLog.findFirst({
-        where: { action: 'audit.verify' },
-        orderBy: { seq: 'desc' },
-        select: { createdAt: true },
-      });
-      const hours = last ? (now.getTime() - last.createdAt.getTime()) / 3600_000 : Infinity;
-      if (hours < CHAIN_HEARTBEAT_HOURS) return;
-    }
     await recordAudit({
       action: 'audit.verify',
       newValues: {
-        ok: signals.chain.ok,
-        checked: signals.chain.checked,
-        failures: signals.chain.failures,
+        ...(full
+          ? fullCheckDetail(report)
+          : { ok: false, checked: report.checked, failures: failureCount, full: false }),
         by: 'security-monitor',
       },
     });

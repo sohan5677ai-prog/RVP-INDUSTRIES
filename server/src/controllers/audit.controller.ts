@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
 import { invalidatePeriodLockCache } from '../lib/periodLock.js';
-import { recordAudit, verifyAuditChain } from '../services/audit.service.js';
+import { recordAudit, fullCheckDetail, verifyAuditChain } from '../services/audit.service.js';
 
 /**
  * Reading the audit trail, verifying it, and closing periods
@@ -74,7 +74,7 @@ export async function verifyAuditLog(_req: Request, res: Response) {
   // looked, and when.
   await recordAudit({
     action: 'audit.verify',
-    newValues: { ok: report.ok, checked: report.checked, failures: report.failures.length },
+    newValues: fullCheckDetail(report),
   });
   res.json(report);
 }

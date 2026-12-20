@@ -109,5 +109,6 @@ export async function securityOverview(_req: Request, res: Response) {
 
 /** Run the checks now, so the page has a button rather than an hour's wait. */
 export async function runSecurityChecks(_req: Request, res: Response) {
-  res.json(await runSecurityMonitor());
+  // Asked for by a person, so walk the whole audit chain, not just new rows.
+  res.json(await runSecurityMonitor(new Date(), { fullChain: true }));
 }

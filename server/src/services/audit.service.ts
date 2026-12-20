@@ -208,8 +208,29 @@ export interface ChainReport {
   checked: number;
   firstSeq: string | null;
   lastSeq: string | null;
+  /** Hash of the last row walked: where a later slice picks the chain up. */
+  lastHash: string;
   failures: ReturnType<typeof verifyChain>['failures'];
 }
+
+/**
+ * Only what the hash covers. The rest of the row (user agent, path, labels)
+ * is never looked at here, and every byte read is billed as database egress.
+ */
+const CHAIN_FIELDS = {
+  seq: true,
+  hash: true,
+  prevHash: true,
+  action: true,
+  entity: true,
+  entityId: true,
+  oldValues: true,
+  newValues: true,
+  userId: true,
+  ip: true,
+  requestId: true,
+  createdAt: true,
+} satisfies Prisma.AuditLogSelect;
 
 /**
  * Walk the whole chain in batches and report every break (plan item 4.3).
@@ -217,12 +238,17 @@ export interface ChainReport {
  * Batched because the table only grows: holding the entire history in memory
  * would eventually be the thing that stops the check running, and a verifier
  * nobody can run is not evidence of anything.
+ *
+ * `after` verifies only the rows following a known point in the chain.
  */
-export async function verifyAuditChain(batchSize = 1000): Promise<ChainReport> {
+export async function verifyAuditChain(
+  after?: { seq: string; hash: string },
+  batchSize = 1000
+): Promise<ChainReport> {
   const failures: ChainReport['failures'] = [];
   let checked = 0;
-  let cursor = 0n;
-  let prevHash = GENESIS_HASH;
+  let cursor = after ? BigInt(after.seq) : 0n;
+  let prevHash = after?.hash ?? GENESIS_HASH;
   let firstSeq: string | null = null;
   let lastSeq: string | null = null;
 
@@ -231,6 +257,7 @@ export async function verifyAuditChain(batchSize = 1000): Promise<ChainReport> {
       where: { seq: { gt: cursor } },
       orderBy: { seq: 'asc' },
       take: batchSize,
+      select: CHAIN_FIELDS,
     })) as unknown as StoredRow[];
     if (rows.length === 0) break;
 
@@ -247,7 +274,68 @@ export async function verifyAuditChain(batchSize = 1000): Promise<ChainReport> {
     if (rows.length < batchSize) break;
   }
 
-  return { ok: failures.length === 0, checked, firstSeq, lastSeq, failures };
+  return { ok: failures.length === 0, checked, firstSeq, lastSeq, lastHash: prevHash, failures };
+}
+
+/**
+ * How long a full walk stands before the next one is due. Just under a day, so
+ * the hourly monitor repeats it at the same time daily instead of drifting an
+ * hour later each time.
+ */
+const FULL_CHECK_MS = 23.5 * 3600_000;
+
+/** What an `audit.verify` row records about a full walk. */
+export function fullCheckDetail(report: ChainReport) {
+  return {
+    ok: report.ok,
+    checked: report.checked,
+    failures: report.failures.length,
+    full: true,
+    lastSeq: report.lastSeq,
+    lastHash: report.lastHash,
+  };
+}
+
+/**
+ * The monitor's check: the whole chain once a day, and in between only the
+ * rows added since that walk.
+ *
+ * Reading the whole table hourly cost about 10 MB a run, some 240 MB a day,
+ * and used up the month's database egress by itself. The trade is that an edit
+ * to a row older than the last full walk is found within a day, not an hour.
+ *
+ * The starting point is read from the trail rather than held in memory, so a
+ * restart does not cost another full walk. Like the chain itself, it is not a
+ * signature: the daily walk from the first row is what does not depend on it.
+ */
+export async function verifyRecentAuditChain(
+  now: Date = new Date(),
+  forceFull = false
+): Promise<{ full: boolean; report: ChainReport; failureCount: number }> {
+  if (!forceFull) {
+    const last = await prisma.auditLog.findFirst({
+      where: { action: 'audit.verify', newValues: { path: ['full'], equals: true } },
+      orderBy: { seq: 'desc' },
+      select: { createdAt: true, newValues: true },
+    });
+    const age = last ? now.getTime() - last.createdAt.getTime() : Infinity;
+    const d = last?.newValues as Partial<ReturnType<typeof fullCheckDetail>> | null | undefined;
+    if (
+      age >= 0 &&
+      age < FULL_CHECK_MS &&
+      typeof d?.lastSeq === 'string' &&
+      /^\d+$/.test(d.lastSeq) &&
+      typeof d.lastHash === 'string' &&
+      typeof d.failures === 'number'
+    ) {
+      const report = await verifyAuditChain({ seq: d.lastSeq, hash: d.lastHash });
+      // Breaks the full walk found still stand until another full walk says
+      // otherwise; clean new rows must not clear that alert.
+      return { full: false, report, failureCount: report.failures.length + d.failures };
+    }
+  }
+  const report = await verifyAuditChain();
+  return { full: true, report, failureCount: report.failures.length };
 }
 
 /** Audit rows for one record, newest first. */

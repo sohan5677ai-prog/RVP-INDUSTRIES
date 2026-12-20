@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ACTIVE_INTERVAL_MS,
   BRIDGE_ALIVE_MS,
@@ -14,6 +14,7 @@ import {
   noteScaleOffline,
   noteScaleWeight,
   resetRelayDemand,
+  waitForRelayWanted,
 } from './cctvRelayDemand.js';
 
 describe('CCTV relay demand', () => {
@@ -91,5 +92,33 @@ describe('CCTV relay demand', () => {
     markBridgeSeen(now);
     expect(isBridgeAlive(now + BRIDGE_ALIVE_MS - 1)).toBe(true);
     expect(isBridgeAlive(now + BRIDGE_ALIVE_MS + 1)).toBe(false);
+  });
+});
+
+describe('held demand check', () => {
+  beforeEach(() => { vi.useFakeTimers(); resetRelayDemand(); });
+  afterEach(() => vi.useRealTimers());
+
+  it('answers as soon as a lorry drives on', async () => {
+    const done = vi.fn();
+    void waitForRelayWanted(25_000).then(done);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(done).not.toHaveBeenCalled();
+    noteScaleWeight(12_000);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('gives up at the limit, and when the bridge disconnects', async () => {
+    const done = vi.fn();
+    void waitForRelayWanted(25_000).then(done);
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(done).toHaveBeenCalledTimes(1);
+    const gone = new AbortController();
+    void waitForRelayWanted(25_000, gone.signal).then(done);
+    gone.abort();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(done).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

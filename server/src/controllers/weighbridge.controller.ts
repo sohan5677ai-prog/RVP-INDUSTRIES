@@ -13,7 +13,10 @@ import {
   noteScaleWeight,
   noteScaleOffline,
   markBridgeSeen,
+  waitForRelayWanted,
+  DEMAND_MAX_WAIT_MS,
 } from '../lib/cctvRelayDemand.js';
+import { loadPendingPrintJobs, markPrintQueueChanged } from '../lib/printQueue.js';
 import { streamCameraMjpeg, getCameraSnapshotWithMeta, setCameraBroadcast, getCctvStatus } from '../lib/cctvService.js';
 import { saveWeighbridgeSnapshot, getLocalSnapshotPath } from '../lib/weighbridgePhotoService.js';
 import { calcKataFee, findCompanyVehicle, isVehicleExempt, clean10DigitPhone } from '../lib/calc.js';
@@ -784,7 +787,7 @@ export async function createTicketHandler(req: Request, res: Response) {
       requestedBy: 'AUTO',
       status: 'PENDING',
     },
-  }).catch((err: any) => logger.warn('[weighbridge] Auto-queue print job failed:', err.message));
+  }).then(markPrintQueueChanged, (err: any) => logger.warn('[weighbridge] Auto-queue print job failed:', err.message));
 }
 
 /**
@@ -902,7 +905,7 @@ export async function completeSecondWeightHandler(req: Request, res: Response) {
       requestedBy: 'AUTO',
       status: 'PENDING',
     },
-  }).catch((err: any) => logger.warn('[weighbridge] Auto-queue print job failed:', err.message));
+  }).then(markPrintQueueChanged, (err: any) => logger.warn('[weighbridge] Auto-queue print job failed:', err.message));
 }
 
 /**
@@ -1509,14 +1512,25 @@ export async function getCctvStatusHandler(_req: Request, res: Response) {
 /**
  * The bridge's "should I be sending pictures?" check.
  *
- * Polled every few seconds by cctv-bridge.mjs while it is idle, in place of
- * uploading a picture just to hear the answer. A few hundred bytes each way.
+ * Asked by cctv-bridge.mjs while it is idle, in place of uploading a picture
+ * just to hear the answer. With `?wait=<seconds>` the answer is held until a
+ * lorry arrives or the wait runs out, so an idle day costs two small replies a
+ * minute and the cameras still start at once. A bridge that does not send
+ * `wait` is answered immediately, as before.
  */
 export async function getCctvDemandHandler(req: Request, res: Response) {
   if (!isTrustedCameraBridge(req)) {
     throw new HttpError(401, 'Untrusted CCTV bridge');
   }
   markBridgeSeen();
+  const waitMs = Math.min(Math.max(Number(req.query.wait) || 0, 0) * 1000, DEMAND_MAX_WAIT_MS);
+  if (waitMs > 0) {
+    const gone = new AbortController();
+    res.on('close', () => gone.abort());
+    await waitForRelayWanted(waitMs, gone.signal);
+    if (gone.signal.aborted) return;
+    markBridgeSeen();
+  }
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.json({ cams: { 1: getRelayDirective(1), 2: getRelayDirective(2) } });
 }
@@ -1625,7 +1639,8 @@ export async function broadcastScaleReadingHandler(req: Request, res: Response) 
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  res.json({ success: true, reading: service.getReading() });
+  // No reading echoed back: the cabin sent it, and this reply goes out all day.
+  res.json({ success: true });
 }
 
 // =====================================================================
@@ -1656,6 +1671,8 @@ export async function queuePrintJobHandler(req: Request, res: Response) {
       status: 'PENDING',
     },
   });
+
+  markPrintQueueChanged();
 
   res.status(201).json(job);
 }
@@ -1691,11 +1708,11 @@ export async function getPendingPrintJobsHandler(req: Request, res: Response) {
     lastPrintAgentError = decodePrintAgentHeader(req.get('X-Print-Agent-Error'));
   }
 
-  const jobs = await prisma.printJob.findMany({
+  const jobs = await loadPendingPrintJobs(() => prisma.printJob.findMany({
     where: { status: 'PENDING' },
     orderBy: { createdAt: 'asc' },
     take: 10,
-  });
+  }));
 
   // For each job, also fetch the full ticket data so the agent can print it
   const enriched = await Promise.all(
@@ -1734,6 +1751,7 @@ export async function completePrintJobHandler(req: Request, res: Response) {
       error: error || null,
     },
   });
+  markPrintQueueChanged();
 
   res.json(updated);
 }

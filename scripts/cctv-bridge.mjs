@@ -81,9 +81,10 @@ const CONFIG = {
   // One fresh frame per second is enough for a remote operating console and
   // avoids piling up uploads while Render is waking or the internet is slow.
   cloudBroadcastIntervalMs: Number(setting('CCTV_CLOUD_FRAME_INTERVAL_MS', 1000)),
-  // How often an idle bridge asks the cloud whether pictures are wanted. This
-  // is the delay between a lorry rolling onto the scale and the relay turning on.
+  // Gap between demand checks. The cloud holds each idle check open for
+  // demandWaitSec and answers the moment a lorry rolls on, so this is not a delay.
   demandCheckIntervalMs: Number(setting('CCTV_DEMAND_CHECK_INTERVAL_MS', 3000)),
+  demandWaitSec: Number(setting('CCTV_DEMAND_WAIT_SEC', 25)),
   bridgeKey: setting('CCTV_BRIDGE_KEY') || getDefaultBridgeKey(),
   cameras: {
     1: {
@@ -521,7 +522,7 @@ async function startHttpPollingFallback(camNum) {
  * (or null when it is not JSON); rejects on a network error or non-2xx status,
  * with `statusCode` on the error so callers can tell "old server" from "down".
  */
-function cloudRequest(method, pathAndQuery, { body = null, contentType = null } = {}) {
+function cloudRequest(method, pathAndQuery, { body = null, contentType = null, timeoutMs = 6000 } = {}) {
   const cloudUrl = `${CONFIG.cloudApiUrl}${pathAndQuery}`;
   return new Promise((resolve, reject) => {
     const isHttps = cloudUrl.startsWith('https:');
@@ -544,7 +545,7 @@ function cloudRequest(method, pathAndQuery, { body = null, contentType = null } 
         method,
         agent: isHttps ? httpsAgent : httpAgent,
         headers,
-        timeout: 6000,
+        timeout: timeoutMs,
       },
       (res) => {
         res.on('error', reject);
@@ -633,8 +634,8 @@ function applyDirective(num, relay) {
 }
 
 /**
- * The idle check: "should I be sending pictures?" every few seconds, a few
- * hundred bytes with no image. `demandSupported` stays null until the first
+ * The idle check: "should I be sending pictures?" The cloud holds it open until
+ * a lorry arrives or the wait ends, so it is about two small replies a minute. `demandSupported` stays null until the first
  * answer; a server without the endpoint (404) puts the bridge back on the old
  * behaviour, where the directive rides back on each upload instead.
  */
@@ -647,7 +648,9 @@ setInterval(async () => {
   if (!CONFIG.bridgeKey || CONFIG.bridgeKey.length < 24) return;
   demandInFlight = true;
   try {
-    const reply = await cloudRequest('GET', '/weighbridge/cctv/demand');
+    const reply = await cloudRequest('GET', `/weighbridge/cctv/demand?wait=${CONFIG.demandWaitSec}`, {
+      timeoutMs: CONFIG.demandWaitSec * 1000 + 6000,
+    });
     if (reply && reply.cams) {
       if (demandSupported !== true) {
         console.log('[CCTV-BRIDGE] Cloud relay is on-demand: pictures go up only while the weighbridge weight moves');

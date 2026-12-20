@@ -951,7 +951,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
       if (!response.ok) throw new Error('CCTV relay status unavailable');
       return response.json();
     },
-    refetchInterval: 5000,
+    refetchInterval: 15_000,
     retry: false,
   });
 
@@ -970,6 +970,10 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
   });
 
   const locallySavedTicketTimestamps = useRef<Map<string, number>>(new Map());
+  const lastLocalSaveAt = useRef(0);
+  // The print agent on this PC is taking jobs, so this screen need not also ask.
+  const printAgentHandlesQueue = useRef(false);
+  printAgentHandlesQueue.current = Boolean(printAgentStatus?.agentOnline && printAgentStatus?.printerReady);
 
   // Cabin Browser Auto-Print Listener:
   // When running in Kata Cabin (/kata-cabin), automatically poll pending print jobs
@@ -980,6 +984,10 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
     let isPrinting = false;
     const interval = setInterval(async () => {
       if (isPrinting) return;
+      // One checker at a time. The exception is just after a save here: that slip
+      // was already printed on this PC, and its queued AUTO copy must be closed
+      // below before the agent prints it a second time.
+      if (printAgentHandlesQueue.current && Date.now() - lastLocalSaveAt.current > 20_000) return;
       try {
         const pendingJobs = await api<
           Array<{
@@ -1330,6 +1338,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
       }
 
       locallySavedTicketTimestamps.current.set(ticket.id, Date.now());
+      lastLocalSaveAt.current = Date.now();
 
       if (cabinMode) {
         // Dedicated Kata Cabin PC: trigger immediate direct print to the cabin printer!

@@ -134,7 +134,7 @@ class ServerScaleService {
     if (this.remoteWatchdogTimer) {
       clearTimeout(this.remoteWatchdogTimer);
     }
-    // If no remote packet for 6 seconds and local serialPort isn't open, mark disconnected
+    // The terminal repeats an unchanged weight every 4 seconds. If nothing arrives for 10 and local serialPort isn't open, mark disconnected
     this.remoteWatchdogTimer = setTimeout(() => {
       this.isRemoteActive = false;
       this.remoteWatchdogTimer = null;
@@ -143,7 +143,7 @@ class ServerScaleService {
         this.currentReading.error = 'Remote scale stream timed out (Terminal offline)';
         this.notifyListeners();
       }
-    }, 6000);
+    }, 10_000);
 
     const raw = reading.rawText || '';
     // A current cabin terminal debounces and sends `fault` itself. An older one

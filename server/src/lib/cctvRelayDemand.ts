@@ -131,12 +131,33 @@ export function getRelayDirective(cam: 1 | 2, now = Date.now()): RelayDirective 
   };
 }
 
+/** Longest the server holds a demand check open. Under Render's 30 s gateway limits. */
+export const DEMAND_MAX_WAIT_MS = 25_000;
+
 /**
- * The bridge checks in on GET /cctv/demand every few seconds, so that - not a
+ * Resolve as soon as either camera is wanted, or after `maxMs`. Checked on a
+ * short timer rather than by event: the weighing state also changes with the
+ * clock, and half a second is nothing to a lorry driving on.
+ */
+export function waitForRelayWanted(maxMs: number, signal?: AbortSignal): Promise<void> {
+  if (isWeighingActive() || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const until = Date.now() + maxMs;
+    const timer = setInterval(() => {
+      if (isWeighingActive() || signal?.aborted || Date.now() >= until) {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 500);
+  });
+}
+
+/**
+ * The bridge checks in on GET /cctv/demand at least twice a minute, so that - not a
  * recent picture - is now the proof it is alive. An idle relay sends no
  * pictures, and must read as "standby", not as a dead camera.
  */
-export const BRIDGE_ALIVE_MS = 20_000;
+export const BRIDGE_ALIVE_MS = 45_000;
 let bridgeSeenAt = 0;
 
 export function markBridgeSeen(now = Date.now()): void {

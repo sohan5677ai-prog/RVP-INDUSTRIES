@@ -50,12 +50,13 @@ export default function MaintenanceBoundary() {
     const onFocus = () => fetchStatus();
     window.addEventListener('focus', onFocus);
 
-    // Periodic background polling: 3s if currently under maintenance, 8s if normal
+    // Periodic background polling: 3s if currently under maintenance, else 60s. The slow
+    // check is enough: during maintenance any API call gets a 503, which locks at once
     const pollInterval = setInterval(
       () => {
         fetchStatus();
       },
-      isLocked ? 3000 : 8000
+      isLocked ? 3000 : 60_000
     );
 
     return () => {

@@ -58,12 +58,12 @@ export default function Login() {
       }
     };
     checkMaint();
-    const interval = setInterval(checkMaint, 6000);
+    const interval = setInterval(checkMaint, maintenance?.isUnderMaintenance ? 6000 : 60_000);
     return () => {
       alive = false;
       clearInterval(interval);
     };
-  }, []);
+  }, [maintenance?.isUnderMaintenance]);
 
   useEffect(() => {
     if (!maintenance?.isUnderMaintenance || secondsLeft <= 0) return;

@@ -23,7 +23,7 @@ export default function DeveloperMaintenanceBanner() {
     queryKey: ['maintenance-status-badge'],
     queryFn: () => api<MaintenanceStatus>('/system/maintenance/status'),
     enabled: isDeveloper,
-    refetchInterval: 6000,
+    refetchInterval: (q) => (q.state.data?.isUnderMaintenance ? 6000 : 60_000),
   });
 
   const isUnderMaintenance = !!status?.isUnderMaintenance;

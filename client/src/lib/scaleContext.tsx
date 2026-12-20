@@ -76,6 +76,12 @@ const DEFAULT_BAUD_RATE = 2400;
 const RECOVERY_WINDOW_MS = 30_000;
 /** The indicator streams continuously, so this long without a readable frame means the weight on screen is dead. */
 const SIGNAL_LOST_MS = 5_000;
+/**
+ * How often an UNCHANGED weight is repeated to the server, only to say the scale
+ * is alive. Changes still go at once. At 0.8 s this was the largest single item
+ * on the Render bandwidth bill. Must stay well under the server's 10 s timeout.
+ */
+const UNCHANGED_REPEAT_MS = 4_000;
 
 export function ScaleProvider({ children }: { children: ReactNode }) {
   // The scale SSE stream and live-reading poll are no longer anonymous; this
@@ -196,7 +202,7 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
           doSend();
         }, Math.max(20, 150 - timeElapsed));
       }
-    } else if (timeElapsed >= 800) {
+    } else if (timeElapsed >= UNCHANGED_REPEAT_MS) {
       doSend();
     }
   }, [serverPort]);

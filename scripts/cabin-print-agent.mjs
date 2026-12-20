@@ -83,7 +83,7 @@ function getDefaultBridgeKey() {
 
 const CONFIG = {
   cloudApiUrl: setting('CLOUD_API_URL', 'https://rvp-server.onrender.com/api').replace(/\/+$/, ''),
-  pollIntervalMs: Number(setting('PRINT_POLL_INTERVAL_MS', 3000)),
+  pollIntervalMs: Number(setting('PRINT_POLL_INTERVAL_MS', 5000)),
   printMode: setting('PRINT_MODE', 'stationery'), // 'stationery' or 'plain'
   bridgeKey: setting('CCTV_BRIDGE_KEY') || getDefaultBridgeKey(),
   printerName: setting('CABIN_PRINTER_NAME', ''), // Optional specific printer name
@@ -947,7 +947,7 @@ async function pollAndPrint() {
       return;
     }
 
-    console.log(`[PRINT-AGENT] 📋 Found ${data.length} pending print job(s).`);
+    if (data.length > 0) console.log(`[PRINT-AGENT] 📋 Found ${data.length} pending print job(s).`);
 
     // 2. Process each job
     for (const job of data) {

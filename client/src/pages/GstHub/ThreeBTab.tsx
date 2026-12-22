@@ -70,7 +70,11 @@ type ThreeB = {
   history: { period: string; liability: number; itc: number; itcFrom: '2B' | 'BOOKS'; cash: number; carriedOut: number }[];
   openingApril: number;
   approval: Approval | null;
+  /** Filed mark from the portal tracker, the approval flow, or typed by hand. */
+  filed: { filedOn: string; arn: string | null; source: string; markedBy: string | null } | null;
 };
+
+const FILED_FROM: Record<string, string> = { PORTAL: 'from the GST portal', APPROVAL: 'from the approval', MANUAL: 'marked by hand' };
 
 const STATUS_TONE: Record<Approval['status'], string> = {
   PREPARED: 'bg-sky-600/12 text-sky-700',
@@ -105,6 +109,26 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
       toast.success(r.saved ? 'Cash and credit balance read from the portal.' : 'Sandbox test worked (not saved: TaxPro test GSTIN).');
       invalidate();
     },
+    onError: onErr,
+  });
+  const checkFiled = useMutation({
+    mutationFn: () => api<{ saved: boolean; filed: { filedOn: string | null; arn: string | null } | null }>('/gst-hub/3b/check-filed', { method: 'POST', body: { period }, timeoutMs: 60_000 }),
+    onSuccess: (r) => {
+      if (!r.saved) toast.success('Sandbox test worked (not saved: TaxPro test GSTIN).');
+      else if (r.filed) toast.success(`The portal shows GSTR-3B for ${periodLabel(period)} as filed.`);
+      else toast.warning(`The portal does not show GSTR-3B for ${periodLabel(period)} as filed yet.`);
+      invalidate();
+    },
+    onError: onErr,
+  });
+  const markFiled = useMutation({
+    mutationFn: () => api('/gst-hub/filing', { method: 'POST', body: { returnType: 'GSTR3B', period } }),
+    onSuccess: () => { toast.success(`GSTR-3B for ${periodLabel(period)} marked as filed.`); invalidate(); },
+    onError: onErr,
+  });
+  const unmarkFiled = useMutation({
+    mutationFn: () => api(`/gst-hub/filing/GSTR3B/${period}`, { method: 'DELETE' }),
+    onSuccess: () => { toast.success('Filed mark removed.'); invalidate(); },
     onError: onErr,
   });
 
@@ -146,6 +170,30 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
       </div>
 
       {/* The answer first. */}
+      {data.filed ? (
+        <div className="rounded-xl border border-emerald-300 bg-emerald-50/60 p-5 dark:bg-emerald-950/20">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+              <div>
+                <div className="text-xl font-bold text-emerald-800 dark:text-emerald-300">GSTR-3B for {periodLabel(data.period)} is filed</div>
+                <div className="text-sm text-muted-foreground">
+                  Filed on {shortDate(data.filed.filedOn)}
+                  {data.filed.arn && ` · ARN ${data.filed.arn}`} · {FILED_FROM[data.filed.source] ?? data.filed.source}
+                  {data.filed.source === 'MANUAL' && data.filed.markedBy && ` by ${data.filed.markedBy}`}
+                  {new Date(data.filed.filedOn) > new Date(data.due) && <span className="font-semibold text-rose-600"> · filed after the due date</span>}
+                </div>
+              </div>
+            </div>
+            {data.filed.source === 'MANUAL' && (
+              <Button variant="ghost" size="sm" onClick={() => unmarkFiled.mutate()} disabled={unmarkFiled.isPending}>Undo filed mark</Button>
+            )}
+          </div>
+          <div className="mt-2 text-xs text-muted-foreground">
+            Tax worked out from the books: {rupees(f.cashTotal)} in cash ({HEADS.map((h) => `${HEAD_LABEL[h]} ${rupees(f.cashNeeded[h])}`).join(' · ')}). Nothing more to deposit for this month.
+          </div>
+        </div>
+      ) : (
       <div className={`rounded-xl border p-5 ${f.depositTotal > 0 ? 'border-amber-300 bg-amber-50/60 dark:bg-amber-950/20' : 'border-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/20'}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
@@ -170,7 +218,17 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
             ))}
           </ul>
         )}
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-sm">
+          <span className="text-muted-foreground">Already filed?</span>
+          <Button size="sm" variant="outline" onClick={() => checkFiled.mutate()} disabled={checkFiled.isPending || !data.session.active}>
+            <RefreshCw className={`h-3.5 w-3.5 ${checkFiled.isPending ? 'animate-spin' : ''}`} /> Check on the portal (1 credit)
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => markFiled.mutate()} disabled={markFiled.isPending}>
+            <CheckCircle2 className="h-3.5 w-3.5" /> Mark as filed
+          </Button>
+        </div>
       </div>
+      )}
 
       <div className="grid gap-6 2xl:grid-cols-2">
         <SetOffCard f={f} />

@@ -150,6 +150,7 @@ async function cashForecast() {
     }
   }
   const x = await compute3b(period);
+  if (x.filed) return; // already filed: no cash reminder
   await notifyOwners(`GST Hub: cash for GSTR-3B ${period.slice(0, 2)}/${period.slice(2)}`, cashDigestText(x));
 }
 

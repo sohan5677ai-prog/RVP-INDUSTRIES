@@ -251,6 +251,19 @@ router.put(
     res.json(await saveTable5Manual(validPeriod(req.body?.period), req.body ?? {}, await userName(req)));
   }),
 );
+/** Ask the portal's return tracker whether this month's 3B is filed (1 credit). */
+router.post(
+  '/3b/check-filed',
+  handle(async (req, res) => {
+    const p = validPeriod(req.body?.period);
+    // MMYYYY → its financial year, e.g. 112026 → 2026-27, 022027 → 2026-27.
+    const m = Number(p.slice(0, 2));
+    const y = Number(p.slice(2));
+    const s = m >= 4 ? y : y - 1;
+    const r = await syncTracker(`${s}-${String((s + 1) % 100).padStart(2, '0')}`, await userName(req));
+    res.json({ mode: r.mode, saved: r.saved, filed: r.filings.find((f) => f.returnType === 'GSTR3B' && f.period === p) ?? null });
+  }),
+);
 router.post('/3b/prepare', handle(async (req, res) => { res.json(await prepare3b(validPeriod(req.body?.period), await userName(req))); }));
 router.post(
   '/3b/:id/decide',

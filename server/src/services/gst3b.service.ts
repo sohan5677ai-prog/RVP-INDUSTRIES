@@ -423,6 +423,11 @@ export async function compute3b(period: string, now = new Date(), opts: { range?
     history,
     openingApril: range.opening,
     approval: await prisma.gstr3bApproval.findFirst({ where: { period }, orderBy: { preparedAt: 'desc' } }),
+    // Filed already (portal tracker, approval, or marked by hand)? Then the
+    // cash above was paid with the return and nothing is late.
+    filed: await prisma.gstFilingStatus
+      .findUnique({ where: { returnType_period: { returnType: 'GSTR3B', period } } })
+      .then((f) => (f ? { filedOn: f.filedOn.toISOString(), arn: f.arn, source: f.source, markedBy: f.markedBy } : null)),
   };
 }
 

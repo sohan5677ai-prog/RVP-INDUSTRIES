@@ -13,6 +13,7 @@ vi.mock('./gstPortal.service.js', async (orig) => ({
 
 const { checkGstin } = await import('../lib/gstin.js');
 const { parseGstr1, computeSalesCheck, salesSummary, buyerGuard } = await import('./gstSales.service.js');
+const APR = new Date('2026-03-31T18:30:00.000Z');
 
 const BUYER = '37ABJFR4630H1Z1'; // a real, checksum-valid GSTIN (RVP's own)
 
@@ -89,6 +90,7 @@ describe('sales check against the portal', () => {
     db.gstSupplierHealth = { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) };
     db.saleDispatch = {
       aggregate: vi.fn(async () => ({ _min: { irnAckDate: new Date('2026-08-01T00:00:00.000Z') } })),
+      groupBy: vi.fn(async () => []),
       findMany: vi.fn(async () => [
         dispatch({ seq: 1 }), // on the portal, same
         dispatch({ seq: 2, gst: 5200 }), // GST differs from the portal
@@ -108,7 +110,7 @@ describe('sales check against the portal', () => {
   });
 
   it('classifies every invoice and finds what is only on the portal', async () => {
-    const r = await computeSalesCheck(new Date('2026-12-07T06:00:00.000Z'));
+    const r = await computeSalesCheck(new Date('2026-12-07T06:00:00.000Z'), { from: APR });
     const by = (seq: number) => r.docs.find((d) => d.id === `d${seq}`)!;
     expect(by(1)).toMatchObject({ section: 'B2B', status: 'ON_PORTAL', flags: [] });
     expect(by(2).flags).toEqual(['GST_RATE', 'TAX_DIFFERS']); // 5.2% is no GST slab
@@ -138,16 +140,24 @@ describe('sales check against the portal', () => {
         payload: [{ kind: 'INV', ctin: BUYER, number: 'RVP/06/26-27', date: '2026-11-10T00:00:00.000Z', period: '112026', value: 100000, taxable: 100000, tax: 0, irn: 'x', source: 'e-Invoice' }],
       },
     ]);
-    const r = await computeSalesCheck(new Date('2026-12-07T06:00:00.000Z'));
+    const r = await computeSalesCheck(new Date('2026-12-07T06:00:00.000Z'), { from: APR });
     expect(r.extraOnPortal).toEqual([]);
     expect(r.docs.find((d) => d.id === 'd6')).toMatchObject({ section: 'NIL', status: 'ON_PORTAL', flags: [] });
     // Not listed there: reported as a total, so never "missing on the portal".
     expect(r.docs.find((d) => d.id === 'd8')).toMatchObject({ section: 'NIL', status: 'OTHER_TABLE' });
   });
 
+  it('watches from the start month: older invoices, pulls and numbers drop out', async () => {
+    db.saleDispatch.findMany = vi.fn(async (q: any) => [dispatch({ seq: 7, date: '2026-12-02T06:00:00.000Z' }), dispatch({ seq: 9, date: '2026-12-03T06:00:00.000Z' })].filter((d) => d.invoiceDate >= q.where.invoiceDate.gte));
+    db.saleDispatch.groupBy = vi.fn(async () => [{ invoiceSeries: 'RVP', invoiceFy: '2026-27', _max: { invoiceSeq: 6 } }]);
+    const r = await computeSalesCheck(new Date('2026-12-07T06:00:00.000Z'), { from: new Date('2026-11-30T18:30:00.000Z') });
+    expect(r.extraOnPortal).toEqual([]); // the pull before the start month is ignored
+    expect(r.numbering[0]).toMatchObject({ from: 7, to: 9, voided: [], gaps: [8] }); // void #4 is before the start
+  });
+
   it('reports numbering gaps', async () => {
     db.voidInvoiceNumber.findMany = vi.fn(async () => []);
-    const r = await computeSalesCheck(new Date('2026-12-07T06:00:00.000Z'));
+    const r = await computeSalesCheck(new Date('2026-12-07T06:00:00.000Z'), { from: APR });
     expect(r.numbering[0].gaps).toEqual([4]);
   });
 });

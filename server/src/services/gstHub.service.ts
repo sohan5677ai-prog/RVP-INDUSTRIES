@@ -24,6 +24,16 @@ import { sendWhatsAppTemplate, resolveOwnerRecipients, fmtDateTime } from './wha
  */
 
 export const GST_BILLS_START = new Date('2026-03-31T18:30:00.000Z'); // 1 Apr 2026 00:00 IST
+
+/**
+ * What the Hub *watches* (bill lists, chaser, hold-back, GSTR-1 check, filing
+ * calendar, alarms) starts with November 2026: the owner settled the months
+ * before that outside the ERP (decision 22-Dec-2026; November kept because
+ * December's GSTR-1 needs November's 3B filed first). The money chains (3B
+ * credit carry, GSTR-9 draft) still run from April 2026 so the figures are right.
+ */
+export const GST_WATCH_PERIOD = '112026';
+export const GST_WATCH_FROM = new Date('2026-10-31T18:30:00.000Z'); // 1 Nov 2026 00:00 IST
 const MONEY_TOLERANCE = 2;
 const ITC_PAYMENT_LIMIT_DAYS = 180;
 
@@ -224,7 +234,7 @@ async function computeBillsFresh(now = new Date()) {
   const [cfg, stockIns, portal, ledger, reminders] = await Promise.all([
     getGstHubConfig(),
     prisma.stockIn.findMany({
-      where: { arrivalDate: { gte: GST_BILLS_START }, purchaseOrder: { hasGst: true } },
+      where: { arrivalDate: { gte: GST_WATCH_FROM }, purchaseOrder: { hasGst: true } },
       select: {
         id: true,
         arrivalDate: true,

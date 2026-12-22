@@ -121,7 +121,7 @@ export function BillsTab() {
   return (
     <div className="space-y-4">
       <Explainer>
-        Every purchase bill with GST since 1 April 2026, checked against the GSTR-2B and GSTR-2A you've downloaded. <b>In 2B</b> means the supplier
+        Every purchase bill with GST since 1 November 2026 (earlier months are left out), checked against the GSTR-2B and GSTR-2A you've downloaded. <b>In 2B</b> means the supplier
         reported it and you can claim the GST. <b>Missing</b> means their GSTR-1 deadline (the 11th of the next month) has passed and it still isn't
         there. <b>Not checked</b> means no 2B has been downloaded for that month yet.
       </Explainer>

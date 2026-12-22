@@ -2,7 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { istCalendar, istEndOfDay, istMidnight } from '../lib/istDate.js';
 import { GstPortal, GstPortalError, getGstHubConfig, sessionState } from './gstPortal.service.js';
-import { fyOf, notifyOwners, periodKey, periodOf, previousPeriod } from './gstHub.service.js';
+import { GST_WATCH_PERIOD, fyOf, notifyOwners, periodKey, periodOf, previousPeriod } from './gstHub.service.js';
 import {
   GST_START_PERIOD,
   compute3b,
@@ -191,7 +191,9 @@ export function noticeGap(higher: number, lower: number) {
 
 export async function complianceOverview(fy: string, now = new Date()) {
   const current = periodOf(now);
-  const months = fyPeriods(fy).filter((p) => periodKey(p) >= periodKey(GST_START_PERIOD) && periodKey(p) <= periodKey(current));
+  const fyMonths = fyPeriods(fy).filter((p) => periodKey(p) >= periodKey(GST_START_PERIOD) && periodKey(p) <= periodKey(current));
+  // The calendar and alarms watch from November 2026; turnover (late-fee slab) still counts the whole year.
+  const months = fyMonths.filter((p) => periodKey(p) >= periodKey(GST_WATCH_PERIOD));
   const cfg = await getGstHubConfig();
   if (months.length === 0) {
     return { fy, months: [], meter: { lateFee: 0, interest: 0, total: 0, returns: 0 }, risks: [] as Risk[], notices: await openNotices(), session: sessionState(cfg), trackerAt: null, turnover: 0 };
@@ -208,7 +210,7 @@ export async function complianceOverview(fy: string, now = new Date()) {
     cashBy.set(lastDone, { cash: x.forecast.cashTotal, liability: total(x.forecast.liability) });
   }
   const range = await rangeP;
-  const turnover = months.reduce((s, p) => s + range.get(p).taxable, 0);
+  const turnover = fyMonths.reduce((s, p) => s + range.get(p).taxable, 0);
 
   const [marks, approvals, tracker] = await Promise.all([
     prisma.gstFilingStatus.findMany({ where: { period: { in: months } } }),

@@ -3,7 +3,7 @@ import { cached, isNow } from '../lib/computeCache.js';
 import { checkGstin, normalizeGstin } from '../lib/gstin.js';
 import { Gstr2bReconciliationService as Recon } from './gstr2bReconciliation.service.js';
 import { GstPortal, GstPortalError, getGstHubConfig } from './gstPortal.service.js';
-import { GST_BILLS_START, gstr1DueDate, periodKey, periodOf } from './gstHub.service.js';
+import { GST_WATCH_FROM, gstr1DueDate, periodKey, periodOf } from './gstHub.service.js';
 
 /**
  * GST Hub, phase B: the sales side.
@@ -167,10 +167,12 @@ function offSlab(rate: number): boolean {
 }
 
 /** Latest LIVE pull per (period, section). */
-async function loadPulls() {
+async function loadPulls(from: Date) {
   const rows = await prisma.gstReturnPull.findMany({ where: { returnType: 'GSTR1' }, orderBy: { createdAt: 'desc' } });
   const latest = new Map<string, (typeof rows)[number]>();
+  const first = periodKey(periodOf(from));
   for (const r of rows) {
+    if (periodKey(r.period) < first) continue; // months before the watch start are out of scope
     const k = `${r.period}|${r.section}`;
     if (!latest.has(k)) latest.set(k, r);
   }
@@ -178,15 +180,15 @@ async function loadPulls() {
 }
 
 /** Cached for a minute (cleared by any write; see lib/computeCache.ts) when asked about the present. */
-export function computeSalesCheck(now?: Date): ReturnType<typeof computeSalesCheckFresh> {
-  return isNow(now) ? cached('gst:sales', () => computeSalesCheckFresh(new Date())) : computeSalesCheckFresh(now);
+export function computeSalesCheck(now?: Date, opts: { from?: Date } = {}): ReturnType<typeof computeSalesCheckFresh> {
+  return isNow(now) && !opts.from ? cached('gst:sales', () => computeSalesCheckFresh(new Date())) : computeSalesCheckFresh(now, opts.from);
 }
 
-async function computeSalesCheckFresh(now = new Date()) {
-  const [cfg, dispatches, creditNotes, debitNotes, voids, health, pulls, firstIrn] = await Promise.all([
+async function computeSalesCheckFresh(now = new Date(), from: Date = GST_WATCH_FROM) {
+  const [cfg, dispatches, creditNotes, debitNotes, voids, health, pulls, firstIrn, before] = await Promise.all([
     getGstHubConfig(),
     prisma.saleDispatch.findMany({
-      where: { invoiceNumber: { not: null }, invoiceDate: { gte: GST_BILLS_START } },
+      where: { invoiceNumber: { not: null }, invoiceDate: { gte: from } },
       select: {
         id: true,
         invoiceNumber: true,
@@ -202,17 +204,23 @@ async function computeSalesCheckFresh(now = new Date()) {
       },
     }),
     prisma.creditNote.findMany({
-      where: { status: 'ISSUED', noteDate: { gte: GST_BILLS_START } },
+      where: { status: 'ISSUED', noteDate: { gte: from } },
       include: { party: { select: { name: true, gstin: true } }, saleDispatch: { select: { saleOrder: { select: { product: true } } } } },
     }),
     prisma.debitNote.findMany({
-      where: { status: 'ISSUED', noteDate: { gte: GST_BILLS_START } },
+      where: { status: 'ISSUED', noteDate: { gte: from } },
       include: { party: { select: { name: true, gstin: true } }, saleDispatch: { select: { saleOrder: { select: { product: true } } } } },
     }),
     prisma.voidInvoiceNumber.findMany(),
     prisma.gstSupplierHealth.findMany(),
-    loadPulls(),
+    loadPulls(from),
     prisma.saleDispatch.aggregate({ _min: { irnAckDate: true } }),
+    // Last number issued before the watch start, per series/FY: numbering is checked from the next one.
+    prisma.saleDispatch.groupBy({
+      by: ['invoiceSeries', 'invoiceFy'],
+      where: { invoiceSeq: { not: null }, invoiceDate: { lt: from } },
+      _max: { invoiceSeq: true },
+    }),
   ]);
 
   // E-invoicing started on RVP's first IRN; earlier invoices were always typed in.
@@ -357,8 +365,10 @@ async function computeSalesCheckFresh(now = new Date()) {
     const k = `${d.invoiceSeries}|${d.invoiceFy}`;
     seqs.set(k, (seqs.get(k) ?? new Set()).add(d.invoiceSeq));
   }
+  const startAfter = new Map(before.map((b) => [`${b.invoiceSeries}|${b.invoiceFy}`, b._max.invoiceSeq ?? 0]));
   for (const v of voids) {
     const k = `${v.invoiceSeries}|${v.invoiceFy}`;
+    if (v.invoiceSeq <= (startAfter.get(k) ?? 0)) continue; // withdrawn before the watch start
     voided.set(k, [...(voided.get(k) ?? []), v.invoiceSeq]);
     seqs.set(k, (seqs.get(k) ?? new Set()).add(v.invoiceSeq));
   }
@@ -366,9 +376,10 @@ async function computeSalesCheckFresh(now = new Date()) {
     const [series, fy] = k.split('|');
     const nums = [...set].sort((a, b) => a - b);
     const to = nums[nums.length - 1];
+    const start = (startAfter.get(k) ?? 0) + 1;
     const gaps: number[] = [];
-    for (let i = 1; i <= to; i++) if (!set.has(i)) gaps.push(i);
-    numbering.push({ series, fy, from: 1, to, issued: to, voided: (voided.get(k) ?? []).sort((a, b) => a - b), gaps });
+    for (let i = start; i <= to; i++) if (!set.has(i)) gaps.push(i);
+    numbering.push({ series, fy, from: start, to, issued: to - start + 1, voided: (voided.get(k) ?? []).sort((a, b) => a - b), gaps });
   }
   numbering.sort((a, b) => b.fy.localeCompare(a.fy) || a.series.localeCompare(b.series));
 

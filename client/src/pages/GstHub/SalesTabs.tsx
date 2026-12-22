@@ -84,7 +84,7 @@ export function SalesCheckTab({ sessionActive, goSettings }: { sessionActive: bo
 
   if (isLoading) return <div className="p-8 text-center text-sm text-muted-foreground">Loading…</div>;
   if (isError) return <Empty>{getErrorMessage(error)}</Empty>;
-  if (!data || data.periods.length === 0) return <Empty>No sale invoices since 1 Apr 2026.</Empty>;
+  if (!data || data.periods.length === 0) return <Empty>No sale invoices since 1 Nov 2026.</Empty>;
 
   const pulled = row?.pulled.B2B;
   const problems = inPeriod.filter(isProblem).length + extra.length;

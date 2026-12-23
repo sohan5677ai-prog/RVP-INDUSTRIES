@@ -36,6 +36,7 @@ import {
   validFy,
   type ReturnType_,
 } from '../services/gstCompliance.service.js';
+import { portalSummary, pullFiled3b } from '../services/gstPortalSummary.service.js';
 import { creditLost, gstr9Draft, lastDateToClaim, syncGstr9 } from '../services/gstYearEnd.service.js';
 import { STATUS_TEXT, buildGstr1, checkGstr1Upload, lastUpload, uploadGstr1 } from '../services/gstr1Upload.service.js';
 
@@ -243,6 +244,17 @@ router.get('/3b', handle(async (req, res) => { const p = periodOrPrevious(req.qu
 /** Portal 3B views (auto-calculated + saved), ~2 credits. */
 router.post('/sync-3b', handle(async (req, res) => { res.json(await sync3b(validPeriod(req.body?.period), await userName(req))); }));
 /** Cash and credit ledger balance, 1 credit. */
+/** 3B & Payment summary from the portal ledgers (filed returns), free: reads stored pulls. */
+router.get(
+  '/3b/portal-summary',
+  handle(async (req, res) => {
+    const fy = validFy(req.query.fy);
+    const period = req.query.period ? validPeriod(req.query.period) : null;
+    res.json(await cached(`gst:3bportal:${fy}:${period ?? 'ALL'}`, () => portalSummary(fy, period)));
+  }),
+);
+/** Filed GSTR-3B (RETSUM) for every filed month not read yet, 1 credit each. */
+router.post('/3b/pull-filed', handle(async (req, res) => { res.json(await pullFiled3b(validFy(req.body?.fy), await userName(req))); }));
 router.post('/ledger', handle(async (req, res) => { res.json(await syncLedger(validPeriod(req.body?.period), await userName(req))); }));
 /** Hand-typed table 5 values (nil-rated purchases billed outside the ERP). No portal call. */
 router.put(

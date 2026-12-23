@@ -16,6 +16,7 @@ import {
   type Heads,
 } from './gst3b.service.js';
 import { gstr9DueDate, yearEndRisks } from './gstYearEnd.service.js';
+import { ledgerPeriodResolver } from './gstPortalSummary.service.js';
 
 /**
  * GST Hub, phase D: compliance.
@@ -601,13 +602,15 @@ export async function ledgerCheck(fy: string, now = new Date()) {
   const itc = (itcPull?.payload as any)?.parsed as ParsedLedger | undefined;
   const tax = (taxPull?.payload as any)?.parsed as ParsedLedger | undefined;
 
+  // The liability ledger leaves the return period empty: tie its rows to the return by ARN.
+  const periodOfTxn = ledgerPeriodResolver(itc);
   const rows = months.map((p) => {
     const b = book.get(p) ?? { tax: 0, taxPaid: 0, itc: 0, itcUsed: 0 };
     const rep = range!.get(p);
     return {
       period: p,
       label: label(p),
-      tax: { books: r2(b.tax), report: total(rep.liability), portal: tax ? r2(sumBy(tax.txns, (t) => t.period === p && t.type === 'Dr')) : null },
+      tax: { books: r2(b.tax), report: total(rep.liability), portal: tax ? r2(sumBy(tax.txns, (t) => periodOfTxn(t) === p && t.type === 'Dr')) : null },
       credit: { books: r2(b.itc), report: total(rep.bookItc), portal: itc ? r2(sumBy(itc.txns, (t) => t.period === p && t.type === 'Cr' && !/opening/i.test(t.desc))) : null },
       paid: {
         booksCash: r2(b.taxPaid),

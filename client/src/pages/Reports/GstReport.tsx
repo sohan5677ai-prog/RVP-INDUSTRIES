@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { ExportColumn } from '@/lib/export';
+import { GstPortalSummary } from './GstPortalSummary';
 
 function prettyProduct(p: string): string {
   return p.toLowerCase().split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
@@ -31,6 +32,23 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
   const [month, setMonth] = useState<number | 'ALL'>('ALL');
 
   const period = useMemo(() => periodFor(fy, month), [fy, month]);
+  // Portal = the filed GSTR-3B returns (portal ledgers); Books = the ERP's own registers.
+  const [source, setSource] = useState<'PORTAL' | 'BOOKS'>('PORTAL');
+  const returnPeriod = month === 'ALL' ? null : `${String(((month + 3) % 12) + 1).padStart(2, '0')}${month <= 8 ? fy : fy + 1}`;
+  const sourceToggle = (
+    <div className="inline-flex rounded-lg border bg-card p-0.5 text-sm shadow-sm">
+      {(['PORTAL', 'BOOKS'] as const).map((k) => (
+        <button
+          key={k}
+          type="button"
+          onClick={() => setSource(k)}
+          className={'rounded-md px-3 py-1 font-medium transition-colors ' + (source === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
+        >
+          {k === 'PORTAL' ? 'As filed (portal)' : 'Books (ERP)'}
+        </button>
+      ))}
+    </div>
+  );
 
   const { data, isLoading } = useQuery({
     queryKey: ['gst-report', period.from, period.to],
@@ -92,6 +110,7 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
                     <span>GSTR-2B Reconciliation</span>
                   </Link>
                 </Button>
+                {sourceToggle}
                 <PeriodFilter fy={fy} month={month} onFyChange={setFy} onMonthChange={setMonth} />
               </div>
             )
@@ -100,7 +119,8 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">Output tax on sales and input tax credit on purchases - reconciled for your GSTR filing.</p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {sourceToggle}
             <PeriodFilter fy={fy} month={month} onFyChange={setFy} onMonthChange={setMonth} />
           </div>
         </div>
@@ -132,6 +152,10 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
             </div>
           </Card>
 
+          {source === 'PORTAL' ? (
+            <GstPortalSummary fyStart={fy} period={returnPeriod} />
+          ) : (
+          <>
           {/* Summary KPIs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <StatCard label="Output Tax (Sales)" value={rupees(sum.outputTax)} icon={ArrowUpRight} tone="rose"
@@ -178,7 +202,12 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
               </div>
             </div>
           </Card>
+          </>
+          )}
 
+          {source === 'PORTAL' && (
+            <h2 className="pt-2 text-sm font-bold uppercase tracking-wider text-muted-foreground">Registers from the books (ERP)</h2>
+          )}
           <Tabs defaultValue="output" className="space-y-4">
             <TabsList className="bg-card border shadow-sm">
               <TabsTrigger value="output" className="gap-2"><ArrowUpRight className="h-4 w-4" /> Output (Sales)</TabsTrigger>

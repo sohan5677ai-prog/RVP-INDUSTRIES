@@ -12,7 +12,8 @@ import { istCalendar, istMidnight } from '../lib/istDate.js';
  *   GSTR-2B   GET {base}/taxpayerapi/dec/v4.2/returns/gstr2b?action=GET2B&...&authtoken&ret_period&rtnprd
  *   GSTR-2A   GET {base}/taxpayerapi/dec/v2.0/returns/gstr2a?action=B2B&...&authtoken&ret_period
  *   Search    GET {base}/commonapi/v0.3/search?action=TP&aspid&password&gstin=<any>
- *   Track     GET {base}/taxpayerapi/dec/v0.3/returns?Action=RETTRACK&aspid&password&Gstin=<any>&fy=
+ *   Track own GET {base}/taxpayerapi/dec/v0.3/returns?action=RETTRACK&...&authtoken&fy=  (OTP session)
+ *   Track any GET {base}/commonapi/v1.0/returns?action=RETTRACK&aspid&password&gstin=<any>&fy=  (unverified)
  * (from TaxPro's onboarding mail and Released_API_List_20211108.xlsx).
  *
  * Every call is logged to GstApiCall so the credits spent are visible. There is
@@ -454,9 +455,17 @@ export const GstPortal = {
 
   /** RVP's own return filings for one FY ("2026-27"), from the portal's return tracker. */
   async trackOwnReturns(fy: string, userName?: string | null) {
-    const cfg = await getGstHubConfig();
-    const c = await resolveCreds(cfg);
-    return { mode: c.mode, data: await this.trackReturns(c.gstin, fy, userName) };
+    // The taxpayer-API return tracker refuses calls without the OTP session
+    // ("Missing GST mandatory parms Gstin and/or auth-token"), so it needs the
+    // same login as 2B/GSTR-1: own gstin + username + authtoken.
+    const { cfg, c, token } = await this.requireSession();
+    const json = await call(
+      cfg,
+      'RETTRACK',
+      `${c.base}/taxpayerapi/dec/v0.3/returns?${qs({ action: 'RETTRACK', ...authParams(c), authtoken: token, fy })}`,
+      { target: c.gstin, userName },
+    );
+    return { mode: c.mode, data: json?.data ?? json };
   },
 
   /** Registration details of any GSTIN. No OTP session needed. */
@@ -472,14 +481,21 @@ export const GstPortal = {
     return json?.data ?? json;
   },
 
-  /** Return filing history of any GSTIN for one FY ("2026-27"). No OTP session needed. */
+  /**
+   * Return filing history of any GSTIN for one FY ("2026-27"). Goes through the
+   * public common API (same family as Search Taxpayer), which needs no OTP
+   * session. The taxpayer-API tracker refuses without one ("Missing GST
+   * mandatory parms Gstin and/or auth-token"), so RVP's own GSTIN is routed to
+   * trackOwnReturns instead.
+   */
   async trackReturns(gstin: string, fy: string, userName?: string | null) {
     const cfg = await getGstHubConfig();
     const c = await resolveCreds(cfg);
+    if (gstin === c.gstin) return (await this.trackOwnReturns(fy, userName)).data;
     const json = await call(
       cfg,
       'RETTRACK',
-      `${c.base}/taxpayerapi/dec/v0.3/returns?${qs({ Action: 'RETTRACK', aspid: c.aspid, password: c.password, Gstin: gstin, fy })}`,
+      `${c.base}/commonapi/v1.0/returns?${qs({ action: 'RETTRACK', aspid: c.aspid, password: c.password, gstin, fy })}`,
       { target: gstin, userName },
     );
     return json?.data ?? json;

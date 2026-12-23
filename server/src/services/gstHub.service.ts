@@ -376,8 +376,11 @@ async function computeBillsFresh(now = new Date()) {
   }
 
   // 2B invoices with no bill in the ERP: credit RVP could claim but hasn't booked.
+  // Only from the watch window on: months before November 2026 were settled
+  // outside the ERP, so their 2B lines are noise here.
+  const watchKey = periodKey(GST_WATCH_PERIOD);
   const unbooked = portal.docs
-    .filter((d) => d.source === '2B' && !used.has(d.id))
+    .filter((d) => d.source === '2B' && !used.has(d.id) && periodKey(d.period) >= watchKey)
     .map((d) => ({
       id: d.id,
       period: d.period,

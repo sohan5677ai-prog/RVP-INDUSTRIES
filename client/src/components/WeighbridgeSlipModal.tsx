@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { withMediaToken } from '@/lib/mediaToken';
 import { SERVER_ORIGIN } from '@/lib/apiBase';
 import { useMediaToken } from '@/lib/useMediaToken';
+import { signatureArtForPrint, signatureUrl, stampUrl, useSignatureArt } from '@/lib/signatureAssets';
 import { toast } from 'sonner';
 import { toJpeg } from 'html-to-image';
 import { isVehicleExempt } from '@/lib/calc';
@@ -372,19 +373,21 @@ export function renderTicketPrintHtml(
 
     <!-- Official RVP Industries Stamp & Authorised Signatory in Signature Cell -->
     <div style="position: absolute; top: 124.5mm; left: 157mm; width: 48mm; height: 12.5mm; display: flex; align-items: center; justify-content: center; overflow: visible; pointer-events: none;">
-      <img src="/company-stamp.png" alt="RVP Stamp" style="height: 13.5mm; max-width: 44mm; object-fit: contain; mix-blend-mode: multiply;" crossorigin="anonymous" />
-      <img src="/authorised-sign.png" alt="Authorised Sign" style="position: absolute; bottom: 0.5mm; height: 7.5mm; max-width: 32mm; object-fit: contain; mix-blend-mode: multiply;" crossorigin="anonymous" />
+      <img src="${stampUrl()}" alt="RVP Stamp" style="height: 13.5mm; max-width: 44mm; object-fit: contain; mix-blend-mode: multiply;" crossorigin="anonymous" />
+      <img src="${signatureUrl()}" alt="Authorised Sign" style="position: absolute; bottom: 0.5mm; height: 7.5mm; max-width: 32mm; object-fit: contain; mix-blend-mode: multiply;" crossorigin="anonymous" />
     </div>
   </div>
 </body>
 </html>`;
 }
 
-export function triggerDirectPrint(
+export async function triggerDirectPrint(
   ticket: WeighbridgeTicket,
   calibration?: PrinterCalibration,
   snapshots?: { cam1?: string; cam2?: string } | null
 ): Promise<boolean> {
+  // The slip carries the stamp, so wait for it (instant once loaded).
+  await signatureArtForPrint();
   return new Promise((resolve) => {
     try {
       const savedCalib = calibration || (() => {
@@ -480,6 +483,7 @@ export async function triggerSilentLocalPrint(
       return { offsetXmm: 0, offsetYmm: 0, printMode: 'stationery' as const };
     })();
 
+    await signatureArtForPrint();
     const html = renderTicketPrintHtml(ticket, savedCalib, snapshots);
 
     const ctrl = new AbortController();
@@ -513,6 +517,7 @@ export async function captureKataSlipImage(
   snapshots?: { cam1?: string; cam2?: string } | null
 ): Promise<string | null> {
   try {
+    await signatureArtForPrint();
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
     iframe.style.left = '-9999px';
@@ -572,6 +577,7 @@ export default function WeighbridgeSlipModal({
   // Makes sure a media capability token exists and re-renders once it lands,
   // so the camera <img> URLs built below carry it.
   useMediaToken();
+  useSignatureArt();
 
   const [calibration, setCalibration] = useState<PrinterCalibration>(() => {
     try {
@@ -1303,12 +1309,12 @@ export default function WeighbridgeSlipModal({
               {/* 13. Signature with RVP INDUSTRIES STAMP */}
               <div className="absolute top-[125mm] left-[157mm] w-[48mm] h-[12mm] flex items-center justify-center pointer-events-none overflow-visible">
                 <img
-                  src="/company-stamp.png"
+                  src={stampUrl()}
                   alt="RVP Industries Stamp"
                   className="h-[13.5mm] max-w-[44mm] object-contain mix-blend-multiply opacity-95"
                 />
                 <img
-                  src="/authorised-sign.png"
+                  src={signatureUrl()}
                   alt="Authorised Signatory"
                   className="absolute h-[7.5mm] max-w-[32mm] object-contain mix-blend-multiply opacity-90 bottom-[0.5mm]"
                 />

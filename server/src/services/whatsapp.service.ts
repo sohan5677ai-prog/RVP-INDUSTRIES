@@ -1,3 +1,4 @@
+import { MILL_LOCATION } from '../lib/millLocation.js';
 import type { WaLanguage } from '@prisma/client';
 export type { WaLanguage };
 import { prisma } from '../lib/prisma.js';
@@ -1139,7 +1140,7 @@ export function sendWeighbridgeDriverUnloadedSlip(args: {
   const gross = args.firstWeightKg != null ? `${args.firstWeightKg.toLocaleString('en-IN')} kg` : '-';
   const tare = args.secondWeightKg != null ? `${args.secondWeightKg.toLocaleString('en-IN')} kg` : '-';
   const net = args.netWeightKg != null ? `${args.netWeightKg.toLocaleString('en-IN')} kg` : '-';
-  const location = args.location?.trim() || 'RVP Plant, Tadipatri';
+  const location = args.location?.trim() || MILL_LOCATION;
   const lang = args.language || 'TE'; // Default to Telugu for local drivers
 
   return sendWhatsAppTemplate({
@@ -1161,8 +1162,8 @@ export function sendWeighbridgeDriverUnloadedSlip(args: {
   });
 }
 
-export const DEFAULT_KATA_SLIP_IMAGE_URL =
-  'https://raw.githubusercontent.com/sohan5677ai-prog/RVP-INDUSTRIES/main/client/public/kata-ganesha.jpg';
+/** Our own site, not GitHub: a raw GitHub link dies once the repository is private. */
+export const DEFAULT_KATA_SLIP_IMAGE_URL = 'https://www.rvpindustries.co.in/kata-ganesha.jpg';
 
 export function sendWeighbridgePaidSlip(args: {
   to: string;
@@ -1205,7 +1206,7 @@ export function sendWeighbridgePaidSlip(args: {
     ticketId: args.ticketId,
     ticketNo: args.ticketNo,
     vehicleNumber: args.vehicleNumber,
-    location: args.location || 'RVP Plant, Tadipatri',
+    location: args.location || MILL_LOCATION,
     firstWeightKg: args.firstWeightKg,
     secondWeightKg: args.secondWeightKg,
     netWeightKg: args.netWeightKg,
@@ -1217,7 +1218,7 @@ export function sendWeighbridgePaidSlip(args: {
     // Fallback: If template was not delivered or rejected by provider, send a session WhatsApp text with slip details
     logger.warn(`[whatsapp] DRIVER_UNLOADED_KATA template send was not delivered for ticket #${args.ticketNo}, sending session text fallback`);
     const feeText = args.amount > 0 ? `Kata Charge: ₹${args.amount.toLocaleString('en-IN')}` : 'Free / KNM Vehicle';
-    const text = `⚖️ *RVP Industries — Weighbridge Slip #${fmtTicketNo}*\nVehicle: *${args.vehicleNumber}*\nNet Weight: *${args.netWeightKg.toLocaleString('en-IN')} kg*\n${feeText}\nLocation: *${args.location || 'RVP Plant, Tadipatri'}*\n\n📄 Download Official Signed Kata Slip:\n${args.slipUrl}\n\n— *RVP Industries*`;
+    const text = `⚖️ *RVP Industries — Weighbridge Slip #${fmtTicketNo}*\nVehicle: *${args.vehicleNumber}*\nNet Weight: *${args.netWeightKg.toLocaleString('en-IN')} kg*\n${feeText}\nLocation: *${args.location || MILL_LOCATION}*\n\n📄 Download Official Signed Kata Slip:\n${args.slipUrl}\n\n— *RVP Industries*`;
     return sendSessionTextMessage({
       to: args.to,
       text,

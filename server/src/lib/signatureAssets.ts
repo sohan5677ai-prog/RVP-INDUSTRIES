@@ -5,27 +5,40 @@ import { fileURLToPath } from 'node:url';
 /* -------------------------------------------------------------------------- */
 /* Authorised-signature artwork for the PDFKit-drawn documents                 */
 /*                                                                            */
-/* Master copies live in client/public (the browser-printed documents load     */
-/* them by URL); `npm run sync:signature` mirrors them here so the downloaded  */
-/* PDF and the printed page carry the same mark.                              */
+/* The only copies live in server/src/private-assets. The browser-printed      */
+/* documents fetch the same files from GET /api/signature-art, signed in only, */
+/* so the PDF and the printed page carry the same mark.                       */
 /*                                                                            */
-/* The path resolves to server/src/assets from both src/lib (tsx, dev) and     */
+/* The path resolves the same from both src/lib (tsx, dev) and     */
 /* dist/lib (tsc output, Render), so the PNGs are never copied by the build.   */
 /* -------------------------------------------------------------------------- */
 
-const ASSET_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/assets');
+/** Outside src/assets on purpose: that folder is served publicly at /api/assets. */
+const PRIVATE_ASSET_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/private-assets');
 
 let cache: { sign: Buffer | null; stamp: Buffer | null } | undefined;
 
 function read(name: string): Buffer | null {
   try {
-    return fs.readFileSync(path.join(ASSET_DIR, name));
+    return fs.readFileSync(path.join(PRIVATE_ASSET_DIR, name));
   } catch {
     return null;
   }
 }
 
 /** Both PNGs, or nulls when the artwork has not been installed yet. */
+/**
+ * Artwork for browser-printed documents, as data URLs. Never public: a stamp
+ * and signature anyone can download is a forged document waiting to happen.
+ */
+export function signatureArt() {
+  const url = (name: string) => {
+    const buf = read(name);
+    return buf ? `data:image/png;base64,${buf.toString('base64')}` : null;
+  };
+  return { sign: url('authorised-sign.png'), stamp: url('company-stamp.png'), suryaSign: url('surya-sign.png') };
+}
+
 export function signatureAssets(): { sign: Buffer | null; stamp: Buffer | null } {
   if (!cache) cache = { sign: read('authorised-sign.png'), stamp: read('company-stamp.png') };
   return cache;

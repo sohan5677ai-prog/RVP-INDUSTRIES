@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { CompanyProfile } from '@/lib/types';
-import { signatureUrl, stampUrl } from '@/lib/signatureAssets';
+import { signatureUrl, stampUrl, useSignatureArt } from '@/lib/signatureAssets';
 
 interface AuthorisedSignatureProps {
   /** Rendered as "for <companyName>" above the mark. Omit to drop the line. */
@@ -37,6 +37,7 @@ export default function AuthorisedSignature({
   className,
   style,
 }: AuthorisedSignatureProps) {
+  useSignatureArt();
   const { data: company } = useQuery({
     queryKey: ['company'],
     queryFn: () => api<CompanyProfile>('/settings/company'),

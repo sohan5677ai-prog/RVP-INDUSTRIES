@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { api, getToken } from './api';
 import { clearSession, isTrustedDevice, setSession } from './apiBase';
 import { clearMediaToken, ensureMediaToken } from './mediaToken';
+import { clearSignatureArt, ensureSignatureArt } from './signatureAssets';
 import { getDeviceId } from './device';
 import { startIdleWatch, markActivity } from './idle';
 import type { User } from './types';
@@ -73,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         clearSession();
         clearMediaToken();
+    clearSignatureArt();
       })
       .finally(() => setLoading(false));
   }, []);
@@ -130,6 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The media capability token is only re-mintable while signed in, and it
     // must not outlive the session in localStorage.
     clearMediaToken();
+    clearSignatureArt();
     setPaused(false);
     setUser(null);
   }, []);
@@ -158,6 +161,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('auth:unauthorized', onUnauthorized);
   }, []);
 
+  // Ready before anyone prints: documents are built in one go and cannot wait.
+  useEffect(() => {
+    if (user && !paused) void ensureSignatureArt();
+  }, [user, paused]);
+
   // Idle sign-out, armed only while someone is signed in. A remembered device
   // pauses instead: no password next time, and no traffic while it waits.
   useEffect(() => {
@@ -167,6 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (isTrustedDevice()) {
           // Drops the scale stream, which lives outside the protected routes.
           clearMediaToken();
+    clearSignatureArt();
           setPaused(true);
           return;
         }

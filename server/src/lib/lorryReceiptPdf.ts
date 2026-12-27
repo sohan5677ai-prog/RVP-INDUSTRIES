@@ -75,11 +75,12 @@ export interface LorryReceiptPdfData {
 /* an empty masthead.                                                          */
 /* -------------------------------------------------------------------------- */
 const ASSET_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/assets');
+const PRIVATE_ASSET_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/private-assets');
 let assetCache: { ganesha: Buffer | null; balaji: Buffer | null; suryaSign: Buffer | null; shiva: Buffer | null } | undefined;
 function masthead(): { ganesha: Buffer | null; balaji: Buffer | null; suryaSign: Buffer | null; shiva: Buffer | null } {
-  const read = (name: string) => {
+  const read = (name: string, dir = ASSET_DIR) => {
     try {
-      return fs.readFileSync(path.join(ASSET_DIR, name));
+      return fs.readFileSync(path.join(dir, name));
     } catch {
       return null;
     }
@@ -88,7 +89,7 @@ function masthead(): { ganesha: Buffer | null; balaji: Buffer | null; suryaSign:
     assetCache = {
       ganesha: read('ganesha.png'),
       balaji: read('balaji.png'),
-      suryaSign: read('surya-sign.png'),
+      suryaSign: read('surya-sign.png', PRIVATE_ASSET_DIR),
       shiva: read('shiva.png'),
     };
   }

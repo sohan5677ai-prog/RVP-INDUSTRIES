@@ -5,6 +5,7 @@ import multer from 'multer';
 import { requireAuth } from '../middleware/auth.js';
 import fileRoutes from './file.routes.js';
 import securityRoutes from './security.routes.js';
+import { signatureArt } from '../lib/signatureAssets.js';
 import { requireMediaRead } from '../middleware/mediaAuth.js';
 import { enforceRoutePermissions } from '../middleware/routePermission.js';
 import { isOriginAllowed, originPolicyFromEnv } from '../lib/corsOrigin.js';
@@ -86,7 +87,8 @@ router.use('/auth', authRoutes);
 // Public maintenance status endpoint for polling, unauthenticated screens & pre-login checks
 router.get('/system/maintenance/status', asyncHandler(getMaintenanceStatusHandler));
 
-// Static assets (logos, stamps, signatures). Company branding rather than
+// Static assets (logos and mastheads only - the stamp and signatures live in
+// src/private-assets, behind GET /signature-art). Company branding rather than
 // business data, so the files stay public - but the wildcard ACAO is narrowed
 // to the configured client origins, so only our own pages can read them
 // cross-origin.
@@ -184,6 +186,7 @@ router.use((req, _res, next) => {
     req.path === '/parties' ||
     req.path === '/company-profile' ||
     req.path === '/settings/company' ||
+    req.path === '/signature-art' ||
     req.path === '/gps/arrivals' ||
     req.path.startsWith('/gps/arrivals')
   );
@@ -202,6 +205,14 @@ router.use((req, _res, next) => {
 // a session, so switching to deny-by-default blind would have stopped someone
 // mid-shift.
 router.use(enforceRoutePermissions);
+
+// Company stamp and signatures for documents printed in the browser. Signed-in
+// callers only, and cached privately for a day so it costs little bandwidth.
+router.get('/signature-art', (_req, res) => {
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.setHeader('Vary', 'Authorization');
+  res.json(signatureArt());
+});
 
 // Developer Maintenance Gate: when maintenance mode is active, non-developers
 // receive HTTP 503 with the live countdown and developer message. The DEVELOPER role bypasses.

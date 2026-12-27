@@ -7,6 +7,7 @@ import { logger } from './logger.js';
 import { readStoredFile, isStoredFile } from './storageRead.js';
 
 const ASSET_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/assets');
+const PRIVATE_ASSET_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/private-assets');
 
 let ganeshaImgBuffer: Buffer | null = null;
 try {
@@ -19,12 +20,12 @@ try {
 
 let stampImgBuffer: Buffer | null = null;
 try {
-  stampImgBuffer = fs.readFileSync(path.join(ASSET_DIR, 'company-stamp.png'));
+  stampImgBuffer = fs.readFileSync(path.join(PRIVATE_ASSET_DIR, 'company-stamp.png'));
 } catch {}
 
 let signImgBuffer: Buffer | null = null;
 try {
-  signImgBuffer = fs.readFileSync(path.join(ASSET_DIR, 'authorised-sign.png'));
+  signImgBuffer = fs.readFileSync(path.join(PRIVATE_ASSET_DIR, 'authorised-sign.png'));
 } catch {}
 
 export interface SlipTicketData {

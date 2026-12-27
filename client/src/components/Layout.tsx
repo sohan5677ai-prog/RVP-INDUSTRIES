@@ -1,4 +1,5 @@
 import { useState, useEffect, Suspense } from 'react';
+import PageDataGate from '@/components/PageDataGate';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Home,
@@ -513,9 +514,11 @@ export default function Layout() {
 
         <main className="flex-1 overflow-auto premium-bg">
           <div className="mx-auto max-w-7xl px-8 py-8 animate-fade-in">
-            <Suspense fallback={<PageLoader />}>
-              <Outlet />
-            </Suspense>
+            <PageDataGate>
+              <Suspense fallback={<PageLoader />}>
+                <Outlet />
+              </Suspense>
+            </PageDataGate>
           </div>
         </main>
       </div>

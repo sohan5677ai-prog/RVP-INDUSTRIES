@@ -1,3 +1,4 @@
+import { HttpError } from '../lib/httpError.js';
 import { prisma } from '../lib/prisma.js';
 import { purchaseGst, PURCHASE_GST_PCT } from '../lib/calc.js';
 import { TaxproService } from './taxpro.service.js';
@@ -343,6 +344,11 @@ export class Gstr2bReconciliationService {
   public static async syncFromTaxPro(period: string, mode: 'live' | 'sandbox' = 'sandbox') {
     const res = await TaxproService.fetchGstr2b(period, mode);
     const parsed = this.parseGstr2bJson(res.data);
+    // An API import outranks an uploaded JSON, so saving an empty one would hide
+    // the uploaded bills and report every purchase as missing from GSTR-2B.
+    if (parsed.entries.length === 0) {
+      throw new HttpError(422, res.message || `TaxPro returned no GSTR-2B entries for ${period}. Nothing was changed.`);
+    }
     const effectivePeriod = parsed.period || period;
     const saveResult = await this.saveGstr2bImport(effectivePeriod, 'TAXPRO_API', parsed.entries);
     return {

@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { Prisma, type Party, type PriceType, type SaleStatus } from '@prisma/client';
 import { HttpError } from '../lib/httpError.js';
+import { assertNotDuplicateReceipt } from '../lib/receiptDuplicate.js';
 import {
   createSaleOrderSchema,
   listSaleOrdersSchema,
@@ -1561,6 +1562,15 @@ export async function markDispatchPaid(req: Request, res: Response) {
   const updated = await prisma.$transaction(async (tx) => {
     // 1. Create Receipt if amount > 0
     if (data.amount > 0) {
+      await assertNotDuplicateReceipt(tx, {
+        type: 'BUYER',
+        date: data.date,
+        amount: data.amount,
+        partyId: buyer.id,
+        saleDispatchId: dispatch.id,
+        payer: null,
+        reference: null,
+      });
       const createdReceipt = await tx.receipt.create({
         data: {
           date: data.date,

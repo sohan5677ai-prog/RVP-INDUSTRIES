@@ -277,8 +277,11 @@ function generateSlipHtml(ticket) {
 
   const getAssetUri = (filename, mime) => {
     try {
-      const p = path.resolve(SCRIPT_DIR, '../client/public', filename);
-      if (fs.existsSync(p)) {
+      // The stamp and signature are kept out of client/public, which is on the web.
+      const p = ['../client/public', '../server/src/private-assets']
+        .map((dir) => path.resolve(SCRIPT_DIR, dir, filename))
+        .find((candidate) => fs.existsSync(candidate));
+      if (p) {
         const b64 = fs.readFileSync(p).toString('base64');
         return `data:${mime};base64,${b64}`;
       }

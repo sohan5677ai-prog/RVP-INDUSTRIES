@@ -1,6 +1,6 @@
-# Signature, logo & masthead artwork (server copy)
+# Logo & masthead artwork (server copy)
 
-`rvp-logo-dark.png`, `authorised-sign.png`, `company-stamp.png`, `ganesha.png`
+`rvp-logo-dark.png`, `ganesha.png`
 and `balaji.png` are mirrored here from `client/public` by
 `npm run sync:signature` (run from the repo root).
 
@@ -13,6 +13,8 @@ statement, sales dues, brokerage statement and purchase verification
 statement. The browser-printed twins of those documents load the same artwork
 by URL as `rvp-logo-dark.webp`, so the two copies of a document match.
 
+This folder is public (`/api/assets`). The stamp and signatures live in
+`server/src/private-assets` instead - never put them here or in `client/public`.
 The signature/stamp pair is read at runtime by `server/src/lib/signatureAssets.ts`
 and stamped onto the PDFKit documents - the tax invoice and the purchase
 verification statement. `ganesha.png`/`balaji.png` are read by

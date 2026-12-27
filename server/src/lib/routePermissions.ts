@@ -52,6 +52,7 @@ export const ROUTE_RULES: readonly RouteRule[] = [
   // documentation and audit-script coverage rather than the thing that lets it
   // through: the signed token in the URL is the authorization. See
   // controllers/file.controller.ts.
+  { methods: READ, path: '/signature-art', permission: 'settings.view', note: 'same as the company profile printed beside it' },
   { methods: READ, path: '/files/*', permission: null, note: 'signed expiring token in the URL' },
   { methods: READ, path: '/parties/*/bank', permission: 'master.party.bank.view' },
   { methods: READ, path: '/parties/*', permission: 'master.party.view' },

@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import type { Prisma, WaLanguage } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
+import { assertNotDuplicateReceipt } from '../lib/receiptDuplicate.js';
 import { createReceiptSchema, listReceiptsSchema, updateReceiptSchema } from '../schemas/receipt.schema.js';
 import { LedgerService } from '../services/ledger.service.js';
 import { extractTransactionData } from '../lib/gemini.js';
@@ -108,6 +109,19 @@ export async function createReceipt(req: Request, res: Response) {
   }
 
   const receipts = await prisma.$transaction(async (tx) => {
+    // Double-click guard. For a split collection the first invoice's row stands
+    // for the whole set, since the set is written in one transaction.
+    const first = allocations[0];
+    await assertNotDuplicateReceipt(tx, {
+      type: data.type,
+      date: data.date,
+      amount: first ? first.amount : data.amount,
+      partyId: data.partyId ?? null,
+      saleDispatchId: first ? first.saleDispatchId : data.saleDispatchId ?? null,
+      payer: data.payer ?? null,
+      reference: data.reference ?? null,
+    });
+
     if (data.partyId) {
       const party = await tx.party.findUnique({ where: { id: data.partyId } });
       if (!party) throw new HttpError(404, 'Party not found');

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
+import { suryaSignUrl, useSignatureArt } from '@/lib/signatureAssets';
 import { productDescription } from '@/lib/productNames';
 
 /* -------------------------------------------------------------------------- */
@@ -37,7 +38,8 @@ interface TransportProfile {
   rightLogo: string;
   titleColor: string;
   signTitle: string;
-  signImage?: string;
+  /** Has a scanned signature (fetched signed-in, see lib/signatureAssets). */
+  signed?: boolean;
 }
 
 const TRANSPORT_PROFILES: Record<TransportTemplate, TransportProfile> = {
@@ -57,7 +59,7 @@ const TRANSPORT_PROFILES: Record<TransportTemplate, TransportProfile> = {
     rightLogo: '/balaji.png',
     titleColor: '#1a4a99',
     signTitle: 'For Surya Road Lines',
-    signImage: '/surya-sign.png',
+    signed: true,
   },
   SHIVA: {
     key: 'SHIVA',
@@ -108,6 +110,7 @@ function bagsFor(weightKg: number, kgPerBag: number): string {
 }
 
 export default function LorryReceiptView() {
+  useSignatureArt();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -759,9 +762,9 @@ export default function LorryReceiptView() {
                 <div className="w-[30%] pt-1 text-[11px]">
                   <div className="text-right font-bold">{activeProfile.signTitle}</div>
                   <div className="relative mt-1 h-6">
-                    {activeProfile.signImage && (
+                    {activeProfile.signed && (
                       <img
-                        src={activeProfile.signImage}
+                        src={suryaSignUrl()}
                         alt=""
                         aria-hidden
                         className="absolute bottom-0 right-1 h-full w-auto object-contain"

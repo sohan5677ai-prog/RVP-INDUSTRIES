@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { logger } from '../lib/logger.js';
+import { HttpError } from '../lib/httpError.js';
 import { prisma } from '../lib/prisma.js';
 import { getCompanyProfileRow } from '../controllers/settings.controller.js';
 import { istParts, parseIstDateInput } from '../lib/istDate.js';
@@ -214,6 +215,22 @@ export class TaxproService {
         : `NIC refused the cancellation (${err?.message}) and its live status could not be read. ` +
           `The E-Way Bill has been marked cancelled in the ERP - please confirm on ewaybillgst.gov.in.`,
     };
+  }
+
+  /**
+   * Whether to answer with made-up data. Only ever true inside the test suite.
+   *
+   * Missing credentials used to produce a random IRN / E-Way Bill number marked
+   * as a success, which was then saved and printed as if the government had
+   * issued it. Outside tests that is now a refusal with the reason.
+   */
+  private static simulating(config: TaxproConfig): boolean {
+    if (!this.credsMissing(config)) return false;
+    if (process.env.NODE_ENV === 'test') return true;
+    throw new HttpError(
+      400,
+      'TaxPro is not fully set up, so nothing was sent to the government portal. Fill in the TaxPro details under Settings -> TaxPro GSP and try again.',
+    );
   }
 
   private static credsMissing(config: TaxproConfig): boolean {
@@ -823,12 +840,11 @@ export class TaxproService {
 
   /**
    * Authenticates and generates an E-Invoice (IRN) via TaxPro GSP.
-   * If credentials are missing, returns a simulated response so the ERP flow
-   * still works in a dev/unconfigured environment.
+   * Refuses when credentials are missing (see simulating()).
    */
   public static async generateIRN(dispatchId: string) {
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const payload = await this.prepareEInvoicePayload(dispatchId);
 
@@ -878,7 +894,7 @@ export class TaxproService {
     if (!dispatch || !dispatch.irn) throw new Error('IRN not found on dispatch');
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const payload = {
       Irn: dispatch.irn,
@@ -1087,7 +1103,7 @@ export class TaxproService {
    */
   public static async generateNoteIRN(noteId: string, kind: 'CREDIT' | 'DEBIT') {
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const payload = await this.prepareNoteEInvoicePayload(noteId, kind);
 
@@ -1144,7 +1160,7 @@ export class TaxproService {
     if (!note || !note.irn) throw new Error(`IRN not found on ${kind === 'CREDIT' ? 'credit' : 'debit'} note`);
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const payload = {
       Irn: note.irn,
@@ -1200,7 +1216,7 @@ export class TaxproService {
     if (!dispatch || !dispatch.irn) throw new Error('E-Invoice IRN must be generated before E-Way Bill');
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     // NIC enforces exact min/max lengths on the transporter/document fields and
     // does NOT treat an empty string as "not supplied" (error 5002). So we build
@@ -1623,7 +1639,7 @@ export class TaxproService {
     if (!dispatch || !dispatch.ewbNumber) throw new Error('E-Way Bill number not found on dispatch');
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const payload = {
       ewbNo: Number(dispatch.ewbNumber),
@@ -1686,7 +1702,7 @@ export class TaxproService {
     if (dispatch.ewbStatus === 'CANCELLED') throw new Error('Cannot update vehicle on a cancelled E-Way Bill');
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const payload: Record<string, any> = {
       ewbNo: Number(dispatch.ewbNumber),
@@ -1762,7 +1778,7 @@ export class TaxproService {
     if (dispatch.ewbStatus === 'CANCELLED') throw new Error('Cannot extend validity on a cancelled E-Way Bill');
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const payload: Record<string, any> = {
       ewbNo: Number(dispatch.ewbNumber),
@@ -1842,7 +1858,7 @@ export class TaxproService {
     if (challan.ewbStatus === 'CANCELLED') throw new Error('Cannot extend validity on a cancelled E-Way Bill');
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const payload: Record<string, any> = {
       ewbNo: Number(challan.ewbNumber),
@@ -1863,7 +1879,7 @@ export class TaxproService {
     if (params.transDocNo) payload.transDocNo = params.transDocNo;
     if (params.transDocDate) payload.transDocDate = this.formatNICDate(new Date(params.transDocDate));
 
-    if (isMock || company.taxproSandbox) {
+    if (isMock) {
       const newValid = new Date();
       newValid.setDate(newValid.getDate() + Math.max(1, Math.ceil(params.remainingDistance / 100)));
       await prisma.deliveryChallan.update({
@@ -1873,7 +1889,7 @@ export class TaxproService {
       return {
         success: true,
         newValidUpto: newValid,
-        message: 'Simulated validity extension successful (sandbox mode)',
+        message: 'Simulated validity extension successful (credentials not configured)',
       };
     }
 
@@ -1909,7 +1925,7 @@ export class TaxproService {
    */
   public static async getLiveEwayBill(ewbNo: string) {
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     if (isMock) {
       return {
@@ -1948,7 +1964,7 @@ export class TaxproService {
    */
   public static async getLiveIRN(irn: string) {
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     if (isMock) {
       return {
@@ -2008,7 +2024,7 @@ export class TaxproService {
    */
   public static async getTransporterDetails(trnNo: string) {
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     if (isMock) {
       return {
@@ -2049,7 +2065,7 @@ export class TaxproService {
    */
   public static async getInwardEwayBills(dateStr?: string) {
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
     const yesterday = this.formatNICDate(new Date(Date.now() - 24 * 60 * 60 * 1000));
     const queryDate = dateStr ? parseIstDateInput(dateStr) : new Date(Date.now() - 24 * 60 * 60 * 1000);
     if (!queryDate) throw new Error(`"${dateStr}" is not a valid date. Use DD/MM/YYYY.`);
@@ -2107,7 +2123,7 @@ export class TaxproService {
    */
   public static async rejectEwayBill(ewbNo: string) {
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     if (isMock) {
       return { success: true, message: `Simulated rejection of EWB ${ewbNo}` };
@@ -2148,7 +2164,7 @@ export class TaxproService {
     }
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     if (isMock) {
       const mockResult = {
@@ -2182,13 +2198,14 @@ export class TaxproService {
       });
 
       const data = this.parseData(json?.Data ?? json?.data) || json || {};
-      const statusStr = (data.status || data.Status || data.sts || 'ACT').toUpperCase();
+      const statusStr = String(data.status || data.Status || data.sts || '').toUpperCase();
       const result = {
         success: true,
         gstin: rawGstin,
         legalName: data.legalName || data.lgnm || data.tradeNam || data.TradeName || '',
         tradeName: data.tradeName || data.tradeNam || data.lgnm || data.legalName || '',
-        status: statusStr.startsWith('ACT') ? 'ACT' : 'CNL',
+        // No status in the answer is not the same as active.
+        status: !statusStr ? 'UNKNOWN' : statusStr.startsWith('ACT') ? 'ACT' : 'CNL',
         taxpayerType: data.taxpayerType || data.dty || 'Regular',
         address1: [data.bno, data.bnm, data.st].filter(Boolean).join(', ') || data.address1 || data.addrBnm || '',
         address2: data.loc || data.address2 || '',
@@ -2203,22 +2220,6 @@ export class TaxproService {
       return result;
     } catch (err: any) {
       logger.error('TaxPro GSTIN Lookup Error:', err);
-      if (company.taxproSandbox) {
-        return {
-          success: true,
-          gstin: rawGstin,
-          legalName: `Party (${rawGstin})`,
-          tradeName: `Party (${rawGstin})`,
-          status: 'ACT',
-          taxpayerType: 'Regular',
-          address1: 'Main Market Road',
-          address2: '',
-          place: 'City',
-          pincode: '517247',
-          stateCode: parseInt(rawGstin.slice(0, 2), 10) || 37,
-          message: 'Sandbox fallback GSTIN lookup result',
-        };
-      }
       throw new Error(`TaxPro GSP Error: ${err.message}`);
     }
   }
@@ -2240,9 +2241,9 @@ export class TaxproService {
     }
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
-    if (isMock || company.taxproSandbox) {
+    if (isMock) {
       const currentYear = new Date().getFullYear();
       const periods = ['08', '07', '06', '05', '04', '03'];
       const filings: any[] = [];
@@ -2366,7 +2367,7 @@ export class TaxproService {
    */
   public static async cancelEwbNumber(ewbNo: string | number, cancelReason: string, cancelRemarks: string) {
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const payload = {
       ewbNo: Number(ewbNo),
@@ -2430,7 +2431,7 @@ export class TaxproService {
     }
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const vehNo = params.vehicleNo.toUpperCase().replace(/\s+/g, '');
     const payload = {
@@ -2533,7 +2534,7 @@ export class TaxproService {
     }
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const vehNo = (transportDetails.vehicleNumber || challan.vehicleNumber || '').toUpperCase().replace(/\s+/g, '');
     const transMode = transportDetails.transMode || challan.transMode || '1';
@@ -2738,7 +2739,7 @@ export class TaxproService {
     }
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const party = stockIn.purchaseOrder.party;
     const vehNo = (transportDetails.vehicleNumber || stockIn.lorryNumber || '').toUpperCase().replace(/\s+/g, '');
@@ -2935,7 +2936,7 @@ export class TaxproService {
     }
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     const vehNo = (transportDetails.vehicleNumber || bill.vehicleNumber || '').toUpperCase().replace(/\s+/g, '');
     const transMode = transportDetails.transMode || bill.transMode || '1';
@@ -3213,7 +3214,7 @@ export class TaxproService {
     }
 
     const company = await getCompanyProfileRow();
-    const isMock = this.credsMissing(company);
+    const isMock = this.simulating(company);
 
     if (isMock) {
       const suppliers = await prisma.party.findMany({
@@ -3297,8 +3298,8 @@ export class TaxproService {
             : [];
 
           if (items.length > 0) {
-            b2b = items.map((item: any) => ({
-              ctin: item.genGstin || item.fromGstin || item.ctin || '37AAAPL1234F1Z1',
+            b2b = items.filter((item: any) => item.genGstin || item.fromGstin || item.ctin).map((item: any) => ({
+              ctin: item.genGstin || item.fromGstin || item.ctin,
               trdnm: item.fromTrdName || item.fromTradeName || item.trdnm || '',
               inv: [
                 {
@@ -3332,7 +3333,10 @@ export class TaxproService {
           }
         } catch (apiErr: any) {
           logger.warn(`TaxPro direct GSTR-2B API unavailable or unconfigured: ${apiErr.message}`);
-          message = `Notice: To protect your TaxPro credits, we recommend downloading your official GSTR-2B JSON file from gst.gov.in (free, 0 credits) and clicking 'Import GSTR-2B JSON'.`;
+// Must not pass as an empty return: it would be saved over good data.
+          throw new Error(
+            `GSTR-2B could not be fetched (${apiErr.message}). Download the GSTR-2B JSON from gst.gov.in and use 'Import GSTR-2B JSON' instead.`,
+          );
         }
       });
 

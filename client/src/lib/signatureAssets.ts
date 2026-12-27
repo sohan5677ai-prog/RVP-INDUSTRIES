@@ -1,24 +1,84 @@
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { api } from './api';
+
 /* -------------------------------------------------------------------------- */
 /* Authorised-signature artwork                                               */
 /*                                                                            */
-/* Two transparent PNGs live in client/public and are re-used by every printed */
-/* document that carries a signature - the tax invoice, the lorry receipt, the */
-/* purchase verification statement and the party ledger.                       */
-/*                                                                            */
-/* The server keeps its own copy under server/src/assets for the PDFKit-drawn  */
-/* documents; `npm run sync:signature` copies these two files across so the    */
-/* printed and the downloaded version of a document never drift apart.         */
+/* The stamp and signatures are NOT files on the website: anything in         */
+/* client/public can be downloaded by a stranger. They come from the server,  */
+/* signed in only, and are held in memory as data URLs, which also work in    */
+/* the print iframes and blob: windows documents are rendered into.           */
 /* -------------------------------------------------------------------------- */
 
-export const SIGNATURE_SRC = '/authorised-sign.png';
-export const STAMP_SRC = '/company-stamp.png';
+interface SignatureArt {
+  sign: string | null;
+  stamp: string | null;
+  suryaSign: string | null;
+}
+
+/** 1x1 transparent GIF, so a missing mark never prints as a broken image. */
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+let art: SignatureArt | null = null;
+let inFlight: Promise<SignatureArt | null> | null = null;
+/** Bumped on sign-out, so a slow answer cannot refill the cache afterwards. */
+let generation = 0;
+
+/** Fetch the artwork if it is not held yet. Safe to call repeatedly. */
+export function ensureSignatureArt(): Promise<SignatureArt | null> {
+  if (art) return Promise.resolve(art);
+  if (inFlight) return inFlight;
+  const mine = generation;
+  const request: Promise<SignatureArt | null> = api<SignatureArt>('/signature-art')
+    .then((res) => {
+      if (mine !== generation) return null;
+      art = res;
+      return res;
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (inFlight === request) inFlight = null;
+    });
+  inFlight = request;
+  return request;
+}
+
+/** For kata printing: wait for the artwork, but never hold up a lorry over it. */
+export function signatureArtForPrint(): Promise<unknown> {
+  return Promise.race([ensureSignatureArt(), new Promise((resolve) => setTimeout(resolve, 3000))]);
+}
+
+/** Called on sign-out. */
+export function clearSignatureArt() {
+  generation += 1;
+  art = null;
+  inFlight = null;
+}
+
+/** Loads the artwork and re-renders once it lands. */
+export function useSignatureArt(): SignatureArt | null {
+  const [held, setHeld] = useState(art);
+  useEffect(() => {
+    let active = true;
+    void ensureSignatureArt().then((next) => {
+      if (active) setHeld(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return held;
+}
+
 /** The letterhead mark. The dark variant is the one that prints on white. */
 export const LOGO_SRC = '/rvp-logo-dark.webp';
 
-/** Absolute URLs - needed by documents rendered into a blob: window, where a
+export const signatureUrl = () => art?.sign ?? BLANK;
+export const stampUrl = () => art?.stamp ?? BLANK;
+export const suryaSignUrl = () => art?.suryaSign ?? BLANK;
+/** Absolute URL - needed by documents rendered into a blob: window, where a
  *  root-relative path has no origin to resolve against. */
-export const signatureUrl = () => new URL(SIGNATURE_SRC, window.location.origin).href;
-export const stampUrl = () => new URL(STAMP_SRC, window.location.origin).href;
 export const logoUrl = () => new URL(LOGO_SRC, window.location.origin).href;
 
 export interface SignatureBlockOptions {
@@ -42,6 +102,12 @@ export function signatureBlockHtml({
   signHeight = 55,
   stampSize = 95,
 }: SignatureBlockOptions = {}): string {
+  if (!art) {
+    // The document is built in one go, so it cannot wait. Say so rather than
+    // let an unsigned copy go out unnoticed.
+    void ensureSignatureArt();
+    toast.warning('The stamp and signature had not loaded yet. Close this document and open it again.');
+  }
   const boxH = Math.max(signHeight, stampSize);
   return `
   <div class="sig-block">

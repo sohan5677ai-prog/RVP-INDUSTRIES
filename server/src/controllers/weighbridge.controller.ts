@@ -1,3 +1,4 @@
+import { MILL_LOCATION } from '../lib/millLocation.js';
 import { applyTargetNet, readTargetNet, TargetNetError } from '../lib/kataTargetNet.js';
 import { Request, Response } from 'express';
 import { timingSafeEqual } from 'crypto';
@@ -1215,7 +1216,7 @@ export async function verifyTicketPaymentHandler(req: Request, res: Response) {
         slipUrl: url,
         firstWeightKg: updated.firstWeightKg,
         secondWeightKg: updated.secondWeightKg,
-        location: updated.partyName || updated.storageLocation || 'RVP Plant, Tadipatri',
+        location: updated.partyName || updated.storageLocation || MILL_LOCATION,
         imageUrl: photoUrl,
         language: chosenLang,
       });
@@ -1312,7 +1313,7 @@ export async function sendTicketSlipWhatsappHandler(req: Request, res: Response)
     slipUrl,
     firstWeightKg: ticket.firstWeightKg,
     secondWeightKg: ticket.secondWeightKg,
-    location: ticket.partyName || ticket.storageLocation || 'RVP Plant, Tadipatri',
+    location: ticket.partyName || ticket.storageLocation || MILL_LOCATION,
     imageUrl: photoUrl,
     language: chosenLang,
   });

@@ -15,7 +15,7 @@
  * it cannot resolve is reported as `?` rather than guessed, so an unparsed
  * route shows up as a gap rather than silently passing.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeSync } from 'node:fs';
 import { join, basename } from 'node:path';
 
 const ROUTES_DIR = 'src/routes';
@@ -246,7 +246,15 @@ const wantJson = process.argv.includes('--json');
 const wantAll = process.argv.includes('--all');
 
 if (wantJson) {
-  console.log(JSON.stringify(rows, null, 2));
+  // Written synchronously: on Linux, exiting cuts off output still in a pipe.
+  const out = Buffer.from(JSON.stringify(rows, null, 2) + '\n');
+  for (let sent = 0; sent < out.length; ) {
+    try {
+      sent += writeSync(1, out, sent);
+    } catch (err) {
+      if (err.code !== 'EAGAIN') throw err;
+    }
+  }
   process.exit(0);
 }
 

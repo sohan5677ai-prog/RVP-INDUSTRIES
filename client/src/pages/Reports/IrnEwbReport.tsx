@@ -441,7 +441,7 @@ export default function IrnEwbReport() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="IRN & E-Way Bill Compliance Hub"
+        title="IRN & E-Way Bills"
         description="Comprehensive portal for Government E-Invoices, Active E-Way Bills, Inward Purchase EWBs, and Transporter Verification"
         icon={FileText}
       />

@@ -248,7 +248,7 @@ export default function EmailLogs() {
     <div className="p-4 sm:p-6 space-y-6 max-w-[1600px] mx-auto">
       {/* Header */}
       <PageHeader
-        title="Email Logs & Delivery Tracking"
+        title="Email Logs"
         description="Monitor real-time delivery status, open tracking, and dispatch history for all emailed documents."
         icon={Mail}
         actions={

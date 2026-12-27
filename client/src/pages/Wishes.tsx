@@ -18,12 +18,14 @@ import {
   X,
   UploadCloud,
   Loader2,
+  PartyPopper,
   Trash2,
 } from 'lucide-react';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api, getErrorMessage } from '@/lib/api';
 import { FESTIVALS, type FestivalItem } from '@/lib/festivals';
 import { cn } from '@/lib/utils';
+import { PageHeader } from '@/components/PageHeader';
 import {
   Dialog,
   DialogContent,
@@ -100,7 +102,13 @@ export default function Wishes() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <PageHeader
+        title="Wishes"
+        description="Send festival and occasion greetings to parties, drivers and owners on WhatsApp."
+        icon={PartyPopper}
+      />
+
       <div ref={composerSectionRef}>
         <WishComposer
           targetMode={targetMode}

@@ -116,9 +116,9 @@ export default function BlackSeedStock() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">RVP Black Seed Stock</h1>
+          <h1 className="text-2xl font-bold">Black Seed Stock</h1>
           <p className="text-muted-foreground">
-            Raw black seed on hand, lorry by lorry.
+            Raw black seed on hand at RVP, lorry by lorry.
           </p>
         </div>
         <ExportButtons

@@ -114,6 +114,7 @@ const BalanceSheet = lazyWithPreload('/accounts/balance-sheet', () => import('@/
 const ProfitLoss = lazyWithPreload('/accounts/profit-loss', () => import('@/pages/ProfitLoss'));
 const JournalEntries = lazyWithPreload('/accounts/journal-entries', () => import('@/pages/JournalEntries'));
 const Settings = lazyWithPreload('/settings', () => import('@/pages/Settings'));
+const Wishes = lazyWithPreload('/wishes', () => import('@/pages/Wishes'));
 const SupportTickets = lazyWithPreload('/support', () => import('@/pages/SupportTickets'));
 const NotesComments = lazyWithPreload(
   ['/notes-comments', '/settings/notes-comments'],
@@ -265,6 +266,7 @@ export default function App() {
                         <Route path="/settings/dues-today" element={<Navigate to="/sales/dues-today" replace />} />
                         <Route path="/dues-today" element={<Navigate to="/sales/dues-today" replace />} />
                         <Route path="/sales/due-today" element={<Navigate to="/sales/dues-today" replace />} />
+                        <Route path="/wishes" element={<Wishes />} />
                         <Route path="/support" element={<SupportTickets />} />
                         <Route path="/notes-comments" element={<NotesComments />} />
                         <Route path="/settings/notes-comments" element={<Navigate to="/notes-comments" replace />} />

@@ -73,7 +73,7 @@ const STATEMENT_LANGUAGES: { value: WaLanguage; label: string }[] = [
 
 // The interest engine and the DB always store an ANNUAL rate (value × rate/100
 // × days/365). interestPeriod just picks which unit the rate is entered/shown
-// in - convert at the UI boundary only, same pattern as Storage Loans.
+// in - convert at the UI boundary only, same pattern as Bank Loans.
 const MONTHS_PER_YEAR = 12;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const toMonthly = (annualPct: number) => round2(annualPct / MONTHS_PER_YEAR);

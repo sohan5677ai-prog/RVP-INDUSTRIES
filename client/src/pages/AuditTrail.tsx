@@ -181,7 +181,7 @@ export default function AuditTrail() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Audit trail"
+        title="Audit Trail"
         icon={History}
         description="Every change to the books, who made it and when. Entries are never edited or removed — a cancellation is itself an entry."
         actions={

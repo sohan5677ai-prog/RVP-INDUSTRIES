@@ -146,7 +146,7 @@ export default function SupportTickets() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Support tickets</h1>
+          <h1 className="font-display text-2xl font-semibold tracking-tight">Support Tickets</h1>
           <p className="text-sm text-muted-foreground">
             Issues reported from inside the ERP, with the screen the reporter was on.
           </p>

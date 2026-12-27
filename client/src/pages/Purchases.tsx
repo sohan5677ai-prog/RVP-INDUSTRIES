@@ -324,7 +324,7 @@ export default function Purchases() {
     <div className="space-y-8">
       <PageHeader
         icon={Scale}
-        title="Stock in Detail"
+        title="Stock In Detail"
         description="Record purchases from stock-ins and set the hamali rate. Weight verification is done on the Verification page."
         actions={
           <>

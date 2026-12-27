@@ -387,7 +387,7 @@ export default function ProfitLoss() {
     <div className="space-y-6">
       <PageHeader
         icon={TrendingUp}
-        title="Profit & Loss A/c"
+        title="Profit & Loss"
         description="Pappu profit/loss with the husk pool absorbing all operating overheads."
       />
 

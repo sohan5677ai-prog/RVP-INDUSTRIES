@@ -173,7 +173,7 @@ export const DEFAULT_SHORTCUTS: ShortcutDefinition[] = [
   },
   {
     id: 'nav:purchases',
-    label: 'Go to Stock in Detail',
+    label: 'Go to Stock In Detail',
     description: 'Purchases register, detailed weights, and quality cuts',
     category: 'purchases',
     keys: ['g', 'u'],
@@ -285,7 +285,7 @@ export const DEFAULT_SHORTCUTS: ShortcutDefinition[] = [
   },
   {
     id: 'nav:sales-tps',
-    label: 'Go to TPS (Brokens)',
+    label: 'Go to TPS (Brokens) Sales',
     description: 'Tamarind kernel broken seeds (TPS) sales register',
     category: 'sales',
     keys: ['g', '3'],
@@ -511,7 +511,7 @@ export const DEFAULT_SHORTCUTS: ShortcutDefinition[] = [
   },
   {
     id: 'nav:storage-loans',
-    label: 'Go to Storage Loans',
+    label: 'Go to Bank Loans',
     description: 'Bank pledge loans on cold storage warehouse stock',
     category: 'reports',
     keys: ['Alt', '9'],

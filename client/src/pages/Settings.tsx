@@ -18,7 +18,6 @@ import { useAuth } from '@/lib/auth';
 
 const Subscription = lazy(() => import('@/pages/Subscription'));
 const ArchiveManager = lazy(() => import('@/pages/ArchiveManager'));
-const Wishes = lazy(() => import('@/pages/Wishes'));
 const SecuritySettings = lazy(() => import('@/components/settings/SecuritySettings'));
 const RoleSettings = lazy(() => import('@/components/settings/RoleSettings'));
 const ApprovalsSettings = lazy(() => import('@/components/settings/ApprovalsSettings'));
@@ -56,6 +55,12 @@ export default function Settings() {
   if (requested === 'dues-today') {
     return <Navigate to="/sales/dues-today" replace />;
   }
+  // Wishes has its own page now; keep old links, and what they carry, working.
+  if (requested === 'wishes') {
+    const rest = new URLSearchParams(searchParams);
+    rest.delete('tab');
+    return <Navigate to={{ pathname: '/wishes', search: rest.toString() }} replace />;
+  }
 
   // Someone who types /settings?tab=archives without the role lands on Company
   // rather than an empty tab strip.
@@ -83,7 +88,6 @@ export default function Settings() {
           <TabsTrigger value="freight">Freight Rates</TabsTrigger>
           <TabsTrigger value="hamali">Hamali Rates</TabsTrigger>
           <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
-          <TabsTrigger value="wishes">Wishes</TabsTrigger>
           <TabsTrigger value="taxpro">TaxPro GSP</TabsTrigger>
           <TabsTrigger value="shortcuts">Shortcuts</TabsTrigger>
           {isDeveloper && <TabsTrigger value="subscription">Subscription</TabsTrigger>}
@@ -130,12 +134,6 @@ export default function Settings() {
           <WhatsAppSection qc={qc} />
           <DeliveryFailuresSection />
           <OwnerDigestsSection qc={qc} />
-        </TabsContent>
-
-        <TabsContent value="wishes" className="focus-visible:outline-none focus-visible:ring-0">
-          <Suspense fallback={<TabLoader />}>
-            <Wishes />
-          </Suspense>
         </TabsContent>
 
         <TabsContent value="taxpro" className="focus-visible:outline-none focus-visible:ring-0">

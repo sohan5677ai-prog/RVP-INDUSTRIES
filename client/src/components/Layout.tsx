@@ -1,70 +1,10 @@
 import { useState, useEffect, Suspense } from 'react';
 import PageDataGate from '@/components/PageDataGate';
 import TwoStepReminder from '@/components/TwoStepReminder';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import {
-  Home,
-  LayoutDashboard,
-  Users,
-  Handshake,
-  ClipboardList,
-  Truck,
-  Navigation,
-  Scale,
-  CalendarCheck,
-  BadgeCheck,
-  ShoppingCart,
-  LogOut,
-  BookOpen,
-  Coins,
-  Receipt,
-  Warehouse,
-  Boxes,
-  Calculator,
-  MapPin,
-  ArrowLeftRight,
-  CalendarDays,
-  Globe,
-  Wheat,
-  Layers,
-  Recycle,
-  ChevronRight,
-  SlidersHorizontal,
-  Banknote,
-  Tag,
-  Shield,
-  PanelLeftClose,
-  Menu,
-  FileText,
-  Scissors,
-  Stamp,
-  TrendingUp,
-  FileMinus2,
-  TrendingDown,
-  Wallet,
-  Landmark,
-  FileSpreadsheet,
-  CreditCard,
-  Archive,
-  LifeBuoy,
-  HandCoins,
-  StickyNote,
-  CalendarClock,
-  Wrench,
-  Mail,
-  Keyboard,
-  Search,
-  History,
-  ShieldCheck,
-  FileSignature,
-  LineChart,
-  ClipboardCheck,
-  FileCheck2,
-  KeyRound,
-  ReceiptText,
-  HeartPulse,
-} from 'lucide-react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
+import { ChevronRight, Keyboard, LogOut, Menu, PanelLeftClose, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { NAV_SECTIONS, findNavItem, isItemVisible } from '@/lib/nav';
 import { useAuth } from '@/lib/auth';
 import { useShortcuts } from '@/lib/shortcuts/ShortcutContext';
 import CommandPalette from '@/components/CommandPalette';
@@ -84,163 +24,6 @@ import SalesDuesReminders from '@/components/SalesDuesReminders';
 import PurchaseOrderReminders from '@/components/PurchaseOrderReminders';
 import { ReminderQueueProvider, remindersShownToday } from '@/components/ReminderQueue';
 import { BrandMark } from '@/components/BrandLogo';
-
-type NavItem = { to: string; label: string; icon: React.ComponentType<{ className?: string }>; end?: boolean; devOnly?: boolean; hideForDev?: boolean; roles?: string[] };
-type NavSection = { heading?: string; items: NavItem[] };
-
-function isItemVisible(it: NavItem, role?: string): boolean {
-  if (it.devOnly && role !== 'DEVELOPER') return false;
-  if (it.hideForDev && role === 'DEVELOPER') return false;
-  // Items whose endpoint is behind a permission no USER holds. This hides a
-  // link, which is not security - the server enforces it either way.
-  if (it.roles && !it.roles.includes(role ?? '')) return false;
-  return true;
-}
-
-const sections: NavSection[] = [
-  {
-    items: [
-      { to: '/', label: 'Home', icon: Home, end: true },
-      { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    ],
-  },
-  {
-    heading: 'Master data',
-    items: [
-      { to: '/parties', label: 'Parties', icon: Users },
-      { to: '/brokers', label: 'Brokers', icon: Handshake },
-      { to: '/transports', label: 'Transports', icon: Truck },
-    ],
-  },
-  {
-    heading: 'Purchases',
-    items: [
-      { to: '/purchase-orders', label: 'Purchase Orders', icon: ClipboardList },
-      { to: '/stock-in', label: 'Stock In', icon: Truck },
-      { to: '/purchases', label: 'Stock in Detail', icon: Scale },
-      { to: '/verification', label: 'Verification', icon: BadgeCheck },
-      { to: '/cut-bills', label: 'Cut Bill', icon: Scissors },
-      { to: '/apmc-permits', label: 'APMC Permit', icon: Stamp },
-      { to: '/unfixed-contracts', label: 'Unfixed Contracts', icon: FileSignature },
-      { to: '/market-prices', label: 'Market Prices', icon: LineChart },
-      { to: '/quality-inspections', label: 'Quality Inspections', icon: ClipboardCheck },
-    ],
-  },
-  {
-    heading: 'Stock',
-    items: [
-      { to: '/stock/overview', label: 'Black Seed Stock', icon: Warehouse },
-      { to: '/stock/pappu', label: 'Pappu Stock', icon: Boxes },
-      { to: '/stock/price', label: 'Order Planner', icon: Tag },
-      { to: '/stock/date', label: 'Stock by Date (FIFO)', icon: CalendarDays },
-      { to: '/stock/location', label: 'Stock by Location (Band Price)', icon: MapPin },
-      { to: '/stock/transfer', label: 'Stock Transfer', icon: ArrowLeftRight },
-      { to: '/stock/party', label: 'Purchases by Party', icon: Users },
-      { to: '/stock/state', label: 'Stock by State', icon: Globe },
-    ],
-  },
-  {
-    heading: 'Tools',
-    items: [
-      { to: '/pappu-calculator', label: 'Pappu Calculator', icon: Calculator, devOnly: true },
-    ],
-  },
-  {
-    heading: 'Sales',
-    items: [
-      { to: '/sale-orders', label: 'Sale Orders', icon: ClipboardList },
-      { to: '/sale-contracts', label: 'Sale Contracts', icon: FileSignature },
-      { to: '/sales/pappu', label: 'Pappu', icon: ShoppingCart },
-      { to: '/sales/profit-loss', label: 'Pappu Profit & Loss', icon: TrendingUp },
-      { to: '/sales/husk', label: 'Husk', icon: Layers },
-      { to: '/sales/tps', label: 'TPS (Brokens)', icon: Wheat },
-      { to: '/sales/byproducts', label: 'Tamarind Byproducts', icon: Recycle },
-      { to: '/sales/notes', label: 'Credit/Debit Notes', icon: FileMinus2 },
-      { to: '/sales/dues-today', label: 'Dues on this Day', icon: CalendarClock },
-      { to: '/sales/internal-weight', label: 'Internal Weight', icon: Scale },
-    ],
-  },
-  {
-    heading: 'Transport',
-    items: [
-      { to: '/reports/freight-dues', label: 'Freight Dues', icon: Truck },
-      { to: '/sales/loading-calendar', label: 'Loading Calendar', icon: CalendarDays },
-      { to: '/reports/vehicle-tracking', label: 'Vehicle Tracking', icon: Navigation },
-      { to: '/delivery-challans', label: 'Delivery Challans', icon: FileText },
-    ],
-  },
-  {
-    heading: 'Reports',
-    items: [
-      { to: '/reports/weighbridge', label: 'Weighbridge (Kata)', icon: Scale },
-      { to: '/reports/taxes', label: 'TDS Report', icon: Scale },
-      { to: '/reports/irn-ewb', label: 'IRN/EWB', icon: FileText },
-      { to: '/reports/email-logs', label: 'Email Logs', icon: Mail },
-      { to: '/reports/purchase-dues', label: 'Purchase Dues', icon: TrendingDown },
-      { to: '/reports/payment-planner', label: 'Payment Planner', icon: Wallet },
-      { to: '/reports/sale-dues', label: 'Sale Dues', icon: TrendingUp },
-      { to: '/accounts/brokerage-ledger', label: 'Brokerage Report', icon: Handshake },
-      { to: '/accounts/party-ledger', label: 'Party Ledger', icon: BookOpen },
-      { to: '/accounts/hamali-ledger', label: 'Hamali Report', icon: Coins },
-      { to: '/reports/expenses', label: 'Income & Expenses', icon: Wallet },
-    ],
-  },
-  {
-    heading: 'GST Hub',
-    items: [
-      { to: '/gst-hub/sales', label: 'GSTR-1', icon: ReceiptText },
-      { to: '/gst-hub/gstr2', label: 'GSTR-2A / 2B', icon: FileCheck2 },
-      { to: '/gst-hub/health', label: 'GST Health', icon: HeartPulse },
-      { to: '/gst-hub/3b', label: '3B & Payment', icon: Wallet },
-      { to: '/gst-hub/itc', label: 'ITC Protection', icon: ShieldCheck },
-      { to: '/gst-hub/gstr9', label: 'GSTR-9 Draft', icon: FileSpreadsheet },
-      { to: '/gst-hub/ledgers', label: 'Portal vs Books', icon: Scale },
-      { to: '/gst-hub/calendar', label: 'Calendar & Notices', icon: CalendarCheck },
-      { to: '/gst-hub/settings', label: 'GST Login & Settings', icon: KeyRound },
-    ],
-  },
-  {
-    heading: 'Banking',
-    items: [
-      { to: '/loans', label: 'Storage Loans', icon: Banknote },
-      { to: '/private-loans', label: 'Private Loans', icon: HandCoins },
-    ],
-  },
-  {
-    heading: 'Transactions',
-    items: [
-      { to: '/transactions/payments', label: 'Payments', icon: Wallet },
-      { to: '/transactions/receipts', label: 'Receipts', icon: Receipt },
-    ],
-  },
-  {
-    heading: 'Accounts',
-    items: [
-      { to: '/accounts/chart-of-accounts', label: 'Chart of Accounts', icon: Landmark },
-      { to: '/accounts/balance-sheet', label: 'Balance Sheet', icon: Scale },
-      { to: '/accounts/profit-loss', label: 'Profit & Loss', icon: TrendingUp },
-      { to: '/accounts/journal-entries', label: 'General Journal', icon: FileSpreadsheet },
-    ],
-  },
-  {
-    heading: 'Settings',
-    items: [
-      { to: '/settings', label: 'Settings', icon: SlidersHorizontal },
-      { to: '/users', label: 'Users', icon: Shield },
-      // Behind audit.view on the server, which USER does not hold.
-      { to: '/audit-trail', label: 'Audit trail', icon: History, roles: ['DEVELOPER', 'ADMIN', 'OWNER'] },
-      // Same grant as the audit trail: reading it needs audit.view.
-      { to: '/security', label: 'Security', icon: ShieldCheck, roles: ['DEVELOPER', 'ADMIN', 'OWNER'] },
-      // Licensing and financial-year archives are developer-only tooling - an
-      // admin should never see, let alone open, either one.
-      { to: '/settings?tab=subscription', label: 'Subscription', icon: CreditCard, devOnly: true },
-      { to: '/settings?tab=archives', label: 'Archives', icon: Archive, devOnly: true },
-      { to: '/settings?tab=maintenance', label: 'Maintenance', icon: Wrench, devOnly: true },
-      { to: '/support', label: 'Support tickets', icon: LifeBuoy },
-      { to: '/notes-comments', label: 'Notes / Comments', icon: StickyNote },
-    ],
-  },
-];
 
 /** Route-transition placeholder - mirrors the destination page's shape
  *  (header + stat row + body) instead of a generic spinner, so the swap
@@ -298,36 +81,24 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const location = useLocation();
 
-  const activeHeading = sections.find(
-    (s) => s.heading && s.items.some((it) => it.to !== '/' && location.pathname.startsWith(it.to))
-  )?.heading;
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>(
-    () => (activeHeading ? { [activeHeading]: true } : {})
-  );
+  const current = findNavItem(location.pathname);
+  const crumbSection = current?.heading;
+  const pageLabel = current?.item.label ?? 'RVP Industries';
+
+  const [openSection, setOpenSection] = useState<string | null>(crumbSection ?? null);
+  // However you got here - menu, search, shortcut or a link - show where you are.
+  useEffect(() => {
+    if (crumbSection) setOpenSection(crumbSection);
+  }, [crumbSection, location.pathname]);
   const { toggleCommandPalette, toggleCheatSheet } = useShortcuts();
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const toggle = (heading: string) =>
-    setOpenSections((prev) => (prev[heading] ? {} : { [heading]: true }));
+  const toggle = (heading: string) => setOpenSection((prev) => (prev === heading ? null : heading));
 
   useEffect(() => {
     const onToggleSidebar = () => setSidebarOpen((prev) => !prev);
     window.addEventListener('rvp:toggle-sidebar', onToggleSidebar);
     return () => window.removeEventListener('rvp:toggle-sidebar', onToggleSidebar);
   }, []);
-
-  let current: { label: string; heading?: string } | undefined;
-  for (const s of sections) {
-    for (const it of s.items) {
-      if (!isItemVisible(it, user?.role)) continue;
-      const match = it.end
-        ? location.pathname === it.to
-        : it.to !== '/' && location.pathname.startsWith(it.to);
-      if (match) { current = { label: it.label, heading: s.heading }; break; }
-    }
-    if (current) break;
-  }
-  if (!current && location.pathname === '/') current = { label: 'Home' };
-  const crumbSection = current?.heading;
 
   const initials = (user?.name ?? 'U').slice(0, 2).toUpperCase();
 
@@ -360,16 +131,17 @@ export default function Layout() {
         </p>
 
         <nav className="relative z-10 flex-1 overflow-y-auto px-3 pb-4 space-y-0.5">
-          {sections.map((section, i) => {
+          {NAV_SECTIONS.map((section, i) => {
             const visibleItems = section.items.filter((it) => isItemVisible(it, user?.role));
             if (visibleItems.length === 0) return null;
-            const isOpen = section.heading ? !!openSections[section.heading] : true;
+            const isOpen = section.heading ? openSection === section.heading : true;
             return (
               <div key={section.heading ?? i}>
                 {section.heading && (
                   <button
                     type="button"
                     onClick={() => toggle(section.heading!)}
+                    aria-expanded={isOpen}
                     className={cn(
                       'group/h mt-1 w-full flex items-center gap-2 px-3 py-2 rounded-lg text-[11px] font-bold uppercase tracking-[0.14em] transition-colors',
                       isOpen
@@ -400,33 +172,31 @@ export default function Layout() {
                         'relative ml-[1.15rem] mb-1 pl-3 border-l border-sidebar-border/80'
                     )}
                   >
-                    {visibleItems.map(({ to, label, icon: Icon, end }) => (
-                      <NavLink
-                        key={to}
-                        to={to}
-                        end={end}
-                        onMouseEnter={() => preloadRoute(to)}
-                        onFocus={() => preloadRoute(to)}
-                        className={({ isActive }) =>
-                          cn(
+                    {visibleItems.map((item) => {
+                      const { to, label, icon: Icon } = item;
+                      const isActive = item === current?.item;
+                      return (
+                        <Link
+                          key={to}
+                          to={to}
+                          aria-current={isActive ? 'page' : undefined}
+                          onMouseEnter={() => preloadRoute(to)}
+                          onFocus={() => preloadRoute(to)}
+                          className={cn(
                             'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] transition-all duration-200',
                             isActive
                               ? 'bg-gradient-to-r from-amber-500/[0.2] to-transparent text-white font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
                               : 'text-sidebar-foreground/90 font-semibold hover:bg-white/[0.06] hover:text-white'
-                          )
-                        }
-                      >
-                        {({ isActive }) => (
-                          <>
-                            {isActive && section.heading && (
-                              <span className="absolute -left-3 top-1/2 -translate-y-1/2 h-5 w-[2.5px] rounded-full bg-[var(--sidebar-accent)] shadow-[0_0_12px_var(--sidebar-accent)]" />
-                            )}
-                            <Icon className={cn('h-4 w-4 shrink-0 transition-colors', isActive ? 'text-[var(--sidebar-accent)]' : 'text-sidebar-foreground/70 group-hover:text-white')} />
-                            <span className="truncate">{label}</span>
-                          </>
-                        )}
-                      </NavLink>
-                    ))}
+                          )}
+                        >
+                          {isActive && section.heading && (
+                            <span className="absolute -left-3 top-1/2 -translate-y-1/2 h-5 w-[2.5px] rounded-full bg-[var(--sidebar-accent)] shadow-[0_0_12px_var(--sidebar-accent)]" />
+                          )}
+                          <Icon className={cn('h-4 w-4 shrink-0 transition-colors', isActive ? 'text-[var(--sidebar-accent)]' : 'text-sidebar-foreground/70 group-hover:text-white')} />
+                          <span className="truncate">{label}</span>
+                        </Link>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -471,13 +241,13 @@ export default function Layout() {
               </button>
             )}
             {crumbSection && (
-              <span className="hidden sm:inline text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80 shrink-0">
+              <span className="hidden 2xl:inline text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80 shrink-0">
                 {crumbSection}
                 <span className="mx-2 text-border">/</span>
               </span>
             )}
-            <span className="font-display text-lg font-semibold tracking-tight text-foreground truncate">
-              {current?.label ?? 'Home'}
+            <span className="hidden xl:inline font-display text-lg font-semibold tracking-tight text-foreground truncate">
+              {pageLabel}
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -508,7 +278,7 @@ export default function Layout() {
             <DeveloperMaintenanceBanner />
             <SelfModeToggle />
             <ScaleTopBarWidget />
-            <SupportButton pageLabel={current?.label ?? 'Home'} />
+            <SupportButton pageLabel={pageLabel} />
             <ThemeToggle />
           </div>
         </header>
@@ -524,7 +294,7 @@ export default function Layout() {
           </div>
         </main>
       </div>
-      <FloatingNotesWidget pageLabel={current?.label ?? 'Home'} />
+      <FloatingNotesWidget pageLabel={pageLabel} />
       <CommandPalette />
       <ShortcutCheatSheetModal />
     </div>

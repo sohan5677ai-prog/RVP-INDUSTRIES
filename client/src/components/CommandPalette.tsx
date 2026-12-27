@@ -20,6 +20,8 @@ import { useShortcuts } from '@/lib/shortcuts/ShortcutContext';
 import { formatKeyDisplay } from '@/lib/shortcuts/shortcutStorage';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/lib/auth';
+import { NAV_SECTIONS, isItemVisible } from '@/lib/nav';
 
 interface SearchResultItem {
   id: string;
@@ -38,6 +40,7 @@ export default function CommandPalette() {
     shortcuts,
   } = useShortcuts();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -142,6 +145,28 @@ export default function CommandPalette() {
       }
     });
 
+    // Menu pages that have no shortcut of their own, so search reaches them all.
+    const covered = new Set(shortcuts.filter((s) => s.isEnabled).map((s) => s.targetUrl));
+    if (q) {
+      for (const { heading, items: pages } of NAV_SECTIONS) {
+        for (const page of pages) {
+          if (covered.has(page.to) || !isItemVisible(page, user?.role)) continue;
+          if (!`${page.label} ${heading ?? ''}`.toLowerCase().includes(q)) continue;
+          result.push({
+            id: `page:${page.to}`,
+            title: `Go to ${page.label}`,
+            subtitle: heading,
+            category: 'navigation',
+            icon: page.icon,
+            action: () => {
+              setCommandPaletteOpen(false);
+              navigate(page.to);
+            },
+          });
+        }
+      }
+    }
+
     // 2. Database Parties
     dbResults.parties.forEach((p) => {
       result.push({
@@ -188,7 +213,7 @@ export default function CommandPalette() {
     });
 
     return result;
-  }, [query, shortcuts, dbResults, navigate, setCommandPaletteOpen]);
+  }, [query, shortcuts, dbResults, navigate, setCommandPaletteOpen, user?.role]);
 
   // Adjust selected index if bounds change
   useEffect(() => {

@@ -567,7 +567,7 @@ export default function PurchaseDuesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Purchase Dues"
-        description="Aging list of raw black seed and dust purchase invoices matching payments via FIFO allocation."
+        description="Black seed and dust bills still to be paid. A payment not tied to a bill is set against that supplier's oldest bill first."
         icon={TrendingDown}
         actions={
           <div className="flex items-center gap-2">
@@ -671,7 +671,7 @@ export default function PurchaseDuesPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{rupees(totalPaymentsAll)}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">Direct & FIFO applied</div>
+                <div className="mt-1 text-[11px] text-muted-foreground">Paid against bills, oldest first</div>
               </CardContent>
             </Card>
             <Card className="bg-card/50 border shadow-sm">

@@ -853,6 +853,11 @@ export interface FleetVehicle {
  * to know which vehicle is free.
  */
 export async function getFleetBoard(req: Request, res: Response) {
+  // Only the Vehicle Tracking page reads this board, so a read of it is what
+  // switches the GPS pull on. Kata's arrivals strip deliberately does not: it
+  // is open all day and only shows lorries that are assigned to us anyway.
+  const { noteGpsPageOpen } = await import('../services/locanix.service.js');
+  await noteGpsPageOpen();
   const dispatchOnly = req.query.scope === 'dispatch';
   const dispatches = await activeDispatchesByPlate();
 
@@ -1136,14 +1141,15 @@ export async function getVehicleDetail(req: Request, res: Response) {
 export async function getGpsStatus(_req: Request, res: Response) {
   // Imported at call time: locanix.service imports the parser from this file,
   // and a static import both ways is a cycle nobody wants to debug at boot.
-  const { getLocanixStatus } = await import('../services/locanix.service.js');
+  const { getLocanixStatus, noteGpsPageOpen } = await import('../services/locanix.service.js');
+  await noteGpsPageOpen();
   const since = new Date(Date.now() - 24 * 3_600_000);
   const [rowsLast24h, oldest] = await Promise.all([
     prisma.vehiclePing.count({ where: { receivedAt: { gte: since } } }),
     prisma.vehiclePing.findFirst({ orderBy: { recordedAt: 'asc' }, select: { recordedAt: true } }),
   ]);
   res.json({
-    ...getLocanixStatus(),
+    ...(await getLocanixStatus()),
     rowsLast24h,
     historySince: oldest?.recordedAt.toISOString() ?? null,
   });

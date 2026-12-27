@@ -125,7 +125,68 @@ interface PlateSets {
 }
 let activePlates: ({ at: number } & PlateSets) | null = null;
 
-export function getLocanixStatus() {
+/**
+ * The provider's last answer, reused inside their 30-second limit. Opening the
+ * page seconds after a background pull would otherwise be refused.
+ */
+let lastFeed: { at: number; feed: LocanixFeed } | null = null;
+
+/* ------------------------------------------------- when polling is allowed */
+
+/**
+ * The page re-reads every two minutes while it is on screen (and stops when
+ * its tab is hidden), so three minutes of silence means nobody is looking.
+ */
+const PAGE_OPEN_MS = 3 * 60_000;
+/** The page shows what is stored rather than wait longer than this. */
+const PAGE_WAIT_MS = 8_000;
+
+let pageSeenAt = 0;
+let lastFleetPollAt = 0;
+let pagePoll: Promise<unknown> | null = null;
+
+/**
+ * PAGE: somebody has Vehicle Tracking open - the whole fleet is stored.
+ * ASSIGNED: nobody is looking, but a lorry is on one of our loads - only our
+ * own lorries are stored. OFF: neither, and the provider is not called.
+ */
+export type GpsMode = 'PAGE' | 'ASSIGNED' | 'OFF';
+
+export async function gpsMode(): Promise<GpsMode> {
+  if (Date.now() - pageSeenAt < PAGE_OPEN_MS) return 'PAGE';
+  return (await getActiveDispatchPlates()).ours.size > 0 ? 'ASSIGNED' : 'OFF';
+}
+
+/** One timer tick. Never throws. */
+export async function gpsTick(): Promise<GpsMode | null> {
+  try {
+    const mode = await gpsMode();
+    if (mode !== 'OFF') await pollLocanix({ oursOnly: mode === 'ASSIGNED' });
+    return mode;
+  } catch (err) {
+    logger.warn(`[locanix] tick skipped: ${(err as Error)?.message ?? err}`);
+    return null;
+  }
+}
+
+/**
+ * Vehicle Tracking is on screen. Pulls the fleet if the stored positions are
+ * older than one interval, so the page opens on current ones.
+ */
+export async function noteGpsPageOpen(): Promise<void> {
+  pageSeenAt = Date.now();
+  const cfg = locanixConfig();
+  if (!cfg.enabled) return;
+  if (!pagePoll) {
+    if (Date.now() - lastFleetPollAt < cfg.pollSeconds * 1000) return;
+    pagePoll = pollLocanix().finally(() => { pagePoll = null; });
+  }
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([pagePoll, new Promise((done) => { timer = setTimeout(done, PAGE_WAIT_MS); })]);
+  clearTimeout(timer);
+}
+
+export async function getLocanixStatus() {
   const cfg = locanixConfig();
   return {
     provider: 'LOCANIX',
@@ -135,6 +196,8 @@ export function getLocanixStatus() {
     baseUrl: cfg.configured ? cfg.baseUrl : null,
     lastPoll: lastResult,
     trackedVehicles: lastStored.size,
+    /** Lorries on our loads: more than none keeps GPS running with the page closed. */
+    assignedLorries: (await getActiveDispatchPlates()).ours.size,
   };
 }
 
@@ -337,7 +400,7 @@ export async function fetchLocanixFleet(signal?: AbortSignal): Promise<LocanixFe
  * the reason on screen rather than a 500. The failure lands in `lastResult`,
  * which the Vehicle Tracking page shows as the provider's health.
  */
-export async function pollLocanix(opts: { force?: boolean } = {}): Promise<LocanixPollResult> {
+export async function pollLocanix(opts: { force?: boolean; oursOnly?: boolean } = {}): Promise<LocanixPollResult> {
   const started = Date.now();
   const base: LocanixPollResult = {
     ok: false, at: new Date().toISOString(), fetched: 0, parsed: 0, kept: 0,
@@ -355,7 +418,10 @@ export async function pollLocanix(opts: { force?: boolean } = {}): Promise<Locan
 
   polling = true;
   try {
-    const feed = await fetchLocanixFleet();
+    if (!opts.oursOnly) lastFleetPollAt = Date.now();
+    const reuse = lastFeed && Date.now() - lastFeed.at < MIN_POLL_SECONDS * 1000 ? lastFeed.feed : null;
+    const feed = reuse ?? (await fetchLocanixFleet());
+    if (!reuse) lastFeed = { at: Date.now(), feed };
     const vehicles = Array.isArray(feed.vehicles) ? feed.vehicles : [];
     const { ours, ignored } = await getActiveDispatchPlates();
     const now = new Date();
@@ -377,6 +443,7 @@ export async function pollLocanix(opts: { force?: boolean } = {}): Promise<Locan
       const isOurs = ours.has(ping.vehicleNumber);
       if (isOurs) onDispatch += 1;
       const status = typeof row.status === 'string' ? row.status : undefined;
+      if (opts.oursOnly && !isOurs) continue;
       if (shouldStore(ping, status, isOurs)) toStore.push({ ping, row, isOurs });
     }
 

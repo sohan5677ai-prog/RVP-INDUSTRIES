@@ -226,6 +226,7 @@ interface GpsStatus {
   configured: boolean;
   enabled: boolean;
   pollSeconds: number;
+  assignedLorries: number;
   lastPoll: { ok: boolean; at: string; fetched: number; stored: number; onDispatch: number; error?: string } | null;
   rowsLast24h: number;
   historySince: string | null;
@@ -1038,7 +1039,7 @@ export default function VehicleTracking() {
       <PageHeader
         title="Vehicle Tracking"
         icon={Navigation}
-        description="Live lorry positions from the transporter's GPS, joined to the dispatch each one is carrying. Positions are stored here every minute, so the trail survives even when the provider forgets."
+        description="Live lorry positions from the transporter's GPS, joined to the dispatch each one is carrying. GPS runs while this page is open, and in the background only while a lorry is assigned to you."
         actions={
           <div className="flex items-center gap-2">
             <span className="hidden text-xs text-muted-foreground sm:inline">
@@ -1051,6 +1052,15 @@ export default function VehicleTracking() {
           </div>
         }
       />
+
+      {status.data?.enabled && !integrationDown && (
+        <p className="text-xs text-muted-foreground">
+          GPS is on while this page is open. When you leave, it{' '}
+          {status.data.assignedLorries > 0
+            ? `keeps following the ${status.data.assignedLorries} ${status.data.assignedLorries === 1 ? 'lorry' : 'lorries'} assigned to you.`
+            : 'switches off, because no lorry is assigned to you.'}
+        </p>
+      )}
 
       {integrationDown && (
         <div className="flex items-start gap-2.5 rounded-xl border border-warning/40 bg-warning/[0.07] p-3 text-sm">

@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
-import { ACTIVE_DISPATCH_DAYS, normaliseVehicleNumber } from '../controllers/gps.controller.js';
+import { normaliseVehicleNumber } from '../controllers/gps.controller.js';
 
 /**
  * Pruning the GPS trail.
@@ -21,12 +21,13 @@ import { ACTIVE_DISPATCH_DAYS, normaliseVehicleNumber } from '../controllers/gps
  * Two windows, because the two kinds of row are worth keeping for different
  * lengths of time:
  *
- * - A plate on one of our open dispatches keeps its trail for the long window:
- *   a delivery dispute is argued weeks later and the trail is the only record,
+ * - A plate that carried, was booked for or was slotted to one of our loads
+ *   inside the long window keeps its trail for all of it, delivered or not: a
+ *   delivery dispute is argued weeks later and the trail is the only record,
  *   since the provider has no history endpoint.
  * - Every other plate - someone else's lorry that happened to be on the feed -
  *   keeps the short window. Those rows exist so the office can see which
- *   vehicle is free today; last month's answer is of no use to anyone.
+ *   vehicle is free today; last week's answer is of no use to anyone.
  *
  * The long window also acts as the backstop for a dispatch nobody ever closed,
  * which would otherwise hold its plate's trail open forever.
@@ -39,12 +40,11 @@ import { ACTIVE_DISPATCH_DAYS, normaliseVehicleNumber } from '../controllers/gps
  * ninety lorries that are not ours writes about 26,000 thinned rows a day,
  * roughly 10 MB with indexes - so every day of this window is a permanent
  * 10 MB of somebody else's lorries. These rows exist so the office can see
- * which vehicle is free today, and a week answers that as well as a month
- * does.
+ * which vehicle is free today, and two days answers that.
  */
-const DEFAULT_RETENTION_DAYS = 7;
+const DEFAULT_RETENTION_DAYS = 2;
 /**
- * Long window: applies to everything, our own open dispatches included.
+ * Long window: applies to everything, our own lorries included.
  *
  * The one window that cannot be cut to taste. The provider has no history
  * endpoint, so a pruned row is gone for good and this is the only record of
@@ -66,7 +66,7 @@ export interface GpsPruneResult {
   prunedIdle: number;
   /** Rows removed by the long window. */
   prunedOld: number;
-  /** Plates protected by an open dispatch. */
+  /** Plates protected because they were on one of our loads. */
   protectedPlates: number;
   tookMs: number;
 }
@@ -102,6 +102,30 @@ async function deleteInBatches(where: object): Promise<number> {
 }
 
 /**
+ * Every plate that was on one of our loads since `since`, whatever became of
+ * the load. Wider than the poller's list on purpose: that one is about lorries
+ * on the road now, this one about trips somebody may still argue over.
+ */
+async function ourPlatesSince(since: Date): Promise<string[]> {
+  const [dispatches, bookings, slots] = await Promise.all([
+    prisma.saleDispatch.findMany({
+      where: { vehicleNumber: { not: null }, dispatchDate: { gte: since } },
+      select: { vehicleNumber: true },
+    }),
+    prisma.transportConfirmation.findMany({
+      where: { lorryNumber: { not: null }, createdAt: { gte: since } },
+      select: { lorryNumber: true },
+    }),
+    prisma.dispatchSlot.findMany({
+      where: { lorryNumber: { not: null }, date: { gte: since } },
+      select: { lorryNumber: true },
+    }),
+  ]);
+  const raw = [...dispatches.map((d) => d.vehicleNumber), ...[...bookings, ...slots].map((r) => r.lorryNumber)];
+  return [...new Set(raw.map((n) => normaliseVehicleNumber(n ?? '')).filter(Boolean))];
+}
+
+/**
  * One retention pass. Never throws: this runs from a timer and from boot, and
  * a failed prune must not be able to stop the server coming up.
  */
@@ -116,21 +140,8 @@ export async function pruneVehiclePings(): Promise<GpsPruneResult> {
   const result: GpsPruneResult = { prunedIdle: 0, prunedOld: 0, protectedPlates: 0, tookMs: 0 };
 
   try {
-    // The same definition of "ours" the poller uses for resolution, so a plate
-    // cannot be worth full-resolution rows to one and prunable to the other.
-    const dispatches = await prisma.saleDispatch.findMany({
-      where: {
-        status: 'DISPATCHED',
-        vehicleNumber: { not: null },
-        dispatchDate: { gte: new Date(Date.now() - ACTIVE_DISPATCH_DAYS * 24 * 3_600_000) },
-      },
-      select: { vehicleNumber: true },
-    });
-    const plates = [
-      ...new Set(
-        dispatches.map((d) => normaliseVehicleNumber(d.vehicleNumber ?? '')).filter(Boolean)
-      ),
-    ];
+    const since = new Date(Date.now() - hardDays * 24 * 3_600_000);
+    const plates = await ourPlatesSince(since);
     result.protectedPlates = plates.length;
 
     const idleCutoff = new Date(Date.now() - retentionDays * 24 * 3_600_000);
@@ -145,7 +156,7 @@ export async function pruneVehiclePings(): Promise<GpsPruneResult> {
     const total = result.prunedIdle + result.prunedOld;
     if (total > 0) {
       logger.info(
-        `[gps-retention] pruned ${total} ping(s) - ${result.prunedIdle} past ${retentionDays}d off-dispatch, ` +
+        `[gps-retention] pruned ${total} ping(s) - ${result.prunedIdle} past ${retentionDays}d, not ours, ` +
           `${result.prunedOld} past ${hardDays}d, ${plates.length} plate(s) held`
       );
     }

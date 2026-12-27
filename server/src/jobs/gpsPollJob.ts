@@ -1,6 +1,6 @@
 import cron from 'node-cron';
 import { logger } from '../lib/logger.js';
-import { locanixConfig, pollLocanix } from '../services/locanix.service.js';
+import { gpsTick, locanixConfig } from '../services/locanix.service.js';
 import { pruneVehiclePings } from '../services/gpsRetention.service.js';
 
 /**
@@ -8,9 +8,10 @@ import { pruneVehiclePings } from '../services/gpsRetention.service.js';
  *
  * A plain interval rather than node-cron, because the cadence here is seconds
  * and is read from configuration - `cron.schedule` would mean building a
- * six-field expression for what is simply "every N seconds". `pollLocanix`
+ * six-field expression for what is simply "every N seconds". `gpsTick`
  * never throws and refuses to overlap itself, so the timer needs no guard of
- * its own.
+ * its own. The tick itself decides whether to call the provider: only while the
+ * Vehicle Tracking page is open or a lorry is assigned to one of our loads.
  *
  * Render spins a free instance down when idle. That is acceptable: the trail
  * has a hole for the time the service was asleep, and the next position after
@@ -32,11 +33,11 @@ export function registerGpsPollCron(): void {
   }
   if (timer) return;
 
-  logger.info(`[locanix] polling every ${cfg.pollSeconds}s`);
+  logger.info(`[locanix] polling every ${cfg.pollSeconds}s while the page is open or a lorry is assigned`);
   // A first pull straight away, so a restart does not leave the board blank
   // for a minute, but delayed a little to stay out of the way of boot.
-  setTimeout(() => void pollLocanix(), 5_000).unref?.();
-  timer = setInterval(() => void pollLocanix(), cfg.pollSeconds * 1000);
+  setTimeout(() => void gpsTick(), 5_000).unref?.();
+  timer = setInterval(() => void gpsTick(), cfg.pollSeconds * 1000);
   timer.unref?.();
 }
 

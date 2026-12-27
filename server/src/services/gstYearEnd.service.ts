@@ -89,7 +89,7 @@ export function urgencyOf(daysLeft: number): ClaimRow['urgency'] {
 }
 
 /** Pure: bills (and 2B invoices not in the books) → what still has to be claimed, and by when. */
-export function claimRows(bills: GstBill[], unbooked: { id: string; supplierName: string | null; gstin: string; invoiceNumber: string; invoiceDate: string; gst: number }[], now: Date): ClaimRow[] {
+export function claimRows(bills: GstBill[], unbooked: { id: string; supplierName: string | null; gstin: string; invoiceNumber: string; invoiceDate: string; gst: number; tag?: { category: string } | null }[], now: Date): ClaimRow[] {
   const row = (key: string, date: string, partyName: string, gstin: string | null, invoiceNumber: string, gst: number, status: string): ClaimRow => {
     const fy = fyOf(new Date(date));
     const deadline = claimDeadline(fy);
@@ -104,6 +104,8 @@ export function claimRows(bills: GstBill[], unbooked: { id: string; supplierName
   }
   for (const u of unbooked) {
     if (u.gst <= 0) continue;
+    // Tagged machinery/expense/blocked: claimed (or barred) through 3B, nothing to book.
+    if (u.tag && u.tag.category !== 'TRADE') continue;
     out.push(row(`2B-${u.id}`, u.invoiceDate, u.supplierName ?? u.gstin, u.gstin, u.invoiceNumber, u.gst, 'UNBOOKED'));
   }
   return out.sort((a, b) => a.daysLeft - b.daysLeft || b.gst - a.gst);

@@ -35,7 +35,7 @@ export function StatCard({ label, value, icon: Icon, tone = 'amber', hint, class
       {/* left accent rule */}
       <span className={cn('pointer-events-none absolute left-0 top-5 bottom-5 w-[3px] rounded-full', t.line)} />
       <div className="flex items-start justify-between gap-2 pl-2 min-w-0">
-        <span className="min-w-0 truncate text-[10.5px] font-semibold uppercase tracking-[0.13em] text-muted-foreground">{label}</span>
+        <span className="min-w-0 text-xs leading-snug font-semibold uppercase tracking-[0.08em] break-words text-muted-foreground">{label}</span>
         {Icon && (
           <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-105', t.chip)}>
             <Icon className="h-[18px] w-[18px]" />
@@ -49,7 +49,7 @@ export function StatCard({ label, value, icon: Icon, tone = 'amber', hint, class
       >
         {value}
       </div>
-      {hint && <div className="mt-1.5 pl-2 truncate text-xs text-muted-foreground" title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
+      {hint && <div className="mt-1.5 pl-2 text-xs text-muted-foreground" title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useId, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -14,7 +14,7 @@ const rupees = (v: number | string) => rupeesRaw(Math.round(Number(v) || 0));
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useBills, BillsTab, ChaserTab, EarlyWarningTab, Explainer, HoldbackTab, ItcAgeTab, MismatchTab, SuppliersTab } from './GstHubTabs';
@@ -25,6 +25,8 @@ import { Gstr1UploadTab } from './Gstr1UploadTab';
 import { CalendarTab, LedgersTab } from './ComplianceTabs';
 import { ClaimTab, CreditLostTab, Gstr9Tab } from './YearEndTabs';
 import { periodLabel, recentPeriods, type HubConfig, type HubStatus } from './types';
+import { confirmDialog } from '@/lib/confirm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 type Section = {
   key: string;
@@ -205,9 +207,9 @@ function NoGstinWarning({ onFix }: { onFix: () => void }) {
         <div>
           <b>{sum.noGstin.count} of {sum.totalBills} GST bills</b> are from {sum.noGstin.parties.length} supplier(s) with no GSTIN saved in Parties. The
           ERP can't match them against GSTR-2B, so their GST ({rupees(sum.noGstin.gst)}) can't be protected.{' '}
-          <button className="font-semibold text-primary underline-offset-2 hover:underline" onClick={onFix}>
+          <Button variant="link" size="inline" className="font-semibold" onClick={onFix}>
             Add GSTINs in Supplier Health →
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -226,16 +228,16 @@ function PortalDownloadBar({
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="gst-period">Month</Label>
-          <select
+          <NativeSelect
             id="gst-period"
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
-            className="h-9 rounded-md border bg-background px-3 text-sm"
+            className="h-9"
           >
             {recentPeriods(12).map((p) => (
               <option key={p} value={p}>{periodLabel(p)}</option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <Button onClick={() => pull('2b')} disabled={busy || !s.session.active}>
           <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> Download GSTR-2B
@@ -252,7 +254,7 @@ function PortalDownloadBar({
       {!s.session.active && (
         <p className="text-sm text-muted-foreground">
           Log in to the GST portal first (one OTP to the registered mobile) in{' '}
-          <button className="text-primary hover:underline" onClick={goSettings}>GST Login & Settings</button>.
+          <Button variant="link" size="inline" onClick={goSettings}>GST Login & Settings</Button>.
         </p>
       )}
     </div>
@@ -326,15 +328,15 @@ function SettingsTab({ s }: { s: HubStatus }) {
           </div>
         )}
         <div className="space-y-1.5">
-          <Label>Mode</Label>
-          <div className="flex gap-2">
+          <FieldCaption id="gst-hub-mode">Mode</FieldCaption>
+          <div role="group" aria-labelledby="gst-hub-mode" className="flex gap-2">
             {(['SANDBOX', 'LIVE'] as const).map((m) => (
               <Button
                 key={m}
                 size="sm"
                 variant={form.mode === m ? 'default' : 'outline'}
-                onClick={() => {
-                  if (m === 'LIVE' && !window.confirm('LIVE mode uses real TaxPro credits and RVP\'s real GST account. Switch to LIVE?')) return;
+                onClick={async () => {
+                  if (m === 'LIVE' && !await confirmDialog('LIVE mode uses real TaxPro credits and RVP\'s real GST account. Switch to LIVE?')) return;
                   save.mutate({ mode: m });
                 }}
               >
@@ -407,15 +409,15 @@ function SettingsTab({ s }: { s: HubStatus }) {
         {toggle('noticeAlertEnabled', 'Compliance alarms on WhatsApp (daily, 9:30)', 'Returns past due and not marked filed, DRC-01B/01C mismatch triggers and notice reply dates. Each alarm is sent once. Free: no portal calls.')}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label>Hold back GST</Label>
-            <select
+            <Label htmlFor="gst-hub-hold-back-gst">Hold back GST</Label>
+            <NativeSelect id="gst-hub-hold-back-gst"
               value={form.holdbackMode}
               onChange={(e) => save.mutate({ holdbackMode: e.target.value as HubConfig['holdbackMode'] })}
-              className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              className="h-9 w-full"
             >
               <option value="OVERDUE">Only after the supplier's deadline (11th)</option>
               <option value="ALL">On every bill until it's in 2B</option>
-            </select>
+            </NativeSelect>
           </div>
           <NumberSetting label="Remind a supplier at most every (days)" value={form.chaserIntervalDays} onSave={(v) => save.mutate({ chaserIntervalDays: v })} />
           <NumberSetting label="Warn about unpaid bills after (days)" value={form.itcAgeWarnDays} onSave={(v) => save.mutate({ itcAgeWarnDays: v })} />
@@ -461,13 +463,14 @@ function SettingsTab({ s }: { s: HubStatus }) {
 }
 
 function NumberSetting({ label, value, onSave }: { label: string; value: number; onSave: (v: number) => void }) {
+  const fieldId = useId();
   const [v, setV] = useState(String(value));
   useEffect(() => setV(String(value)), [value]);
   return (
     <div className="space-y-1.5">
-      <Label>{label}</Label>
+      <Label htmlFor={`${fieldId}-field`}>{label}</Label>
       <div className="flex gap-2">
-        <Input type="number" value={v} onChange={(e) => setV(e.target.value)} className="w-28" />
+        <Input id={`${fieldId}-field`} type="number" value={v} onChange={(e) => setV(e.target.value)} className="w-28" />
         <Button size="sm" variant="outline" disabled={String(value) === v} onClick={() => onSave(Number(v))}>Save</Button>
       </div>
     </div>

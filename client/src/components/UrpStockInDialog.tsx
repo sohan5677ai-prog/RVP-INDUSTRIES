@@ -216,8 +216,8 @@ export function UrpStockInDialog({ open, onOpenChange }: Props) {
         <form onSubmit={submit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Supplier (Party)</Label>
-              <Combobox
+              <Label htmlFor="urp-stock-in-dialog-supplier-party">Supplier (Party)</Label>
+              <Combobox id="urp-stock-in-dialog-supplier-party"
                 options={suppliers.map((p) => ({ value: p.id, label: p.name }))}
                 value={partyId}
                 onChange={setPartyId}
@@ -244,9 +244,9 @@ export function UrpStockInDialog({ open, onOpenChange }: Props) {
               <Input id="price" type="number" step="0.01" value={pricePerKg} onChange={(e) => setPricePerKg(e.target.value)} required />
             </div>
             <div className="space-y-2">
-              <Label>Price Type</Label>
+              <Label htmlFor="urp-stock-in-dialog-price-type">Price Type</Label>
               <Select value={priceType} onValueChange={(v: 'BASE' | 'DELIVERY') => setPriceType(v)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="urp-stock-in-dialog-price-type"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="DELIVERY">Delivery</SelectItem>
                   <SelectItem value="BASE">Base</SelectItem>
@@ -309,7 +309,7 @@ export function UrpStockInDialog({ open, onOpenChange }: Props) {
                   </div>
                   <Input id="rvpNet" type="number" value={rvpNetWeightKg} onChange={(e) => setRvpNetWeightKg(e.target.value)} required placeholder="e.g. 24500" />
                   {linkedKataTicket?.netWeightKg && (
-                    <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                    <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                       Auto-filled from Kata ticket #{linkedKataTicket.ticketNo}
                     </p>
                   )}
@@ -337,7 +337,7 @@ export function UrpStockInDialog({ open, onOpenChange }: Props) {
                 </div>
                 <Input id="rvpFirst" type="number" value={rvpFirstWeightKg} onChange={(e) => setRvpFirstWeightKg(e.target.value)} required />
                 {linkedKataTicket?.firstWeightKg && (
-                  <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                     Auto-filled from Kata ticket #{linkedKataTicket.ticketNo}
                   </p>
                 )}
@@ -349,7 +349,7 @@ export function UrpStockInDialog({ open, onOpenChange }: Props) {
                 </div>
                 <Input id="rvpSecond" type="number" value={rvpSecondWeightKg} onChange={(e) => setRvpSecondWeightKg(e.target.value)} placeholder="0 (Optional if direct unload)" />
                 {linkedKataTicket?.secondWeightKg && (
-                  <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                     Auto-filled from Kata ticket #{linkedKataTicket.ticketNo}
                   </p>
                 )}
@@ -371,7 +371,7 @@ export function UrpStockInDialog({ open, onOpenChange }: Props) {
                 <Label htmlFor="partyKata">Party Kata (Kg)</Label>
                 <Input id="partyKata" type="number" value={partyKataKg} onChange={(e) => setPartyKataKg(e.target.value)} required />
                 {linkedKataTicket?.netWeightKg && partyKataKg === String(linkedKataTicket.netWeightKg) && (
-                  <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                     Auto-filled from Kata net weight ({linkedKataTicket.netWeightKg.toLocaleString('en-IN')} kg)
                   </p>
                 )}
@@ -440,7 +440,7 @@ export function UrpStockInDialog({ open, onOpenChange }: Props) {
                     onChange={(e) => setBillingRatePerKg(e.target.value)}
                     placeholder="rate printed on the invoice"
                   />
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     GST @ 5% ={' '}
                     {rupees(
                       Math.round(
@@ -509,9 +509,9 @@ export function UrpStockInDialog({ open, onOpenChange }: Props) {
           )}
 
           <div className="space-y-2 pb-4">
-            <Label>Loading Location</Label>
+            <Label htmlFor="urp-stock-in-dialog-loading-location">Loading Location</Label>
             <Select value={loadingLocation} onValueChange={(v: any) => setLoadingLocation(v)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="urp-stock-in-dialog-loading-location"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="RVP">RVP</SelectItem>
                 <SelectItem value="PGR COLD">PGR Cold</SelectItem>

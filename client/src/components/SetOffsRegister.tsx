@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
 import { SetOffDialog } from '@/components/SetOffDialog';
+import { confirmDialog } from '@/lib/confirm';
 
 /**
  * Register of every knock-off recorded between a party's own payable and
@@ -158,9 +159,9 @@ export function SetOffsRegister({ parties }: { parties: Party[] | undefined }) {
                       size="icon"
                       title="Reverse this set-off"
                       disabled={deleteMutation.isPending}
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          confirm(
+                          await confirmDialog(
                             `Reverse this ${rupees(s.amount)} set-off with ${s.party.name}? ` +
                               'Both the purchase bill and the sale invoice go back to outstanding, ' +
                               'and the contra journal entry is removed.'

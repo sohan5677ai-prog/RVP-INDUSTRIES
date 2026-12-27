@@ -1,3 +1,4 @@
+import { rupees } from '@/lib/format';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -46,7 +47,7 @@ import { WISH_CATEGORY_LABELS } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
 import { SearchInput } from '@/components/ui/search-input';
 import { Badge } from '@/components/ui/badge';
@@ -68,6 +69,9 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePagedRows } from '@/lib/usePagedRows';
 import { PaginationBar } from '@/components/ui/pagination-bar';
+import { confirmDialog } from '@/lib/confirm';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { Textarea } from '@/components/ui/textarea';
 
 type CategoryFilter = WishCategory | 'ALL';
 type PhoneFilter = 'ALL' | 'MISSING' | 'HAS_PHONE' | 'UNTAGGED';
@@ -356,13 +360,13 @@ function WishComposer({
   const categoryLabel = wireCategory ? WISH_CATEGORY_LABELS[wireCategory] : 'Everyone';
   const canSend = occasion.trim() && messageText.trim() && count > 0 && !send.isPending;
 
-  function handleSend() {
+  async function handleSend() {
     const targetDesc = isSelectedPartiesMode
       ? `${selectedPartyIds.length} selected part${selectedPartyIds.length === 1 ? 'y' : 'ies'}${includeOwners ? ' + owners' : ''}`
       : `${count} recipient${count === 1 ? '' : 's'} (${categoryLabel})`;
 
     if (
-      !confirm(
+      !await confirmDialog(
         `Send this "${occasion}" wish to ${targetDesc}? This goes out immediately and cannot be recalled.`
       )
     )
@@ -396,8 +400,8 @@ function WishComposer({
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Occasion</Label>
-              <Input
+              <Label htmlFor="wishes-occasion">Occasion</Label>
+              <Input id="wishes-occasion"
                 value={occasion}
                 onChange={(e) => setOccasion(e.target.value)}
                 placeholder="e.g. Diwali, Independence Day, Eid, Christmas"
@@ -405,37 +409,25 @@ function WishComposer({
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label>Target Mode</Label>
-                <div className="flex items-center rounded-lg border border-input p-0.5 bg-muted/30">
-                  <button
-                    type="button"
+                <FieldCaption id="wishes-target-mode">Target Mode</FieldCaption>
+                <div role="group" aria-labelledby="wishes-target-mode" className="flex items-center rounded-lg border border-input p-0.5 bg-muted/30">
+                  <ToggleChip
                     onClick={() => onTargetModeChange('GROUPS')}
-                    className={cn(
-                      'px-2.5 py-1 text-xs font-medium rounded-md transition-colors',
-                      targetMode === 'GROUPS'
-                        ? 'bg-background shadow-xs text-foreground font-semibold'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
+                    active={targetMode === 'GROUPS'}
                   >
                     👥 Groups Broadcast
-                  </button>
-                  <button
-                    type="button"
+                  </ToggleChip>
+                  <ToggleChip
                     onClick={() => onTargetModeChange('SELECTED_PARTIES')}
-                    className={cn(
-                      'px-2.5 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1.5',
-                      targetMode === 'SELECTED_PARTIES'
-                        ? 'bg-background shadow-xs text-pink-600 dark:text-pink-400 font-semibold'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
+                    active={targetMode === 'SELECTED_PARTIES'}
                   >
                     🎯 Selected Parties
                     {selectedPartyIds.length > 0 && (
-                      <span className="rounded-full bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 px-1.5 py-0.2 text-[10px] font-bold">
+                      <span className="rounded-full bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 px-1.5 py-0.2 text-xs font-bold">
                         {selectedPartyIds.length}
                       </span>
                     )}
-                  </button>
+                  </ToggleChip>
                 </div>
               </div>
 
@@ -447,13 +439,13 @@ function WishComposer({
                     onValueChange={setCategory}
                     size="sm"
                   />
-                  <p className="text-[11px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     "Everyone" reaches every recipient regardless of tag. A religion filters to only
                     parties/brokers/transports/drivers tagged with that community.
                   </p>
                 </div>
               ) : (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Send festival greetings directly to specific chosen parties.
                 </p>
               )}
@@ -463,8 +455,8 @@ function WishComposer({
           {/* Recipient Selection Section */}
           {targetMode === 'GROUPS' ? (
             <div className="space-y-2">
-              <Label>Recipient groups</Label>
-              <div className="flex flex-wrap items-center gap-2">
+              <FieldCaption id="wishes-recipient-groups">Recipient groups</FieldCaption>
+              <div role="group" aria-labelledby="wishes-recipient-groups" className="flex flex-wrap items-center gap-2">
                 <GroupToggle
                   label="Parties"
                   active={includeParties}
@@ -526,13 +518,13 @@ function WishComposer({
                       <strong>{breakdown.partiesMissingPhone} of {breakdown.partiesTotal} parties</strong> are missing a phone number and won't receive WhatsApp wishes.
                     </span>
                   </div>
-                  <button
+                  <Button
                     type="button"
                     onClick={() => onFilterMissingPhones('parties')}
-                    className="font-medium underline hover:text-amber-950 dark:hover:text-amber-100 cursor-pointer"
+                    variant="link" size="inline" className="font-medium hover:text-amber-950 dark:hover:text-amber-100"
                   >
                     View &amp; add phone numbers ({breakdown.partiesMissingPhone}) ↓
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -544,13 +536,13 @@ function WishComposer({
                       <strong>{breakdown.brokersMissingPhone} of {breakdown.brokersTotal} brokers</strong> are missing a phone number and won't receive WhatsApp wishes.
                     </span>
                   </div>
-                  <button
+                  <Button
                     type="button"
                     onClick={() => onFilterMissingPhones('brokers')}
-                    className="font-medium underline hover:text-amber-950 dark:hover:text-amber-100 cursor-pointer"
+                    variant="link" size="inline" className="font-medium hover:text-amber-950 dark:hover:text-amber-100"
                   >
                     View &amp; add phone numbers ({breakdown.brokersMissingPhone}) ↓
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -562,13 +554,13 @@ function WishComposer({
                       <strong>{breakdown.transportsMissingPhone} of {breakdown.transportsTotal} transports</strong> are missing a phone number and won't receive WhatsApp wishes.
                     </span>
                   </div>
-                  <button
+                  <Button
                     type="button"
                     onClick={() => onFilterMissingPhones('transports')}
-                    className="font-medium underline hover:text-amber-950 dark:hover:text-amber-100 cursor-pointer"
+                    variant="link" size="inline" className="font-medium hover:text-amber-950 dark:hover:text-amber-100"
                   >
                     View &amp; add phone numbers ({breakdown.transportsMissingPhone}) ↓
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -629,7 +621,7 @@ function WishComposer({
                         >
                           <span className="truncate max-w-[160px]">{p.name}</span>
                           {!hasPhone && <PhoneOff className="h-3 w-3 text-amber-600 dark:text-amber-400" />}
-                          <button
+                          <button aria-label="Remove party"
                             type="button"
                             onClick={() =>
                               onSelectedPartyIdsChange(selectedPartyIds.filter((id) => id !== p.id))
@@ -677,13 +669,13 @@ function WishComposer({
               ) : (
                 <div className="rounded-md border border-dashed border-border/80 p-4 text-center text-xs text-muted-foreground bg-background/50">
                   No parties selected yet. Click{' '}
-                  <button
+                  <Button
                     type="button"
                     onClick={() => setPickerOpen(true)}
-                    className="font-semibold text-primary underline underline-offset-2 hover:opacity-80"
+                    variant="link" size="inline" className="font-semibold"
                   >
                     Select Parties…
-                  </button>{' '}
+                  </Button>{' '}
                   to pick who should receive this wish, or check parties in the directory table below.
                 </div>
               )}
@@ -735,36 +727,36 @@ function WishComposer({
           <div className="grid gap-4 sm:grid-cols-[1fr_260px]">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label>Message</Label>
-                <button
+                <Label htmlFor="wishes-message">Message</Label>
+                <Button
                   type="button"
                   onClick={() => genText.mutate()}
                   disabled={!occasion.trim() || genText.isPending}
-                  className="text-xs text-primary hover:underline flex items-center gap-1 disabled:opacity-50"
+                  variant="link" size="inline" className="text-xs"
                 >
                   <Sparkles className="h-3 w-3" />
                   {genText.isPending ? 'Drafting…' : 'AI draft'}
-                </button>
+                </Button>
               </div>
-              <textarea
+              <Textarea id="wishes-message"
                 value={messageText}
                 onChange={(e) => setMessageText(e.target.value)}
                 placeholder="Generate or write the wish message here…"
                 rows={7}
-                className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                className="w-full"
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Sent as "🎉 Dear &lt;name&gt; ," + message body + "Warm regards, RVP INDUSTRIES PUNGANUR".
               </p>
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label>Attached Picture</Label>
+                <FieldCaption>Attached Picture</FieldCaption>
                 {imageUrl && (
                   <Badge
                     variant={imageSource === 'upload' ? 'default' : 'secondary'}
-                    className="text-[10px] h-4 px-1.5 font-normal"
+                    className="text-xs h-5 px-1.5 font-normal"
                   >
                     {imageSource === 'upload' ? '📷 Custom' : '🎨 AI Generated'}
                   </Badge>
@@ -860,11 +852,11 @@ function WishComposer({
                   </div>
                 ) : (
                   <div className="flex flex-col items-center gap-1 p-3 text-center">
-                    <UploadCloud className="h-7 w-7 text-muted-foreground/80" />
+                    <UploadCloud className="h-7 w-7 text-muted-foreground" />
                     <span className="text-xs font-medium text-foreground">
                       Upload your picture
                     </span>
-                    <span className="text-[10px] text-muted-foreground leading-tight">
+                    <span className="text-xs text-muted-foreground leading-tight">
                       Click to browse, drag & drop, or paste (Ctrl+V)
                     </span>
                   </div>
@@ -907,7 +899,7 @@ function WishComposer({
                   <button
                     type="button"
                     onClick={handleClearImage}
-                    className="text-[11px] text-muted-foreground hover:text-destructive transition-colors inline-flex items-center gap-1"
+                    className="text-xs text-muted-foreground hover:text-destructive transition-colors inline-flex items-center gap-1"
                   >
                     <Trash2 className="h-3 w-3" /> Remove picture
                   </button>
@@ -922,7 +914,7 @@ function WishComposer({
               <span className="font-semibold font-mono">rvp_rema</span> (ID:{' '}
               <span className="font-mono">31089</span>) • Marketing (EN)
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">
               ✓ Active
             </span>
           </div>
@@ -1146,11 +1138,11 @@ function PartyPickerDialog({
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {p.religion ? (
-                      <Badge variant="outline" className="text-[10px]">
+                      <Badge variant="outline" className="text-xs">
                         {WISH_CATEGORY_LABELS[p.religion]}
                       </Badge>
                     ) : null}
-                    <Badge variant="secondary" className="text-[10px]">
+                    <Badge variant="secondary" className="text-xs">
                       {p.type}
                     </Badge>
                   </div>
@@ -1186,26 +1178,21 @@ function GroupToggle({
   badge?: string;
 }) {
   return (
-    <button
-      type="button"
+    <ToggleChip
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-        active
-          ? 'border-primary bg-primary/10 text-primary'
-          : 'border-input text-muted-foreground hover:bg-accent'
-      }`}
+      active={active}
     >
       <span>{label}</span>
       {badge && (
         <span
-          className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+          className={`rounded-full px-1.5 py-0.2 text-xs font-semibold ${
             active ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'
           }`}
         >
           {badge}
         </span>
       )}
-    </button>
+    </ToggleChip>
   );
 }
 
@@ -1615,11 +1602,11 @@ function PartyReligionTaggingTab({
                     <TableCell className="font-medium">
                       <div>{p.name}</div>
                       {p.nickname && (
-                        <div className="text-[11px] text-muted-foreground">{p.nickname}</div>
+                        <div className="text-xs text-muted-foreground">{p.nickname}</div>
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-[10px] font-normal">
+                      <Badge variant="outline" className="text-xs font-normal">
                         {p.type}
                       </Badge>
                     </TableCell>
@@ -1663,7 +1650,7 @@ function PartyReligionTaggingTab({
                           <div className="text-xs">
                             <span className="font-mono">{p.phone || '-'}</span>
                             {p.phone2 && (
-                              <span className="ml-1 text-muted-foreground font-mono text-[11px]">
+                              <span className="ml-1 text-muted-foreground font-mono text-xs">
                                 ({p.phone2})
                               </span>
                             )}
@@ -1682,14 +1669,14 @@ function PartyReligionTaggingTab({
                         <div className="flex items-center gap-2">
                           <Badge
                             variant="outline"
-                            className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-normal dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300"
+                            className="border-amber-300 bg-amber-50 text-amber-800 text-xs font-normal dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300"
                           >
                             No phone
                           </Badge>
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-6 px-2 text-[11px] font-medium"
+                            className="h-6 px-2 text-xs font-medium"
                             onClick={() => startEditPhone(p)}
                           >
                             <Plus className="mr-0.5 h-3 w-3" /> Add phone
@@ -1988,14 +1975,14 @@ function BrokerReligionTaggingTab({
                         <div className="flex items-center gap-2">
                           <Badge
                             variant="outline"
-                            className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-normal dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300"
+                            className="border-amber-300 bg-amber-50 text-amber-800 text-xs font-normal dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300"
                           >
                             No phone
                           </Badge>
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-6 px-2 text-[11px] font-medium"
+                            className="h-6 px-2 text-xs font-medium"
                             onClick={() => startEditPhone(b)}
                           >
                             <Plus className="mr-0.5 h-3 w-3" /> Add phone
@@ -2033,7 +2020,7 @@ function BrokerReligionTaggingTab({
                       </Select>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      ₹{Number(b.brokerageAmount).toLocaleString('en-IN')}
+                      {rupees(Number(b.brokerageAmount))}
                     </TableCell>
                   </TableRow>
                 );
@@ -2251,7 +2238,7 @@ function TransportReligionTaggingTab({
                       <div className="flex items-center gap-2">
                         {t.name}
                         {t.code && (
-                          <Badge variant="outline" className="text-[10px] font-mono px-1 py-0">
+                          <Badge variant="outline" className="text-xs font-mono px-1 py-0">
                             {t.code}
                           </Badge>
                         )}
@@ -2317,14 +2304,14 @@ function TransportReligionTaggingTab({
                         <div className="flex items-center gap-2">
                           <Badge
                             variant="outline"
-                            className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-normal dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300"
+                            className="border-amber-300 bg-amber-50 text-amber-800 text-xs font-normal dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300"
                           >
                             No phone
                           </Badge>
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-6 px-2 text-[11px] font-medium"
+                            className="h-6 px-2 text-xs font-medium"
                             onClick={() => startEditPhone(t)}
                           >
                             <Plus className="mr-0.5 h-3 w-3" /> Add phone

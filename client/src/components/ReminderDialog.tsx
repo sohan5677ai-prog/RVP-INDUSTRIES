@@ -48,14 +48,14 @@ export default function ReminderDialog({
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="max-w-lg gap-0 p-0 overflow-hidden">
         <DialogHeader className="gap-0 border-b border-border/60 px-5 py-4 text-left sm:text-left">
-          <div className="flex items-start gap-3 pr-6">
+          <div className="flex items-start gap-3 pr-8">
             <span className={cn('mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1', t.chip, t.ring)}>
               <Icon className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <DialogTitle className="flex items-center gap-2 text-base">
-                <span className="truncate">{title}</span>
-                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+              <DialogTitle className="flex items-start gap-2 text-base leading-snug">
+                <span className="min-w-0 break-words">{title}</span>
+                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
                   {count}
                 </span>
               </DialogTitle>
@@ -76,7 +76,7 @@ export default function ReminderDialog({
                   />
                 ))}
               </div>
-              <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+              <span className="shrink-0 text-xs font-medium text-muted-foreground">
                 {step} of {total}
               </span>
             </div>
@@ -85,7 +85,7 @@ export default function ReminderDialog({
 
         <div className="max-h-[58vh] space-y-2.5 overflow-y-auto px-5 py-4">{children}</div>
 
-        <DialogFooter className="border-t border-border/60 bg-muted/30 px-5 py-3 sm:justify-between">
+        <DialogFooter className="border-t border-border/60 bg-muted/30 px-5 py-3 sm:items-center sm:justify-between">
           <p className="hidden text-xs text-muted-foreground sm:block">
             {remaining > 0
               ? `${remaining} more reminder${remaining > 1 ? 's' : ''} after this`

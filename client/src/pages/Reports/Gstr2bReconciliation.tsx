@@ -23,11 +23,13 @@ import { StatCard } from '@/components/StatCard';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
+import { Gstr2bTagPicker, type Gstr2bTag } from '@/components/gst/Gstr2bTagPicker';
+import { toast } from 'sonner';
 
 interface ReconciliationRow {
   id: string;
@@ -51,6 +53,7 @@ interface ReconciliationRow {
   itcAvailable?: boolean;
   filingDate?: string | null;
   sourceSection?: string | null;
+  tag?: Gstr2bTag | null;
 }
 
 interface ReconciliationSummary {
@@ -66,12 +69,15 @@ interface ReconciliationSummary {
   missingIn2bTaxable: number;
   missingInBooksItc: number;
   missingInBooksTaxable: number;
+  taggedNonStockItc?: number;
+  blockedItc?: number;
   discrepancyItc: number;
   discrepancyCount: number;
   counts: {
     matched: number;
     missingIn2b: number;
     missingInBooks: number;
+    tagged?: number;
     mismatch: number;
     total: number;
   };
@@ -142,7 +148,7 @@ export default function Gstr2bReconciliation() {
       setUploadError('');
       queryClient.invalidateQueries({ queryKey: ['gstr2b-reconciliation'] });
       queryClient.invalidateQueries({ queryKey: ['gstr2b-periods'] });
-      alert(res.message || 'GSTR-2B JSON imported successfully!');
+      toast.success(res.message || 'GSTR-2B JSON imported successfully!');
     },
     onError: (err: any) => {
       setUploadError(err.message || 'Failed to upload GSTR-2B JSON');
@@ -162,7 +168,7 @@ export default function Gstr2bReconciliation() {
       setSyncMsg('');
       queryClient.invalidateQueries({ queryKey: ['gstr2b-reconciliation'] });
       queryClient.invalidateQueries({ queryKey: ['gstr2b-periods'] });
-      alert(res.message || 'Synced GSTR-2B via TaxPro successfully!');
+      toast.success(res.message || 'Synced GSTR-2B via TaxPro successfully!');
     },
     onError: (err: any) => {
       const msg = err.message || 'TaxPro sync failed';
@@ -200,7 +206,7 @@ export default function Gstr2bReconciliation() {
     const cleanPhone = (row.supplierPhone || '').replace(/\D/g, '');
     const phone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
-    const invDate = new Date(row.invoiceDate).toLocaleDateString('en-GB');
+    const invDate = new Date(row.invoiceDate).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
     const taxAmt = row.booksItc ? rupees(row.booksItc) : 'GST Amount';
     const totalAmt = row.booksTotal ? rupees(row.booksTotal) : '';
 
@@ -260,6 +266,7 @@ export default function Gstr2bReconciliation() {
       'Portal Total',
       'Taxable Diff',
       'ITC Diff',
+      'Tag',
     ];
 
     const csvLines = [
@@ -279,6 +286,7 @@ export default function Gstr2bReconciliation() {
           r.portalTotal ?? '',
           r.diffTaxable ?? '',
           r.diffItc ?? '',
+          r.tag?.category ?? '',
         ].join(','),
       ),
     ];
@@ -311,7 +319,7 @@ export default function Gstr2bReconciliation() {
                 placeholder="MMYYYY (e.g. 082026)"
                 className="w-24 h-7 text-xs font-mono font-bold border-none p-0 focus-visible:ring-0"
               />
-              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => refetch()}>
+              <Button aria-label="Refresh" size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => refetch()}>
                 <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
               </Button>
             </div>
@@ -369,7 +377,11 @@ export default function Gstr2bReconciliation() {
           value={rupees(data?.missingInBooksItc ?? 0)}
           icon={HelpCircle}
           tone="amber"
-          hint={`${data?.counts.missingInBooks ?? 0} discovered bills`}
+          hint={
+            `${data?.counts.missingInBooks ?? 0} bills to sort` +
+            (data?.counts.tagged ? ` · ${data.counts.tagged} tagged (machinery/expense ${rupees(data.taggedNonStockItc ?? 0)}` +
+              (data.blockedItc ? `, blocked ${rupees(data.blockedItc)}` : '') + ')' : '')
+          }
         />
       </div>
 
@@ -388,7 +400,7 @@ export default function Gstr2bReconciliation() {
                 Missing in 2B ({data?.counts.missingIn2b ?? 0})
               </TabsTrigger>
               <TabsTrigger value="missing_books" className="px-3 text-amber-700 dark:text-amber-400 font-medium">
-                Missing in Books ({data?.counts.missingInBooks ?? 0})
+                Missing in Books ({(data?.counts.missingInBooks ?? 0) + (data?.counts.tagged ?? 0)})
               </TabsTrigger>
               <TabsTrigger value="mismatch" className="px-3 text-blue-700 dark:text-blue-400 font-medium">
                 Discrepancies ({data?.counts.mismatch ?? 0})
@@ -426,7 +438,7 @@ export default function Gstr2bReconciliation() {
                   <TableHead className="text-right">Portal Taxable</TableHead>
                   <TableHead className="text-right">Portal ITC</TableHead>
                   <TableHead className="text-right">Variance</TableHead>
-                  <TableHead className="text-center w-[100px]">Action</TableHead>
+                  <TableHead className="text-center w-[100px]">Action / Tag</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -439,19 +451,19 @@ export default function Gstr2bReconciliation() {
                     <TableRow key={row.id} className="hover:bg-muted/30">
                       <TableCell>
                         {isMatched ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full">
                             <CheckCircle2 className="w-3 h-3" /> Matched
                           </span>
                         ) : isMissing2b ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-2 py-0.5 rounded-full">
                             <AlertTriangle className="w-3 h-3" /> Missing in 2B
                           </span>
                         ) : isMissingBooks ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-full">
                             <HelpCircle className="w-3 h-3" /> Not in Books
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full">
                             <AlertTriangle className="w-3 h-3" /> Mismatch
                           </span>
                         )}
@@ -459,12 +471,12 @@ export default function Gstr2bReconciliation() {
 
                       <TableCell>
                         <div className="font-semibold text-foreground">{row.supplierName}</div>
-                        <div className="font-mono text-[10px] text-muted-foreground">{row.supplierGstin}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{row.supplierGstin}</div>
                       </TableCell>
 
                       <TableCell>
                         <div className="font-mono font-medium">{row.invoiceNumber}</div>
-                        <div className="text-[10px] text-muted-foreground">{shortDate(row.invoiceDate)}</div>
+                        <div className="text-xs text-muted-foreground">{shortDate(row.invoiceDate)}</div>
                       </TableCell>
 
                       <TableCell className="text-right">
@@ -498,7 +510,7 @@ export default function Gstr2bReconciliation() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 text-[10px] gap-1 px-2 border-rose-300 text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                            className="h-7 text-xs gap-1 px-2 border-rose-300 text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                             onClick={() => openWhatsApp(row)}
                             title="Send legal WhatsApp notice to supplier to file GSTR-1"
                           >
@@ -506,9 +518,9 @@ export default function Gstr2bReconciliation() {
                             <span>Notify</span>
                           </Button>
                         ) : isMissingBooks ? (
-                          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">Claimable</span>
+                          <Gstr2bTagPicker supplierGstin={row.supplierGstin} invoiceNumber={row.invoiceNumber} tag={row.tag} />
                         ) : (
-                          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">Safe</span>
+                          <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">Safe</span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -538,8 +550,8 @@ export default function Gstr2bReconciliation() {
             </p>
 
             <div className="space-y-1">
-              <Label className="text-xs">Select Return Period (MMYYYY)</Label>
-              <Input
+              <Label htmlFor="gstr2b-reconciliation-select-return-period-mmyyyy" className="text-xs">Select Return Period (MMYYYY)</Label>
+              <Input id="gstr2b-reconciliation-select-return-period-mmyyyy"
                 value={uploadPeriod}
                 onChange={(e) => setUploadPeriod(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="e.g. 082026"
@@ -590,8 +602,8 @@ export default function Gstr2bReconciliation() {
           <div className="space-y-4 py-2">
             {/* Mode selection with credit badges */}
             <div className="space-y-2">
-              <Label className="text-xs font-medium">Sync Ingestion Mode</Label>
-              <div className="grid grid-cols-2 gap-2">
+              <FieldCaption id="gstr2b-reconciliation-sync-ingestion-mode" className="text-xs font-medium">Sync Ingestion Mode</FieldCaption>
+              <div role="group" aria-labelledby="gstr2b-reconciliation-sync-ingestion-mode" className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setSyncMode('sandbox')}
@@ -603,9 +615,9 @@ export default function Gstr2bReconciliation() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-xs text-foreground">Safe Test Mode</span>
-                    <Badge className="bg-emerald-600 text-white text-[10px] px-1.5 py-0">0 Credits</Badge>
+                    <Badge className="bg-emerald-600 text-white text-xs px-1.5 py-0">0 Credits</Badge>
                   </div>
-                  <p className="text-[11px] text-muted-foreground mt-1 leading-snug">
+                  <p className="text-xs text-muted-foreground mt-1 leading-snug">
                     Simulates GSTR-2B ingestion with zero TaxPro API credits consumed.
                   </p>
                 </button>
@@ -621,9 +633,9 @@ export default function Gstr2bReconciliation() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-xs text-foreground">Live NIC Inward</span>
-                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-sky-400 text-sky-600">Max 1-2 calls</Badge>
+                    <Badge variant="outline" className="text-xs px-1.5 py-0 border-sky-400 text-sky-600">Max 1-2 calls</Badge>
                   </div>
-                  <p className="text-[11px] text-muted-foreground mt-1 leading-snug">
+                  <p className="text-xs text-muted-foreground mt-1 leading-snug">
                     Strict Credit Shield: Queries only active arrival dates recorded in ERP.
                   </p>
                 </button>
@@ -631,14 +643,14 @@ export default function Gstr2bReconciliation() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Target Return Period (MMYYYY)</Label>
-              <Input
+              <Label htmlFor="gstr2b-reconciliation-target-return-period-mmyyyy" className="text-xs font-medium">Target Return Period (MMYYYY)</Label>
+              <Input id="gstr2b-reconciliation-target-return-period-mmyyyy"
                 value={syncPeriod}
                 onChange={(e) => setSyncPeriod(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="e.g. 082026"
                 className="font-mono text-sm"
               />
-              <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 p-2.5 rounded-md text-[11px] text-emerald-800 dark:text-emerald-300 mt-2 leading-relaxed">
+              <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 p-2.5 rounded-md text-xs text-emerald-800 dark:text-emerald-300 mt-2 leading-relaxed">
                 <span className="font-semibold">💡 Recommended 0-Credit Alternative:</span> Download your official GSTR-2B JSON directly from <code className="bg-emerald-100 dark:bg-emerald-900/50 px-1 py-0.5 rounded font-mono">gst.gov.in</code> (Returns Dashboard &gt; GSTR-2B &gt; Download JSON) and click <strong>&quot;Import GSTR-2B JSON&quot;</strong>. It costs <strong>0 credits</strong> and includes 100% of all invoices, credit notes, and amendments.
               </div>
             </div>
@@ -650,7 +662,7 @@ export default function Gstr2bReconciliation() {
                   <div className="font-semibold">
                     {syncMode === 'sandbox' ? 'Loading Safe Simulation Data...' : 'Querying Government Registry (Credit Shield Active)...'}
                   </div>
-                  <div className="text-[11px] text-sky-700 dark:text-sky-400">
+                  <div className="text-xs text-sky-700 dark:text-sky-400">
                     {syncMode === 'sandbox' ? '0 credits consumed' : `Checking verified inward consignments for ${syncPeriod}`}
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { isSettledTag, loadTags, tagKey } from './gstr2bTag.service.js';
 import { cached, isNow } from '../lib/computeCache.js';
 import { logger } from '../lib/logger.js';
 import { purchaseGst } from '../lib/calc.js';
@@ -379,9 +380,12 @@ async function computeBillsFresh(now = new Date()) {
   // Only from the watch window on: months before November 2026 were settled
   // outside the ERP, so their 2B lines are noise here.
   const watchKey = periodKey(GST_WATCH_PERIOD);
-  const unbooked = portal.docs
-    .filter((d) => d.source === '2B' && !used.has(d.id) && periodKey(d.period) >= watchKey)
+  const unbookedDocs = portal.docs.filter((d) => d.source === '2B' && !used.has(d.id) && periodKey(d.period) >= watchKey);
+  // Machinery, travel, services...: tagged so they stop reading as "to book".
+  const tags = await loadTags(unbookedDocs.map((d) => d.gstin));
+  const unbooked = unbookedDocs
     .map((d) => ({
+      tag: tags.get(tagKey(d.gstin, d.invoiceNumber)) ?? null,
       id: d.id,
       period: d.period,
       gstin: d.gstin,
@@ -432,6 +436,7 @@ export function summarize(res: BillsResult) {
   const warn = count((b) => b.ageStatus === 'WARN');
   const over = count((b) => b.ageStatus === 'OVER_180');
   const holds = holdbackByParty(res);
+  const openUnbooked = res.unbooked.filter((u) => !isSettledTag(u.tag)).length;
   return {
     totalBills: res.bills.length,
     totalGst: sum(res.bills, (b) => b.gst),
@@ -440,7 +445,7 @@ export function summarize(res: BillsResult) {
     notDue: { count: notDue.length, gst: sum(notDue, (b) => b.gst) },
     notChecked: { count: notChecked.length, gst: sum(notChecked, (b) => b.gst) },
     noGstin: { count: noGstin.length, gst: sum(noGstin, (b) => b.gst), parties: [...new Set(noGstin.map((b) => b.partyName))] },
-    mismatches: { count: flagged.length + res.unbooked.length, unbooked: res.unbooked.length },
+    mismatches: { count: flagged.length + openUnbooked, unbooked: openUnbooked, tagged: res.unbooked.length - openUnbooked },
     holdback: { parties: holds.length, amount: holds.reduce((a, h) => a + h.hold, 0) },
     itcAge: { warn: warn.length, over180: over.length, atRisk: sum([...warn, ...over], (b) => b.itcAtRisk) },
     periods2b: res.periods2b,

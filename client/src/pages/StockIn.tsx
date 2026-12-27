@@ -20,7 +20,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -43,6 +43,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { ExportColumn } from '@/lib/export';
 import { useWeighbridgeMatch } from '@/lib/useWeighbridgeMatch';
+import { confirmDialog } from '@/lib/confirm';
 
 type StockInRow = StockInType;
 type DocKind = 'invoice';
@@ -139,7 +140,7 @@ function DropZone({
 
   return (
     <div className="space-y-1.5">
-      <Label>{title}</Label>
+      <FieldCaption>{title}</FieldCaption>
       <div
         role="button"
         tabIndex={0}
@@ -165,14 +166,14 @@ function DropZone({
               <FileText className="h-5 w-5 text-primary" />
             )}
             <p className="max-w-[140px] truncate text-xs font-medium">{name}</p>
-            <p className="text-[10px] text-muted-foreground">Click to replace</p>
+            <p className="text-xs text-muted-foreground">Click to replace</p>
           </>
         ) : (
           <>
             <UploadCloud className="h-5 w-5 text-muted-foreground" />
             <p className="text-xs font-medium">{hint}</p>
-            <p className="text-[10px] text-muted-foreground">or press Ctrl+V to paste a screenshot</p>
-            <p className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">or press Ctrl+V to paste a screenshot</p>
+            <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <Sparkles className="h-2.5 w-2.5" /> AI auto-fill
             </p>
           </>
@@ -470,15 +471,15 @@ function StockInFormDialog({
           <DialogHeader><DialogTitle>{editing ? 'Edit Stock In' : 'Record Stock In'}</DialogTitle></DialogHeader>
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-2">
-              <Label>Purchase order</Label>
+              <Label htmlFor="stock-in-purchase-order">Purchase order</Label>
               {editing ? (
                 <>
-                  <Input
+                  <Input id="stock-in-purchase-order"
                     disabled
                     value={`${editing.purchaseOrder?.poNumber ?? '-'} · ${editing.purchaseOrder?.party?.name ?? ''}${editing.purchaseOrder?.pricePerKg ? ` - ${rupees(editing.purchaseOrder.pricePerKg)}/kg` : ''}`}
                   />
                   {editing.purchase && (
-                    <p className="text-[11px] text-amber-600">
+                    <p className="text-xs text-amber-600">
                       Saving will roll back the recorded purchase{editing.purchase.verification ? ' & verification' : ''}; re-record it on the Purchases page afterward.
                     </p>
                   )}
@@ -513,7 +514,7 @@ function StockInFormDialog({
                 <Label htmlFor="arrivalDate">Arrival date</Label>
                 <Input id="arrivalDate" type="date" value={arrivalDate} min={editing ? undefined : poDateMin} onChange={(e) => setArrivalDate(e.target.value)} required />
                 {editing && poDateMin && arrivalDate < poDateMin && (
-                  <p className="text-[11px] text-amber-600">
+                  <p className="text-xs text-amber-600">
                     Before the PO date ({shortDate(poDateMin)}) — allowed on an edit.
                   </p>
                 )}
@@ -523,9 +524,9 @@ function StockInFormDialog({
                 <Input id="lorry" value={lorryNumber} onChange={(e) => setLorryNumber(e.target.value)} placeholder="AP02AB1234" required />
               </div>
               <div className="space-y-2">
-                <Label>Loading Location</Label>
+                <Label htmlFor="stock-in-loading-location">Loading Location</Label>
                 <Select value={loadingLocation} onValueChange={(v: any) => setLoadingLocation(v)}>
-                  <SelectTrigger className="bg-card">
+                  <SelectTrigger id="stock-in-loading-location" className="bg-card">
                     <SelectValue placeholder="Select location" />
                   </SelectTrigger>
                   <SelectContent>
@@ -559,9 +560,9 @@ function StockInFormDialog({
                   />
                 </div>
                 <Input id="rvpFirst" type="number" value={rvpFirstWeightKg} onChange={(e) => setRvpFirstWeightKg(e.target.value)} required />
-                {isMatchingKata && <p className="text-[11px] text-muted-foreground">Checking the ticket register…</p>}
+                {isMatchingKata && <p className="text-xs text-muted-foreground">Checking the ticket register…</p>}
                 {linkedKataTicket?.firstWeightKg && (
-                  <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                     Auto-filled from Kata ticket #{linkedKataTicket.ticketNo}
                   </p>
                 )}
@@ -595,7 +596,7 @@ function StockInFormDialog({
                   <div>Tare (2nd): <span className="font-semibold text-foreground">{activeKataTicket.secondWeightKg ? kg(activeKataTicket.secondWeightKg) : 'Pending'}</span></div>
                   <div>Net Kata: <span className="font-semibold text-foreground">{activeKataTicket.netWeightKg ? kg(activeKataTicket.netWeightKg) : '—'}</span></div>
                 </div>
-                <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80">
+                <p className="text-xs text-emerald-700/80 dark:text-emerald-400/80">
                   {activeKataTicket.status === 'COMPLETED'
                     ? 'Official stamped certificate with CCTV photos attached; will be rendered in the Purchase Statement PDF.'
                     : '2nd weight will automatically update this slip when recorded via Kata Cabin or Purchases screen.'}
@@ -612,7 +613,7 @@ function StockInFormDialog({
               />
               <span className="text-sm">
                 <span className="font-medium text-foreground">Self vehicle (party's own lorry)</span>
-                <span className="block text-[11px] text-muted-foreground">
+                <span className="block text-xs text-muted-foreground">
                   Deducts the ₹80/tonne lorry hamali from the party's net payable at verification.
                 </span>
               </span>
@@ -634,7 +635,7 @@ function StockInFormDialog({
                   />
                   <span className="text-sm">
                     <span className="font-medium text-foreground">Invoice billed at a different rate (base price)</span>
-                    <span className="block text-[11px] text-muted-foreground">
+                    <span className="block text-xs text-muted-foreground">
                       Tick when the party's GST invoice is raised at their base price while the PO is
                       at the delivery price. GST is then charged on the billed rate; we still pay the
                       full PO price.
@@ -653,7 +654,7 @@ function StockInFormDialog({
                       onChange={(e) => setBillingRatePerKg(e.target.value)}
                       placeholder="rate printed on the invoice"
                     />
-                    <div className="rounded-md bg-background/60 px-3 py-2 text-[11px] space-y-1">
+                    <div className="rounded-md bg-background/60 px-3 py-2 text-xs space-y-1">
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Taxable value ({kg(Number(billingWeightKg) || 0)} × {rupees(gstRatePerKg)})</span>
                         <span className="font-medium">{rupees(gstTaxable)}</span>
@@ -681,7 +682,7 @@ function StockInFormDialog({
               <div className="space-y-2">
                 <Label htmlFor="freight">Inward freight (₹) - base-priced PO</Label>
                 <Input id="freight" type="number" step="0.01" value={freight} onChange={(e) => setFreight(e.target.value)} placeholder="freight to bring stock to our location" />
-                <p className="text-[11px] text-muted-foreground">Captured here at arrival; carried into the purchase and posted to the purchase-freight ledger. DELIVERY-priced POs already include freight.</p>
+                <p className="text-xs text-muted-foreground">Captured here at arrival; carried into the purchase and posted to the purchase-freight ledger. DELIVERY-priced POs already include freight.</p>
               </div>
             )}
 
@@ -727,7 +728,7 @@ const StockInGroupRow = React.memo(({
             <ChevronRight className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200', isOpen && 'rotate-90 text-primary')} />
             <div>
               <span className="font-semibold tracking-tight tabular-nums">{poLabel}</span>
-              <span className="block text-[11px] font-normal text-muted-foreground">
+              <span className="block text-xs font-normal text-muted-foreground">
                 latest {shortDate(latestArrival)}
               </span>
             </div>
@@ -743,7 +744,7 @@ const StockInGroupRow = React.memo(({
         <TableCell>
           <div className="flex flex-wrap gap-1">
             {locations.map((l: any) => (
-              <Badge key={l} variant="outline" className="text-[10px]">{locationLabel(l)}</Badge>
+              <Badge key={l} variant="outline" className="text-xs">{locationLabel(l)}</Badge>
             ))}
           </div>
         </TableCell>
@@ -752,7 +753,7 @@ const StockInGroupRow = React.memo(({
         <TableCell className="text-right">{kg(totalParty)}</TableCell>
         <TableCell className="text-right">
           {po?.pricePerKg ? rupees(po.pricePerKg) : '-'}
-          {po?.priceType && <span className="block text-[10px] font-normal text-muted-foreground">{po.priceType === 'BASE' ? 'Base' : 'Delivery'}</span>}
+          {po?.priceType && <span className="block text-xs font-normal text-muted-foreground">{po.priceType === 'BASE' ? 'Base' : 'Delivery'}</span>}
         </TableCell>
         <TableCell />
         <TableCell />
@@ -782,7 +783,7 @@ const StockInGroupRow = React.memo(({
                       {s.weighbridgeTicket && (
                         <Badge
                           variant="outline"
-                          className={`font-mono text-[10px] gap-1 ${
+                          className={`font-mono text-xs gap-1 ${
                             s.weighbridgeTicket.status === 'COMPLETED'
                               ? 'border-emerald-500/50 text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/40'
                               : 'border-amber-500/50 text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-950/40'
@@ -795,7 +796,7 @@ const StockInGroupRow = React.memo(({
                       {s.ewbNumber && (
                         <Badge
                           variant={s.ewbStatus === 'CANCELLED' ? 'destructive' : 'default'}
-                          className={`font-mono text-[10px] ${s.ewbStatus === 'GENERATED' ? 'bg-emerald-600 text-white' : ''}`}
+                          className={`font-mono text-xs ${s.ewbStatus === 'GENERATED' ? 'bg-emerald-600 text-white' : ''}`}
                         >
                           Inward EWB: {s.ewbNumber}
                         </Badge>
@@ -876,9 +877,9 @@ const StockInGroupRow = React.memo(({
                       size="sm"
                       variant="outline"
                       title={s.purchase ? 'Edit - this will roll back the recorded purchase' : 'Edit stock-in'}
-                      onClick={(e: any) => {
+                      onClick={async (e: any) => {
                         e.stopPropagation();
-                        if (s.purchase && !confirm('This lorry has already been purchased' + (s.purchase.verification ? ' and verified' : '') + '. Editing will roll back the purchase (reverting inventory & ledger) and you\'ll need to re-record it. Continue?')) return;
+                        if (s.purchase && !await confirmDialog('This lorry has already been purchased' + (s.purchase.verification ? ' and verified' : '') + '. Editing will roll back the purchase (reverting inventory & ledger) and you\'ll need to re-record it. Continue?')) return;
                         openEdit(s);
                       }}
                     >
@@ -889,12 +890,12 @@ const StockInGroupRow = React.memo(({
                       variant="ghost"
                       className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                       title={s.purchase ? 'Delete - this will also roll back the recorded purchase' : 'Delete stock-in'}
-                      onClick={(e: any) => {
+                      onClick={async (e: any) => {
                         e.stopPropagation();
                         const msg = s.purchase
                           ? 'This lorry has already been purchased' + (s.purchase.verification ? ' and verified' : '') + '. Deleting will also roll back the purchase (reverting inventory & ledger). Delete anyway?'
                           : 'Delete this stock-in record?';
-                        if (confirm(msg)) deleteMutationMutate(s.id);
+                        if (await confirmDialog(msg)) deleteMutationMutate(s.id);
                       }}
                     >
                       <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -1266,8 +1267,8 @@ export default function StockIn() {
             </div>
 
             <div>
-              <Label>Vehicle Number (Lorry)</Label>
-              <Input
+              <Label htmlFor="stock-in-vehicle-number-lorry">Vehicle Number (Lorry)</Label>
+              <Input id="stock-in-vehicle-number-lorry"
                 placeholder="e.g. AP04TT1234"
                 className="uppercase font-mono"
                 value={inwardVehicle}
@@ -1277,12 +1278,12 @@ export default function StockIn() {
 
             <div>
               <div className="flex items-center justify-between">
-                <Label>Distance (KM)</Label>
+                <Label htmlFor="stock-in-distance-km">Distance (KM)</Label>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-5 text-[11px] gap-1 text-primary p-0"
+                  className="h-5 text-xs gap-1 text-primary p-0"
                   disabled={fetchingInwardDist}
                   onClick={handleAutoInwardDistance}
                 >
@@ -1290,7 +1291,7 @@ export default function StockIn() {
                   Official PIN Distance
                 </Button>
               </div>
-              <Input
+              <Input id="stock-in-distance-km"
                 type="number"
                 value={inwardDistance || ''}
                 onChange={(e) => setInwardDistance(Number(e.target.value))}
@@ -1299,16 +1300,16 @@ export default function StockIn() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>Transporter GSTIN (Optional)</Label>
-                <Input
+                <Label htmlFor="stock-in-transporter-gstin-optional">Transporter GSTIN (Optional)</Label>
+                <Input id="stock-in-transporter-gstin-optional"
                   placeholder="15-digit GSTIN"
                   value={inwardTransporterId}
                   onChange={(e) => setInwardTransporterId(e.target.value.toUpperCase())}
                 />
               </div>
               <div>
-                <Label>Transporter Name (Optional)</Label>
-                <Input
+                <Label htmlFor="stock-in-transporter-name-optional">Transporter Name (Optional)</Label>
+                <Input id="stock-in-transporter-name-optional"
                   placeholder="Carrier Name"
                   value={inwardTransporterName}
                   onChange={(e) => setInwardTransporterName(e.target.value)}
@@ -1360,9 +1361,9 @@ export default function StockIn() {
             </div>
 
             <div>
-              <Label>Cancellation Reason</Label>
+              <Label htmlFor="stock-in-cancellation-reason">Cancellation Reason</Label>
               <Select value={cancelInwardReason} onValueChange={setCancelInwardReason}>
-                <SelectTrigger>
+                <SelectTrigger id="stock-in-cancellation-reason">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1375,8 +1376,8 @@ export default function StockIn() {
             </div>
 
             <div>
-              <Label>Remarks</Label>
-              <Input value={cancelInwardRemarks} onChange={(e) => setCancelInwardRemarks(e.target.value)} />
+              <Label htmlFor="stock-in-remarks">Remarks</Label>
+              <Input id="stock-in-remarks" value={cancelInwardRemarks} onChange={(e) => setCancelInwardRemarks(e.target.value)} />
             </div>
           </div>
           <DialogFooter>

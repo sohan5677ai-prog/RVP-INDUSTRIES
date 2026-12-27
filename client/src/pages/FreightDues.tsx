@@ -8,12 +8,12 @@ import type { Purchase, SaleOrder, Payment, CompanyProfile, SaleStatus, HuskTran
 import { rupees, shortDate } from '@/lib/format';
 import { calcHamali, calcKataFee, calcAssociationFee, companyVehicleNumbers, findCompanyVehicle, normalizeLorryNumber, pappuLoadingHamali, qualityAdjustmentFreight } from '@/lib/calc';
 import { ownerPayeeOf } from '@/lib/transportPayee';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from '@/components/ui/table';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Loader2, ArrowDownToLine, ArrowUpFromLine, Truck, ArrowLeftRight, ChevronRight, IndianRupee, SlidersHorizontal, Plus, Trash2, RotateCcw, Lock } from 'lucide-react';
@@ -29,6 +29,7 @@ import type { ExportColumn } from '@/lib/export';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { LorryPaymentShareDialog } from '@/components/LorryPaymentShareDialog';
 import type { LorryPaymentData } from '@/lib/lorryPaymentTemplate';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 
 /**
  * The deduction lines that belong to the agency's terms rather than to this
@@ -274,18 +275,13 @@ function PayFilter({ value, onChange }: { value: PayFilterValue; onChange: (v: P
   return (
     <div className="inline-flex rounded-md border bg-background p-0.5">
       {opts.map((o) => (
-        <button
+        <ToggleChip
           key={o.key}
-          type="button"
           onClick={() => onChange(o.key)}
-          className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
-            value === o.key
-              ? 'bg-primary text-primary-foreground'
-              : 'text-muted-foreground hover:text-foreground'
-          }`}
+          active={value === o.key}
         >
           {o.label}
-        </button>
+        </ToggleChip>
       ))}
     </div>
   );
@@ -436,8 +432,8 @@ function AdjustFreightCostsDialog({
 
         {trips.length > 1 && (
           <div className="space-y-1.5 border-b pb-3">
-            <Label className="text-xs text-muted-foreground">Select Trip / Invoice for {target.lorry}</Label>
-            <div className="flex flex-wrap gap-2">
+            <FieldCaption id="freight-dues-select-trip-invoice-for" className="text-xs text-muted-foreground">Select Trip / Invoice for {target.lorry}</FieldCaption>
+            <div role="group" aria-labelledby="freight-dues-select-trip-invoice-for" className="flex flex-wrap gap-2">
               {trips.map((t, idx) => (
                 <Button
                   key={t.id}
@@ -504,20 +500,20 @@ function AdjustFreightCostsDialog({
               {/* Hamali */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs font-medium">Hamali</Label>
+                  <Label htmlFor="freight-dues-hamali" className="text-xs font-medium">Hamali</Label>
                   {useCustomHamali && (
-                    <button
+                    <Button
                       type="button"
                       onClick={() => { setUseCustomHamali(false); setCustomHamali(''); }}
-                      className="text-[10px] text-primary hover:underline flex items-center gap-0.5"
+                      variant="link" size="inline" className="text-xs"
                     >
                       <RotateCcw className="h-2.5 w-2.5" /> Reset ({rupees(activeTrip.defaultHamali)})
-                    </button>
+                    </Button>
                   )}
                 </div>
                 <div className="relative">
                   <span className="absolute left-2.5 top-2 text-xs text-muted-foreground">₹</span>
-                  <Input
+                  <Input id="freight-dues-hamali"
                     type="number"
                     step="0.01"
                     value={useCustomHamali ? customHamali : activeTrip.defaultHamali}
@@ -529,7 +525,7 @@ function AdjustFreightCostsDialog({
                     className={cn('h-8 pl-6 text-xs font-mono', useCustomHamali ? 'border-primary font-bold' : 'text-muted-foreground')}
                   />
                 </div>
-                <span className="text-[10px] text-muted-foreground block">
+                <span className="text-xs text-muted-foreground block">
                   {useCustomHamali ? 'Custom overridden' : `Default: ${rupees(activeTrip.defaultHamali)}`}
                 </span>
               </div>
@@ -537,20 +533,20 @@ function AdjustFreightCostsDialog({
               {/* Kata Fee */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs font-medium">Kata Fee</Label>
+                  <Label htmlFor="freight-dues-kata-fee" className="text-xs font-medium">Kata Fee</Label>
                   {useCustomKata && (
-                    <button
+                    <Button
                       type="button"
                       onClick={() => { setUseCustomKata(false); setCustomKata(''); }}
-                      className="text-[10px] text-primary hover:underline flex items-center gap-0.5"
+                      variant="link" size="inline" className="text-xs"
                     >
                       <RotateCcw className="h-2.5 w-2.5" /> Reset ({rupees(activeTrip.defaultKata)})
-                    </button>
+                    </Button>
                   )}
                 </div>
                 <div className="relative">
                   <span className="absolute left-2.5 top-2 text-xs text-muted-foreground">₹</span>
-                  <Input
+                  <Input id="freight-dues-kata-fee"
                     type="number"
                     step="0.01"
                     value={useCustomKata ? customKata : activeTrip.defaultKata}
@@ -562,7 +558,7 @@ function AdjustFreightCostsDialog({
                     className={cn('h-8 pl-6 text-xs font-mono', useCustomKata ? 'border-primary font-bold' : 'text-muted-foreground')}
                   />
                 </div>
-                <span className="text-[10px] text-muted-foreground block">
+                <span className="text-xs text-muted-foreground block">
                   {useCustomKata ? 'Custom overridden' : `Default: ${rupees(activeTrip.defaultKata)}`}
                 </span>
               </div>
@@ -570,20 +566,20 @@ function AdjustFreightCostsDialog({
               {/* Transport Retention */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs font-medium">Transport Retention</Label>
+                  <Label htmlFor="freight-dues-transport-retention" className="text-xs font-medium">Transport Retention</Label>
                   {useCustomRetention && (
-                    <button
+                    <Button
                       type="button"
                       onClick={() => { setUseCustomRetention(false); setCustomRetention(''); }}
-                      className="text-[10px] text-primary hover:underline flex items-center gap-0.5"
+                      variant="link" size="inline" className="text-xs"
                     >
                       <RotateCcw className="h-2.5 w-2.5" /> Reset ({rupees(activeTrip.defaultTransport)})
-                    </button>
+                    </Button>
                   )}
                 </div>
                 <div className="relative">
                   <span className="absolute left-2.5 top-2 text-xs text-muted-foreground">₹</span>
-                  <Input
+                  <Input id="freight-dues-transport-retention"
                     type="number"
                     step="0.01"
                     value={useCustomRetention ? customRetention : activeTrip.defaultTransport}
@@ -595,7 +591,7 @@ function AdjustFreightCostsDialog({
                     className={cn('h-8 pl-6 text-xs font-mono', useCustomRetention ? 'border-primary font-bold' : 'text-muted-foreground')}
                   />
                 </div>
-                <span className="text-[10px] text-muted-foreground block">
+                <span className="text-xs text-muted-foreground block">
                   {useCustomRetention ? 'Custom overridden' : `Default: ${rupees(activeTrip.defaultTransport)}`}
                 </span>
               </div>
@@ -616,13 +612,13 @@ function AdjustFreightCostsDialog({
 
             {/* Presets */}
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-muted-foreground mr-1">Quick Add:</span>
+              <span className="text-xs text-muted-foreground mr-1">Quick Add:</span>
               {PRESET_ADDITIONS.map((preset) => (
                 <button
                   key={preset}
                   type="button"
                   onClick={() => setAdditions((prev) => [...prev, { id: `add-${Date.now()}-${Math.random()}`, label: preset, amount: '' }])}
-                  className="rounded-full bg-background border px-2.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground hover:border-emerald-500 transition-colors"
+                  className="rounded-full bg-background border px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground hover:border-emerald-500 transition-colors"
                 >
                   + {preset}
                 </button>
@@ -660,7 +656,7 @@ function AdjustFreightCostsDialog({
                         className="h-8 pl-6 text-xs font-mono bg-background text-right"
                       />
                     </div>
-                    <Button
+                    <Button aria-label="Remove"
                       size="sm"
                       variant="ghost"
                       type="button"
@@ -699,13 +695,13 @@ function AdjustFreightCostsDialog({
 
             {/* Presets */}
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-muted-foreground mr-1">Quick Add:</span>
+              <span className="text-xs text-muted-foreground mr-1">Quick Add:</span>
               {PRESET_DEDUCTIONS.map((preset) => (
                 <button
                   key={preset}
                   type="button"
                   onClick={() => setDeductions((prev) => [...prev, { id: `ded-${Date.now()}-${Math.random()}`, label: preset, amount: '' }])}
-                  className="rounded-full bg-background border px-2.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground hover:border-amber-500 transition-colors"
+                  className="rounded-full bg-background border px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground hover:border-amber-500 transition-colors"
                 >
                   + {preset}
                 </button>
@@ -998,7 +994,7 @@ const FreightTable = memo(function FreightTable({
                       {r.hamali ? (
                         <span>
                           −{rupees(r.hamali)}
-                          {r.customHamali != null && <span className="text-[10px] text-primary ml-1" title="Custom Hamali override">*</span>}
+                          {r.customHamali != null && <span className="text-xs text-primary ml-1" title="Custom Hamali override">*</span>}
                         </span>
                       ) : '-'}
                     </TableCell>
@@ -1008,7 +1004,7 @@ const FreightTable = memo(function FreightTable({
                       {r.kata ? (
                         <span>
                           −{rupees(r.kata)}
-                          {r.customKata != null && <span className="text-[10px] text-primary ml-1" title="Custom Kata override">*</span>}
+                          {r.customKata != null && <span className="text-xs text-primary ml-1" title="Custom Kata override">*</span>}
                         </span>
                       ) : '-'}
                     </TableCell>
@@ -1018,7 +1014,7 @@ const FreightTable = memo(function FreightTable({
                       {r.transport ? (
                         <span>
                           −{rupees(r.transport)}
-                          {r.customRetention != null && <span className="text-[10px] text-primary ml-1" title="Custom Retention override">*</span>}
+                          {r.customRetention != null && <span className="text-xs text-primary ml-1" title="Custom Retention override">*</span>}
                         </span>
                       ) : '-'}
                     </TableCell>
@@ -1094,7 +1090,7 @@ const FreightTable = memo(function FreightTable({
                           double the agency's paid total. */}
                       {r.ownerPayee ? (
                         <span
-                          className="text-[10px] text-muted-foreground whitespace-nowrap"
+                          className="text-xs text-muted-foreground whitespace-nowrap"
                           title="Settled on the agency's running account - use Pay Agency on its ledger."
                         >
                           On account
@@ -1121,7 +1117,7 @@ const FreightTable = memo(function FreightTable({
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  className="h-6 px-2 text-[11px] gap-1 text-emerald-600 dark:text-emerald-400 border-emerald-600/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/50"
+                                  className="h-6 px-2 text-xs gap-1 text-emerald-600 dark:text-emerald-400 border-emerald-600/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/50"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     onShareReceipt(r);
@@ -1135,7 +1131,7 @@ const FreightTable = memo(function FreightTable({
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  className="h-6 px-2 text-[11px] gap-1"
+                                  className="h-6 px-2 text-xs gap-1"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     onAdjust(r);
@@ -1149,11 +1145,11 @@ const FreightTable = memo(function FreightTable({
                           <div className="rounded-lg border bg-card p-3 space-y-2 text-xs">
                             <div className="grid grid-cols-2 gap-2 pb-2 border-b">
                               <div>
-                                <span className="text-muted-foreground block text-[11px]">Gross Freight:</span>
+                                <span className="text-muted-foreground block text-xs">Gross Freight:</span>
                                 <strong className="font-mono text-foreground font-semibold">{rupees(r.freight)}</strong>
                               </div>
                               <div>
-                                <span className="text-muted-foreground block text-[11px]">Net Payable:</span>
+                                <span className="text-muted-foreground block text-xs">Net Payable:</span>
                                 <strong className="font-mono text-primary font-bold">{rupees(r.net)}</strong>
                               </div>
                             </div>
@@ -1163,31 +1159,31 @@ const FreightTable = memo(function FreightTable({
                                 <span>Hamali Deducted:</span>
                                 <span className="font-mono text-amber-600 dark:text-amber-400">
                                   {r.hamali ? `−${rupees(r.hamali)}` : '₹0.00'}
-                                  {r.customHamali != null && <Badge variant="outline" className="ml-1 text-[9px] py-0 h-4">custom</Badge>}
+                                  {r.customHamali != null && <Badge variant="outline" className="ml-1 text-xs py-0 h-5">custom</Badge>}
                                 </span>
                               </div>
                               <div className="flex justify-between">
                                 <span>Kata Fee Deducted:</span>
                                 <span className="font-mono text-amber-600 dark:text-amber-400">
                                   {r.kata ? `−${rupees(r.kata)}` : '₹0.00'}
-                                  {r.customKata != null && <Badge variant="outline" className="ml-1 text-[9px] py-0 h-4">custom</Badge>}
+                                  {r.customKata != null && <Badge variant="outline" className="ml-1 text-xs py-0 h-5">custom</Badge>}
                                 </span>
                               </div>
                               <div className="flex justify-between">
                                 <span>Transport Retention:</span>
                                 <span className="font-mono text-amber-600 dark:text-amber-400">
                                   {r.transport ? `−${rupees(r.transport)}` : '₹0.00'}
-                                  {r.customRetention != null && <Badge variant="outline" className="ml-1 text-[9px] py-0 h-4">custom</Badge>}
+                                  {r.customRetention != null && <Badge variant="outline" className="ml-1 text-xs py-0 h-5">custom</Badge>}
                                 </span>
                               </div>
 
                               {r.additions && r.additions.length > 0 && (
                                 <div className="pt-1.5 border-t space-y-1">
-                                  <span className="font-medium text-emerald-700 dark:text-emerald-400 block text-[11px]">
+                                  <span className="font-medium text-emerald-700 dark:text-emerald-400 block text-xs">
                                     Extra Costs &amp; Additions (+):
                                   </span>
                                   {r.additions.map((a, idx) => (
-                                    <div key={idx} className="flex justify-between pl-2 text-emerald-600 dark:text-emerald-400 font-medium">
+                                    <div key={`${a.label}-${idx}`} className="flex justify-between pl-2 text-emerald-600 dark:text-emerald-400 font-medium">
                                       <span>• {a.label}</span>
                                       <span className="font-mono">+{rupees(Number(a.amount) || 0)}</span>
                                     </div>
@@ -1197,11 +1193,11 @@ const FreightTable = memo(function FreightTable({
 
                               {r.deductions && r.deductions.length > 0 && (
                                 <div className="pt-1.5 border-t space-y-1">
-                                  <span className="font-medium text-amber-700 dark:text-amber-400 block text-[11px]">
+                                  <span className="font-medium text-amber-700 dark:text-amber-400 block text-xs">
                                     Other Deductions &amp; Expenses (−):
                                   </span>
                                   {r.deductions.map((d, idx) => (
-                                    <div key={idx} className="flex justify-between pl-2 text-amber-600 dark:text-amber-400 font-medium">
+                                    <div key={`${d.label}-${idx}`} className="flex justify-between pl-2 text-amber-600 dark:text-amber-400 font-medium">
                                       <span>• {d.label}</span>
                                       <span className="font-mono">−{rupees(Number(d.amount) || 0)}</span>
                                     </div>
@@ -1221,7 +1217,7 @@ const FreightTable = memo(function FreightTable({
                             <PanelStack>
                               {history.map((pay, i) => (
                                 <PanelCard
-                                  key={i}
+                                  key={`${pay.date}-${pay.reference}-${i}`}
                                   icon={IndianRupee}
                                   identity={
                                     <PanelTitle>
@@ -1244,7 +1240,7 @@ const FreightTable = memo(function FreightTable({
           })}
         </TableBody>
         {filteredRows.length > 0 && (
-          <tfoot>
+          <TableFooter>
             <TableRow className="border-t-2 font-bold bg-muted/30">
               <TableCell colSpan={hideDeductions ? 6 : 3}>Total</TableCell>
               <TableCell className="text-right">{rupees(t.freight)}</TableCell>
@@ -1257,7 +1253,7 @@ const FreightTable = memo(function FreightTable({
               <TableCell className="text-right font-bold">{rupees(t.due)}</TableCell>
               <TableCell colSpan={3} />
             </TableRow>
-          </tfoot>
+          </TableFooter>
         )}
       </Table>
       <PaginationBar page={page} setPage={setPage} pageSize={pageSize} setPageSize={setPageSize} totalPages={totalPages} total={total} />
@@ -1417,7 +1413,7 @@ const TransfersTable = memo(function TransfersTable({
                           fleets settle on account, so no per-trip Pay here. */}
                       {r.ownerPayee ? (
                         <span
-                          className="text-[10px] text-muted-foreground whitespace-nowrap"
+                          className="text-xs text-muted-foreground whitespace-nowrap"
                           title="Settled on the agency's running account - use Pay Agency on its ledger."
                         >
                           On account
@@ -1441,7 +1437,7 @@ const TransfersTable = memo(function TransfersTable({
                         <PanelStack>
                           {history.map((pay, i) => (
                             <PanelCard
-                              key={i}
+                              key={`${pay.date}-${pay.reference}-${i}`}
                               icon={IndianRupee}
                               identity={
                                 <PanelTitle>
@@ -1462,14 +1458,14 @@ const TransfersTable = memo(function TransfersTable({
           })}
         </TableBody>
         {filteredRows.length > 0 && (
-          <tfoot>
+          <TableFooter>
             <TableRow className="border-t-2 font-bold bg-muted/30">
               <TableCell colSpan={5}>Total</TableCell>
               <TableCell className="text-right">{rupees(totalTransport)}</TableCell>
               <TableCell className="text-right font-bold">{rupees(totalDue)}</TableCell>
               <TableCell colSpan={2} />
             </TableRow>
-          </tfoot>
+          </TableFooter>
         )}
       </Table>
       <PaginationBar page={page} setPage={setPage} pageSize={pageSize} setPageSize={setPageSize} totalPages={totalPages} total={total} />
@@ -2043,7 +2039,7 @@ export default function FreightDuesPage() {
           <TabsTrigger value="lorries" className="gap-2 text-sm font-semibold">
             <WhatsAppIcon className="h-4 w-4" /> Lorry Confirmations
             {waitingLorries > 0 && (
-              <Badge variant="secondary" className="ml-0.5 h-5 px-1.5 text-[10px]">{waitingLorries}</Badge>
+              <Badge variant="secondary" className="ml-0.5 h-5 px-1.5 text-xs">{waitingLorries}</Badge>
             )}
           </TabsTrigger>
         </TabsList>

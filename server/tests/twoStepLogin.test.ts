@@ -23,11 +23,13 @@ vi.mock('../src/services/identity.service.js', () => ({
   upgradePasswordHash: vi.fn(),
 }));
 vi.mock('../src/lib/loginGuard.js', () => ({
+  MAX_FAILED_ATTEMPTS: 5,
+  LOCKOUT_MS: 15 * 60 * 1000,
   isUsernameFlooded: vi.fn().mockResolvedValue(false),
   lockStateOf: () => ({ locked: false }),
   normaliseIp: (ip: string) => ip,
   recordLoginAttempt: vi.fn(),
-  registerFailure: vi.fn(),
+  registerFailure: vi.fn().mockResolvedValue({ locked: false }),
   registerSuccess: vi.fn(),
 }));
 vi.mock('../src/lib/ipAllowList.js', () => ({

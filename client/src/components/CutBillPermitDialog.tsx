@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { confirmDialog } from '@/lib/confirm';
 
 /** What the permit needs that the bill does not know. */
 export interface PermitExtras {
@@ -115,9 +116,9 @@ export function CutBillPermitDialog({ bill, extras, onClose }: { bill: CutBill; 
       setPermitId(p.id);
       refresh();
     },
-    onError: (e) => {
+    onError: async (e) => {
       if (e instanceof ApiError && e.status === 428) {
-        if (window.confirm(e.message)) create.mutate(true);
+        if (await confirmDialog(e.message)) create.mutate(true);
       } else toast.error(getErrorMessage(e));
     },
   });
@@ -197,12 +198,12 @@ export function CutBillPermitDialog({ bill, extras, onClose }: { bill: CutBill; 
               <p className="text-xs text-muted-foreground">The permit's validity is worked out from here to Punganur.</p>
             </div>
             <div className="space-y-1.5">
-              <Label>Vehicle type</Label>
-              <Combobox options={(sources?.vehicleTypes ?? []).map((t) => ({ value: t.code, label: t.label }))} value={vehicleType} onChange={setVehicleType} ariaLabel="Vehicle type" />
+              <Label htmlFor="cut-bill-permit-dialog-vehicle-type">Vehicle type</Label>
+              <Combobox id="cut-bill-permit-dialog-vehicle-type" options={(sources?.vehicleTypes ?? []).map((t) => ({ value: t.code, label: t.label }))} value={vehicleType} onChange={setVehicleType} ariaLabel="Vehicle type" />
             </div>
             <div className="space-y-1.5">
-              <Label>Unloading at</Label>
-              <Combobox options={VILLAGES} value={village} onChange={setVillage} ariaLabel="Unloading at" />
+              <Label htmlFor="cut-bill-permit-dialog-unloading-at">Unloading at</Label>
+              <Combobox id="cut-bill-permit-dialog-unloading-at" options={VILLAGES} value={village} onChange={setVillage} ariaLabel="Unloading at" />
             </div>
           </form>
         )}

@@ -12,7 +12,7 @@ import type { Payment, Transport } from '@/lib/types';
 import { rupees, shortDate } from '@/lib/format';
 import { normalizeLorryNumber } from '@/lib/calc';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -24,6 +24,7 @@ import {
   Search, Truck, Phone, MapPin, Hash, UserRound, ReceiptText,
   Scale, Wallet, TrendingDown, TrendingUp, Copy, Check, Loader2, Banknote,
 } from 'lucide-react';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 
 /**
  * One trip as the ledger needs it: what the agency earned on it and everything
@@ -444,7 +445,7 @@ export function TransportLedger({
                 <Badge variant="outline" className="font-medium">
                   {transport?.payToOwner ? 'Single Owner' : 'Transport'}
                 </Badge>
-                {transport?.code && <Badge variant="outline" className="font-mono text-[10px]">{transport.code}</Badge>}
+                {transport?.code && <Badge variant="outline" className="font-mono text-xs">{transport.code}</Badge>}
               </div>
               <div className="flex flex-wrap gap-x-6 gap-y-1.5 text-sm text-muted-foreground">
                 {phones.length > 0 && (
@@ -491,7 +492,7 @@ export function TransportLedger({
                 ) : (
                   <p className="text-xs text-muted-foreground italic">No number on file yet.</p>
                 )}
-                <p className="text-[11px] text-muted-foreground leading-snug pt-1 border-t">
+                <p className="text-xs text-muted-foreground leading-snug pt-1 border-t">
                   Every lorry is settled on this one account.{' '}
                   {contacts.length > 1
                     ? 'Both contacts get every receipt - never the driver.'
@@ -534,15 +535,13 @@ export function TransportLedger({
       <div className="flex flex-col lg:flex-row gap-3 print:hidden">
         <div className="inline-flex rounded-lg border bg-card p-1 self-start">
           {KIND_FILTERS.map((f) => (
-            <button
+            <ToggleChip
               key={f.value}
               onClick={() => { setKind(f.value); setPage(1); }}
-              className={`px-3 py-1.5 text-sm rounded-md font-medium transition-colors ${
-                kind === f.value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
-              }`}
+              active={kind === f.value}
             >
               {f.label}
-            </button>
+            </ToggleChip>
           ))}
         </div>
         <div className="relative flex-1">
@@ -576,7 +575,7 @@ export function TransportLedger({
             </p>
           </div>
           <div className="text-right">
-            <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">Closing Balance</div>
+            <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Closing Balance</div>
             <div className={`text-lg font-bold tabular-nums ${closing === 0 ? '' : balanceColor(closing > 0)}`}>
               {closing === 0 ? 'Settled' : <>{rupees(Math.abs(closing))} <span className="text-xs font-semibold">{closing > 0 ? 'DR' : 'CR'}</span></>}
             </div>
@@ -673,11 +672,11 @@ export function TransportLedger({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label>Lorries being paid</Label>
+                <FieldCaption>Lorries being paid</FieldCaption>
                 {unpaidTrips.length > 0 && (
-                  <button type="button" onClick={toggleAllTrips} className="text-xs font-medium text-primary hover:underline">
+                  <Button type="button" onClick={toggleAllTrips} variant="link" size="inline" className="text-xs font-medium">
                     {paySelected.size === unpaidTrips.length ? 'Clear all' : 'Select all'}
-                  </button>
+                  </Button>
                 )}
               </div>
               {unpaidTrips.length === 0 ? (
@@ -757,7 +756,7 @@ export function TransportLedger({
               </p>
             )}
 
-            <p className="text-[11px] text-muted-foreground leading-snug">
+            <p className="text-xs text-muted-foreground leading-snug">
               {contacts.length > 0 ? (
                 <>
                   A WhatsApp receipt goes to{' '}
@@ -812,20 +811,20 @@ function EntryRow({ e, zebra }: { e: LedgerEntry; zebra?: boolean }) {
     <TableRow className={zebra ? 'bg-muted/[0.18]' : undefined}>
       <TableCell className="align-top text-sm whitespace-nowrap text-muted-foreground">{shortDate(e.date)}</TableCell>
       <TableCell className="align-top">
-        <Badge variant="outline" className={`text-[10px] font-semibold ${meta.cls}`}>{meta.label}</Badge>
+        <Badge variant="outline" className={`text-xs font-semibold ${meta.cls}`}>{meta.label}</Badge>
         <div className="text-[13px] text-foreground/90 mt-1.5 leading-snug whitespace-normal">{e.particulars}</div>
-        {e.detail && <div className="text-[11px] text-muted-foreground mt-0.5">{e.detail}</div>}
+        {e.detail && <div className="text-xs text-muted-foreground mt-0.5">{e.detail}</div>}
       </TableCell>
       <TableCell className="align-top">
         {refs.length ? (
           <div className="space-y-0.5">
             {refs.map((r) => (
-              <div key={r.label} className="flex items-baseline gap-1.5 text-[11px]">
+              <div key={r.label} className="flex items-baseline gap-1.5 text-xs">
                 <span className="text-muted-foreground w-7 shrink-0">{r.label}</span>
                 <span className="font-mono text-foreground/80 break-all">{r.value}</span>
               </div>
             ))}
-            <div className="flex items-baseline gap-1.5 text-[11px]">
+            <div className="flex items-baseline gap-1.5 text-xs">
               <span className="text-muted-foreground w-7 shrink-0">Dt</span>
               <span className="text-muted-foreground">{shortDate(e.date)}</span>
             </div>
@@ -835,10 +834,10 @@ function EntryRow({ e, zebra }: { e: LedgerEntry; zebra?: boolean }) {
         )}
       </TableCell>
       <TableCell className="align-top text-right tabular-nums border-l border-border/60">
-        {e.debit > 0 ? <span className="font-semibold text-foreground">{rupees(e.debit)}</span> : <span className="text-muted-foreground/50">-</span>}
+        {e.debit > 0 ? <span className="font-semibold text-foreground">{rupees(e.debit)}</span> : <span className="text-muted-foreground">-</span>}
       </TableCell>
       <TableCell className="align-top text-right tabular-nums">
-        {e.credit > 0 ? <span className="font-semibold text-foreground">{rupees(e.credit)}</span> : <span className="text-muted-foreground/50">-</span>}
+        {e.credit > 0 ? <span className="font-semibold text-foreground">{rupees(e.credit)}</span> : <span className="text-muted-foreground">-</span>}
       </TableCell>
       <TableCell className="align-top text-right border-l border-border/60">
         <BalanceCell value={e.runningBalance} />
@@ -855,7 +854,7 @@ function BalanceCell({ value, muted }: { value: number; muted?: boolean }) {
   return (
     <span className={`inline-flex items-baseline gap-1.5 tabular-nums ${muted ? 'text-muted-foreground' : `font-semibold ${balanceColor(dr)}`}`}>
       {rupees(Math.abs(value))}
-      <span className={`text-[9px] font-bold px-1 py-0.5 rounded leading-none ${dr ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
+      <span className={`text-xs font-bold px-1 py-0.5 rounded leading-none ${dr ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
         {dr ? 'DR' : 'CR'}
       </span>
     </span>
@@ -865,7 +864,7 @@ function BalanceCell({ value, muted }: { value: number; muted?: boolean }) {
 function SummaryStat({ label, value, tone }: { label: string; value: string; tone?: 'emerald' | 'rose' }) {
   return (
     <div className="px-5 py-3.5 text-center">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={`text-base font-bold tabular-nums mt-0.5 ${tone ? TONE_RING[tone] : ''}`}>{value}</div>
     </div>
   );
@@ -913,13 +912,13 @@ function KpiCard({ icon: Icon, label, value, hint, sub, tone = 'neutral' }: {
     <Card className="border shadow-sm">
       <CardContent className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
           <Icon className={`h-4 w-4 ${TONE_RING[tone]}`} />
         </div>
         <div className={`text-xl font-bold ${tone === 'neutral' ? '' : TONE_RING[tone]}`}>
           {value}{sub && <span className="text-xs font-semibold ml-1">{sub}</span>}
         </div>
-        {hint && <p className="text-[10px] text-muted-foreground mt-1">{hint}</p>}
+        {hint && <p className="text-xs text-muted-foreground mt-1">{hint}</p>}
       </CardContent>
     </Card>
   );

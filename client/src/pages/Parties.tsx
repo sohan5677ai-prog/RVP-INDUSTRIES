@@ -1,3 +1,4 @@
+import { useRowKeys } from '@/lib/useRowKeys';
 import { useState, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -51,6 +52,9 @@ import type { ExportColumn } from '@/lib/export';
 import { rupees } from '@/lib/format';
 import type { Commodity, FreightRate, WaLanguage, WishCategory } from '@/lib/types';
 import { WA_LANGUAGE_LABELS, WISH_CATEGORY_LABELS } from '@/lib/types';
+import { confirmDialog } from '@/lib/confirm';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { Switch } from '@/components/ui/switch';
 
 const PARTY_EXPORT_COLUMNS: ExportColumn<Party>[] = [
   { header: 'Name', value: (p) => p.name },
@@ -368,7 +372,10 @@ export default function Parties() {
     setAddresses((prev) => prev.map((a, i) => (i === index ? { ...a, ...patch } : a)));
   }
 
+  const addressKeys = useRowKeys(addresses.length);
+
   function removeAddress(index: number) {
+    addressKeys.remove(index);
     setAddresses((prev) => {
       const next = prev.filter((_, i) => i !== index);
       if (next.length > 0 && !next.some((a) => a.isDefault)) {
@@ -558,7 +565,7 @@ export default function Parties() {
     onError: (e: Error) => toast.error(getErrorMessage(e)),
   });
 
-  function handleSave(values: PartyForm) {
+  async function handleSave(values: PartyForm) {
     // State decides GST treatment, so a trading party cannot be saved without
     // one. In multi-address mode it comes off the default address row, which
     // the form schema can't see - hence the check here.
@@ -590,7 +597,7 @@ export default function Parties() {
 
     const similarMatch = others.find((p) => isSimilarName(p.name, values.name));
     if (similarMatch) {
-      const proceed = confirm(
+      const proceed = await confirmDialog(
         `A similarly named party already exists: "${similarMatch.name}".\n\nContinue creating "${values.name}" anyway?`
       );
       if (!proceed) return;
@@ -736,7 +743,7 @@ export default function Parties() {
                   </div>
                   {p.addresses && p.addresses.length > 1 && (
                     <div className="mt-0.5">
-                      <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal text-muted-foreground">
+                      <Badge variant="outline" className="text-xs py-0 px-1 font-normal text-muted-foreground">
                         {p.addresses.length} addresses
                       </Badge>
                     </div>
@@ -763,7 +770,7 @@ export default function Parties() {
                   {Number(p.openingBalance || 0) > 0 ? (
                     <span className="font-medium tabular-nums">
                       {rupees(Number(p.openingBalance))}{' '}
-                      <span className={`text-[10px] font-semibold ${p.openingBalanceType === 'DR' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                      <span className={`text-xs font-semibold ${p.openingBalanceType === 'DR' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                         {p.openingBalanceType ?? (p.type === 'BUYER' ? 'DR' : 'CR')}
                       </span>
                     </span>
@@ -781,14 +788,14 @@ export default function Parties() {
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
-                    <Button variant="ghost" size="icon" onClick={() => openEdit(p)}>
+                    <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => openEdit(p)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button
+                    <Button aria-label="Delete"
                       variant="ghost"
                       size="icon"
-                      onClick={() => {
-                        if (confirm(`Delete ${p.name}?`)) deleteMutation.mutate(p.id);
+                      onClick={async () => {
+                        if (await confirmDialog(`Delete ${p.name}?`)) deleteMutation.mutate(p.id);
                       }}
                     >
                       <Trash2 className="h-4 w-4 text-destructive" />
@@ -888,23 +895,18 @@ export default function Parties() {
                           : [c.value];
                         const active = groupValues.some((v) => field.value?.includes(v));
                         return (
-                          <button
+                          <ToggleChip
                             key={c.value}
-                            type="button"
                             onClick={() => {
                               const next = active
                                 ? (field.value ?? []).filter((v: string) => !groupValues.includes(v))
                                 : Array.from(new Set([...(field.value ?? []), ...groupValues]));
                               field.onChange(next);
                             }}
-                            className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-colors ${
-                              active
-                                ? 'bg-primary text-primary-foreground border-primary'
-                                : 'bg-transparent text-muted-foreground hover:bg-muted'
-                            }`}
+                            active={active}
                           >
                             {c.label}
-                          </button>
+                          </ToggleChip>
                         );
                       })}
                     </div>
@@ -923,7 +925,7 @@ export default function Parties() {
                       <FormControl>
                         <Input placeholder="e.g. 9876543210" {...field} />
                       </FormControl>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {isBuyer
                           ? 'For E-Way Bill & E-Invoice WhatsApp bundle'
                           : isSupplier
@@ -947,7 +949,7 @@ export default function Parties() {
                       <FormControl>
                         <Input placeholder="e.g. 9876543211" {...field} />
                       </FormControl>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {isBuyer
                           ? 'Point of contact for drivers (sent to driver)'
                           : isSupplier
@@ -1045,12 +1047,10 @@ export default function Parties() {
                         : 'OFF - Single standard address for this party.'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={hasMultipleAddresses}
+                  <Switch
+                    checked={hasMultipleAddresses}
                     aria-label="Multiple Addresses"
-                    onClick={() => {
+                    onCheckedChange={() => {
                       const next = !hasMultipleAddresses;
                       setHasMultipleAddresses(next);
                       if (next) {
@@ -1080,10 +1080,7 @@ export default function Parties() {
                         }
                       }
                     }}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${hasMultipleAddresses ? 'bg-primary' : 'bg-muted-foreground/30'}`}
-                  >
-                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${hasMultipleAddresses ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-                  </button>
+                   />
                 </div>
               )}
 
@@ -1158,7 +1155,7 @@ export default function Parties() {
                             {gstinVerifiedInfo && (
                               <Badge
                                 variant={gstinVerifiedInfo.status === 'ACT' ? 'default' : 'destructive'}
-                                className={`text-[10px] py-0 px-1.5 h-4 flex items-center gap-1 font-medium ${
+                                className={`text-xs py-0 px-1.5 h-5 flex items-center gap-1 font-medium ${
                                   gstinVerifiedInfo.status === 'ACT' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''
                                 }`}
                               >
@@ -1206,7 +1203,7 @@ export default function Parties() {
                             </Button>
                           </div>
                           {gstinVerifiedInfo?.legalName && (
-                            <p className="text-[11px] text-muted-foreground truncate" title={gstinVerifiedInfo.legalName}>
+                            <p className="text-xs text-muted-foreground truncate" title={gstinVerifiedInfo.legalName}>
                               Legal Name: <span className="font-medium text-foreground">{gstinVerifiedInfo.legalName}</span>
                             </p>
                           )}
@@ -1267,7 +1264,7 @@ export default function Parties() {
                     <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
                       {addresses.map((addr, idx) => (
                         <div
-                          key={idx}
+                          key={addressKeys.keys[idx]}
                           className={`relative rounded-md border p-3.5 transition-all ${
                             addr.isDefault
                               ? 'border-primary/50 bg-primary/5 shadow-xs'
@@ -1283,7 +1280,7 @@ export default function Parties() {
                                 className="h-8 font-medium text-xs max-w-[260px] bg-background"
                               />
                               {addr.isDefault ? (
-                                <Badge variant="default" className="text-[10px] py-0.5 px-2 flex items-center gap-1 shrink-0">
+                                <Badge variant="default" className="text-xs py-0.5 px-2 flex items-center gap-1 shrink-0">
                                   <CheckCircle2 className="h-3 w-3" /> Default Address
                                 </Badge>
                               ) : (
@@ -1292,14 +1289,14 @@ export default function Parties() {
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => setDefaultAddress(idx)}
-                                  className="h-6 text-[11px] text-muted-foreground hover:text-foreground px-2 shrink-0"
+                                  className="h-6 text-xs text-muted-foreground hover:text-foreground px-2 shrink-0"
                                 >
                                   Set as Default
                                 </Button>
                               )}
                             </div>
                             {addresses.length > 1 && (
-                              <Button
+                              <Button aria-label="Remove"
                                 type="button"
                                 variant="ghost"
                                 size="icon"
@@ -1313,10 +1310,10 @@ export default function Parties() {
 
                           <div className="space-y-3">
                             <div>
-                              <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+                              <label htmlFor={`parties-address-premises-area-${idx}`} className="text-xs font-medium text-muted-foreground mb-1 block">
                                 Address / Premises / Area
                               </label>
-                              <Input
+                              <Input id={`parties-address-premises-area-${idx}`}
                                 value={addr.address}
                                 onChange={(e) => updateAddress(idx, { address: e.target.value })}
                                 placeholder="Street address, building, industrial area..."
@@ -1326,10 +1323,10 @@ export default function Parties() {
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
-                                <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+                                <label htmlFor={`parties-city-town-${idx}`} className="text-xs font-medium text-muted-foreground mb-1 block">
                                   City / Town
                                 </label>
-                                <Input
+                                <Input id={`parties-city-town-${idx}`}
                                   value={addr.city ?? ''}
                                   onChange={(e) => updateAddress(idx, { city: e.target.value })}
                                   placeholder="e.g. Surat, Perundurai"
@@ -1337,10 +1334,10 @@ export default function Parties() {
                                 />
                               </div>
                               <div>
-                                <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+                                <label htmlFor={`parties-state-${idx}`} className="text-xs font-medium text-muted-foreground mb-1 block">
                                   State
                                 </label>
-                                <Combobox
+                                <Combobox id={`parties-state-${idx}`}
                                   options={INDIAN_STATES}
                                   value={addr.state ?? ''}
                                   onChange={(v) => updateAddress(idx, { state: v })}
@@ -1353,10 +1350,10 @@ export default function Parties() {
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
-                                <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+                                <label htmlFor={`parties-pincode-${idx}`} className="text-xs font-medium text-muted-foreground mb-1 block">
                                   Pincode
                                 </label>
-                                <Input
+                                <Input id={`parties-pincode-${idx}`}
                                   value={addr.pincode ?? ''}
                                   onChange={(e) => updateAddress(idx, { pincode: e.target.value })}
                                   placeholder="e.g. 638052"
@@ -1364,10 +1361,10 @@ export default function Parties() {
                                 />
                               </div>
                               <div>
-                                <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+                                <label htmlFor={`parties-branch-gstin-optional-${idx}`} className="text-xs font-medium text-muted-foreground mb-1 block">
                                   Branch GSTIN (Optional)
                                 </label>
-                                <Input
+                                <Input id={`parties-branch-gstin-optional-${idx}`}
                                   value={addr.gstin ?? ''}
                                   onChange={(e) => updateAddress(idx, { gstin: e.target.value.toUpperCase() })}
                                   placeholder="e.g. 33AAFCK3..."
@@ -1377,10 +1374,10 @@ export default function Parties() {
                             </div>
 
                             <div>
-                              <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+                              <label htmlFor={`parties-delivery-destination-freight-${idx}`} className="text-xs font-medium text-muted-foreground mb-1 block">
                                 Delivery Destination (Freight Calculation)
                               </label>
-                              <Combobox
+                              <Combobox id={`parties-delivery-destination-freight-${idx}`}
                                 options={destinationOptions}
                                 value={addr.destination ?? ''}
                                 onChange={(v) => updateAddress(idx, { destination: v })}
@@ -1389,17 +1386,17 @@ export default function Parties() {
                                 emptyText="No destinations - add them in Settings → Freight Rates."
                                 className="h-8 text-xs w-full min-w-0"
                               />
-                              <p className="text-[10px] text-muted-foreground mt-1">
+                              <p className="text-xs text-muted-foreground mt-1">
                                 Used to calculate automatic freight rates for orders delivered to this address.
                               </p>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
-                                <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+                                <label htmlFor={`parties-field-${idx}`} className="text-xs font-medium text-muted-foreground mb-1 block">
                                   {isBuyer ? 'Branch Phone 1 (WhatsApp Bundle)' : 'Branch Phone 1'}
                                 </label>
-                                <Input
+                                <Input id={`parties-field-${idx}`}
                                   value={addr.phone ?? ''}
                                   onChange={(e) => updateAddress(idx, { phone: e.target.value })}
                                   placeholder="e.g. 98765 43210"
@@ -1407,10 +1404,10 @@ export default function Parties() {
                                 />
                               </div>
                               <div>
-                                <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+                                <label htmlFor={`parties-field-2-${idx}`} className="text-xs font-medium text-muted-foreground mb-1 block">
                                   {isBuyer || isBoth ? 'Branch Phone 2 (Driver Contact)' : 'Branch Phone 2'}
                                 </label>
-                                <Input
+                                <Input id={`parties-field-2-${idx}`}
                                   value={addr.phone2 ?? ''}
                                   onChange={(e) => updateAddress(idx, { phone2: e.target.value })}
                                   placeholder="e.g. 98765 43211"
@@ -1420,10 +1417,10 @@ export default function Parties() {
                             </div>
 
                             <div>
-                              <label className="text-[11px] font-medium text-muted-foreground mb-1 block">
+                              <label htmlFor={`parties-google-maps-location-link-${idx}`} className="text-xs font-medium text-muted-foreground mb-1 block">
                                 Google Maps Location Link
                               </label>
-                              <Input
+                              <Input id={`parties-google-maps-location-link-${idx}`}
                                 value={addr.locationLink ?? ''}
                                 onChange={(e) => updateAddress(idx, { locationLink: e.target.value })}
                                 placeholder="e.g. https://maps.app.goo.gl/... or GPS / Plus Code"
@@ -1496,16 +1493,11 @@ export default function Parties() {
                         </p>
                       </div>
                       <FormControl>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={field.value}
+                        <Switch
+                          checked={field.value}
                           aria-label="Lorry receipt (GC)"
-                          onClick={() => field.onChange(!field.value)}
-                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${field.value ? 'bg-primary' : 'bg-muted-foreground/30'}`}
-                        >
-                          <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${field.value ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-                        </button>
+                          onCheckedChange={() => field.onChange(!field.value)}
+                         />
                       </FormControl>
                     </FormItem>
                   )}
@@ -1696,16 +1688,16 @@ export default function Parties() {
                   </TableHeader>
                   <TableBody>
                     {(filingResult.filings || []).map((f: any, idx: number) => (
-                      <TableRow key={idx}>
+                      <TableRow key={`${f.arn ?? ""}-${f.ret_typ ?? f.rtntype}-${f.ret_prd}-${idx}`}>
                         <TableCell className="font-bold">{f.ret_typ || f.rtntype}</TableCell>
                         <TableCell className="font-mono text-xs">{f.ret_prd}</TableCell>
                         <TableCell className="text-xs">{f.dof || '—'}</TableCell>
                         <TableCell>
-                          <Badge variant={f.status === 'Filed' ? 'default' : 'secondary'} className={f.status === 'Filed' ? 'bg-emerald-600 text-white text-[10px]' : 'text-[10px]'}>
+                          <Badge variant={f.status === 'Filed' ? 'default' : 'secondary'} className={f.status === 'Filed' ? 'bg-emerald-600 text-white text-xs' : 'text-xs'}>
                             {f.status}
                           </Badge>
                         </TableCell>
-                        <TableCell className="font-mono text-[11px] text-muted-foreground">{f.arn || '—'}</TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">{f.arn || '—'}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -1819,7 +1811,7 @@ export default function Parties() {
                           <TableCell>
                             <Badge
                               variant={r.isCancelled ? 'destructive' : 'default'}
-                              className={!r.isCancelled ? 'bg-emerald-600 text-white text-[10px]' : 'text-[10px]'}
+                              className={!r.isCancelled ? 'bg-emerald-600 text-white text-xs' : 'text-xs'}
                             >
                               {r.portalStatus}
                             </Badge>

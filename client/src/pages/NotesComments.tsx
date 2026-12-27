@@ -28,7 +28,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
@@ -39,6 +39,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { confirmDialog } from '@/lib/confirm';
+import { NativeSelect } from '@/components/ui/native-select';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { Textarea } from '@/components/ui/textarea';
 
 const CATEGORY_LABELS: Record<UserNoteCategory, string> = {
   NOTE: 'Note',
@@ -312,29 +316,29 @@ export default function NotesComments() {
               <ListFilter className="h-3.5 w-3.5" /> Filters:
             </span>
 
-            <select
+            <NativeSelect
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="h-7 rounded-lg border border-input bg-background px-2 text-xs outline-none"
+              className="h-7 text-xs"
             >
               <option value="ALL">All Types</option>
               <option value="NOTE">Notes</option>
               <option value="REMINDER">Reminders</option>
               <option value="TODO">To-Dos</option>
               <option value="COMMENT">Comments</option>
-            </select>
+            </NativeSelect>
 
-            <select
+            <NativeSelect
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value)}
-              className="h-7 rounded-lg border border-input bg-background px-2 text-xs outline-none"
+              className="h-7 text-xs"
             >
               <option value="ALL">All Priorities</option>
               <option value="LOW">Low</option>
               <option value="MEDIUM">Medium</option>
               <option value="HIGH">High</option>
               <option value="URGENT">Urgent</option>
-            </select>
+            </NativeSelect>
 
             {(categoryFilter !== 'ALL' || priorityFilter !== 'ALL' || search) && (
               <Button
@@ -362,7 +366,7 @@ export default function NotesComments() {
       ) : filteredNotes.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="text-center py-16 space-y-2">
-            <StickyNote className="h-8 w-8 mx-auto text-muted-foreground/40" />
+            <StickyNote className="h-8 w-8 mx-auto text-muted-foreground" />
             <h3 className="text-sm font-semibold text-foreground">No notes found</h3>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto">
               {search || categoryFilter !== 'ALL' || priorityFilter !== 'ALL'
@@ -443,41 +447,41 @@ export default function NotesComments() {
                           <Pin className="h-3.5 w-3.5 text-primary" />
                         </span>
                       )}
-                      <button
+                      <Button
                         type="button"
                         onClick={() => openEditModal(n)}
-                        className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                        variant="ghost" size="icon-xs" className="text-muted-foreground"
                         title="Edit note"
                       >
                         <Edit2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
-                        onClick={() => {
-                          if (confirm('Delete this note?')) {
+                        onClick={async () => {
+                          if (await confirmDialog('Delete this note?')) {
                             deleteMutation.mutate(n.id);
                           }
                         }}
-                        className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                        variant="ghost" size="icon-xs" className="text-muted-foreground hover:text-destructive"
                         title="Delete note"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
                   {/* Badges */}
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 uppercase">
+                    <Badge variant="outline" className="text-xs px-1.5 py-0 uppercase">
                       {n.priority}
                     </Badge>
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 uppercase">
+                    <Badge variant="secondary" className="text-xs px-1.5 py-0 uppercase">
                       {n.category}
                     </Badge>
                     {n.isReminder && n.reminderDate && (
                       <Badge
                         variant={!isDone && d !== null && d <= 0 ? 'destructive' : 'secondary'}
-                        className="text-[10px] px-1.5 py-0 flex items-center gap-1 font-mono"
+                        className="text-xs px-1.5 py-0 flex items-center gap-1 font-mono"
                       >
                         <Calendar className="h-2.5 w-2.5" />
                         {shortDate(n.reminderDate)} {whenText ? `(${whenText})` : ''}
@@ -497,7 +501,7 @@ export default function NotesComments() {
                 </div>
 
                 {/* Footer Meta */}
-                <div className="pt-2 border-t border-border/60 text-[11px] text-muted-foreground space-y-1">
+                <div className="pt-2 border-t border-border/60 text-xs text-muted-foreground space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span>{n.userName}</span>
                     <span className="font-mono">{shortDate(n.createdAt)}</span>
@@ -505,7 +509,7 @@ export default function NotesComments() {
 
                   {/* Attached Page */}
                   {n.pageLabel && n.pagePath && (
-                    <div className="flex items-center gap-1 text-[10.5px] text-muted-foreground">
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Tag className="h-2.5 w-2.5 text-primary" /> Attached to:{' '}
                       <Link
                         to={n.pagePath}
@@ -518,7 +522,7 @@ export default function NotesComments() {
 
                   {/* Completed info */}
                   {isDone && (
-                    <div className="flex items-center gap-1 text-[10.5px] font-medium text-success pt-0.5">
+                    <div className="flex items-center gap-1 text-xs font-medium text-success pt-0.5">
                       <CheckCircle2 className="h-3 w-3" /> Done
                       {n.completedByName ? ` by ${n.completedByName}` : ''}
                       {n.completedAt ? ` on ${shortDate(n.completedAt)}` : ''}
@@ -544,25 +548,19 @@ export default function NotesComments() {
 
             {/* Type selector */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Type</Label>
-              <div className="grid grid-cols-4 gap-1.5">
+              <FieldCaption id="notes-comments-type" className="text-xs font-semibold">Type</FieldCaption>
+              <div role="group" aria-labelledby="notes-comments-type" className="grid grid-cols-4 gap-1.5">
                 {(['NOTE', 'REMINDER', 'TODO', 'COMMENT'] as UserNoteCategory[]).map((cat) => (
-                  <button
+                  <ToggleChip
                     key={cat}
-                    type="button"
                     onClick={() => {
                       setCategory(cat);
                       if (cat === 'REMINDER') setIsReminder(true);
                     }}
-                    className={cn(
-                      'py-1.5 px-2 rounded-lg text-xs font-medium border text-center transition-colors',
-                      category === cat
-                        ? 'border-primary bg-primary/10 text-primary font-semibold'
-                        : 'border-border bg-card text-muted-foreground hover:bg-muted'
-                    )}
+                    active={category === cat}
                   >
                     {CATEGORY_LABELS[cat]}
-                  </button>
+                  </ToggleChip>
                 ))}
               </div>
             </div>
@@ -587,31 +585,31 @@ export default function NotesComments() {
               <Label htmlFor="dlg-content" className="text-xs font-semibold">
                 Details <span className="text-destructive">*</span>
               </Label>
-              <textarea
+              <Textarea
                 id="dlg-content"
                 required
                 rows={4}
                 placeholder="Enter details..."
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                className="w-full resize-y rounded-lg border border-input bg-background p-2.5 text-xs outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="w-full text-xs"
               />
             </div>
 
             {/* Priority */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Priority</Label>
-              <select
+              <Label htmlFor="notes-comments-priority" className="text-xs font-semibold">Priority</Label>
+              <NativeSelect id="notes-comments-priority"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as UserNotePriority)}
-                className="w-full h-9 rounded-lg border border-input bg-background px-2.5 text-xs outline-none"
+                className="w-full h-9 text-xs"
               >
                 {PRIORITY_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
                     {opt.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             {/* Reminder Date */}
@@ -643,7 +641,7 @@ export default function NotesComments() {
                     onChange={(e) => setReminderDate(e.target.value)}
                     className="h-9 text-xs"
                   />
-                  <p className="text-[11px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     Surfaces in the daily reminder dialog until marked done.
                   </p>
                 </div>

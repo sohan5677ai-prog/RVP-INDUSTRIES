@@ -92,7 +92,7 @@ export default function DeveloperMaintenanceBanner() {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-600 dark:bg-amber-500" />
           </span>
-          <span className="text-[11px] font-bold tracking-wider uppercase flex items-center gap-1.5 font-mono">
+          <span className="text-xs font-bold tracking-wider uppercase flex items-center gap-1.5 font-mono">
             <Wrench className="h-3 w-3" />
             MAINTENANCE: {timerStr}
           </span>
@@ -116,12 +116,12 @@ export default function DeveloperMaintenanceBanner() {
             </div>
           </div>
 
-          <p className="text-[11.5px] text-muted-foreground line-clamp-2 leading-relaxed">
+          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
             {status?.message}
           </p>
 
           <div className="space-y-1.5 pt-2 border-t border-border">
-            <div className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Quick Timer Extension:</div>
+            <div className="text-xs uppercase font-bold text-muted-foreground tracking-wider">Quick Timer Extension:</div>
             <div className="grid grid-cols-3 gap-1.5">
               {[5, 10, 15].map((m) => (
                 <Button

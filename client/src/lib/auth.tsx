@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api, getToken } from './api';
-import { clearSession, isTrustedDevice, setSession } from './apiBase';
+import { api, ApiError, getToken } from './api';
+import { clearSession, isTrustedDevice, setSession, tokenUserId, TOKEN_KEY } from './apiBase';
 import { clearMediaToken, ensureMediaToken } from './mediaToken';
 import { clearSignatureArt, ensureSignatureArt } from './signatureAssets';
 import { getDeviceId } from './device';
@@ -29,6 +30,8 @@ type LoginResult = { mfaRequired: false } | { mfaRequired: true; challenge: stri
 interface AuthState {
   user: User | null;
   loading: boolean;
+  /** Still loading because the server cannot be reached; retrying by itself. */
+  reconnecting: boolean;
   /**
    * Resolves with `mfaRequired: true` when a second factor is needed; the
    * caller then collects a code and calls completeMfa with the challenge.
@@ -53,12 +56,27 @@ interface AuthState {
   resume: () => Promise<void>;
 }
 
+/**
+ * Did the server actually turn this session down? Anything else (no network, a
+ * server still waking up, a 5xx, a rate limit) says nothing about it.
+ */
+function sessionRefused(err: unknown): boolean {
+  if (!getToken()) return true; // authFetch already ended it
+  return err instanceof ApiError && [401, 403, 404].includes(err.status);
+}
+
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reconnecting, setReconnecting] = useState(false);
   const [paused, setPaused] = useState(false);
+  const queryClient = useQueryClient();
+  /** Whose data the query cache currently holds. */
+  const cacheOwner = useRef<string | null>(null);
+  /** Stops the start-up check once someone signs in or out by hand. */
+  const stopStartup = useRef<() => void>(() => {});
 
   // On mount, if we have a token, fetch the current user. api() will quietly
   // refresh the access token first if it has expired, so a browser left closed
@@ -69,22 +87,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    api<{ user: User }>('/auth/me')
-      .then((res) => setUser(res.user))
-      .catch(() => {
-        clearSession();
-        clearMediaToken();
-    clearSignatureArt();
-      })
-      .finally(() => setLoading(false));
+    let stopped = false;
+    let timer: number | undefined;
+    const finish = () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      setReconnecting(false);
+      setLoading(false);
+    };
+    const attempt = (n: number) => {
+      api<{ user: User }>('/auth/me')
+        .then((res) => {
+          if (stopped) return;
+          setUser(res.user);
+          finish();
+        })
+        .catch((err) => {
+          if (stopped) return;
+          if (sessionRefused(err)) {
+            clearSession();
+            clearMediaToken();
+            clearSignatureArt();
+            finish();
+            return;
+          }
+          // Offline, or the server is asleep. Keep the login and keep trying.
+          setReconnecting(true);
+          timer = window.setTimeout(() => attempt(n + 1), Math.min(2000 * 2 ** n, 15_000));
+        });
+    };
+    stopStartup.current = finish;
+    attempt(0);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
   }, []);
 
+  // Everything fetched for one user is dropped before the next one can see it.
+  // On sign-out the pages showing it unmount in this same commit.
+  useEffect(() => {
+    if (user) {
+      cacheOwner.current = user.id;
+    } else if (cacheOwner.current) {
+      cacheOwner.current = null;
+      queryClient.clear();
+    }
+  }, [user, queryClient]);
+
   const adoptSession = useCallback((res: SessionResponse) => {
+    stopStartup.current();
+    if (cacheOwner.current && cacheOwner.current !== res.user.id) {
+      // Straight from one user to another, without a sign-out in between.
+      queryClient.clear();
+      clearMediaToken();
+    }
     setSession(res.token, res.refreshToken, res.trusted);
     markActivity();
     setPaused(false);
     setUser(res.user);
-  }, []);
+    if (!res.user.mustChangePassword) void ensureMediaToken();
+  }, [queryClient]);
 
   const login = useCallback(
     async (username: string, password: string, remember?: boolean): Promise<LoginResult> => {
@@ -123,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    stopStartup.current();
     // Fire-and-forget: releasing the device slot server-side is best effort,
     // an idle session is pruned anyway.
     if (getToken()) {
@@ -146,7 +210,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(res.user);
       setPaused(false);
       void ensureMediaToken();
-    } catch {
+    } catch (err) {
+      if (!sessionRefused(err)) {
+        toast.error('Could not reach the server. You are still signed in, please try again.');
+        return;
+      }
       logout();
       toast.info('Your session has ended. Please sign in again.');
     }
@@ -156,10 +224,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // idle window lapsed, the password changed, the account was disabled). api()
   // broadcasts that as an event once a token refresh has also failed.
   useEffect(() => {
-    const onUnauthorized = () => setUser(null);
+    const onUnauthorized = () => {
+      clearMediaToken();
+      setPaused(false);
+      setUser(null);
+    };
     window.addEventListener('auth:unauthorized', onUnauthorized);
     return () => window.removeEventListener('auth:unauthorized', onUnauthorized);
   }, []);
+
+  // Tabs share one stored login. When another tab signs out, follow it; when
+  // it signs in as someone else, start over as them rather than showing one
+  // person's screen while sending requests as the other. (The browser fires
+  // this only for changes made by other tabs.)
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== TOKEN_KEY) return;
+      const token = getToken();
+      if (!token) {
+        clearMediaToken();
+        clearSignatureArt();
+        setPaused(false);
+        setUser(null);
+        return;
+      }
+      const other = tokenUserId(token);
+      if (other && other !== userId) window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [userId]);
 
   // Ready before anyone prints: documents are built in one go and cannot wait.
   useEffect(() => {
@@ -193,6 +289,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         loading,
+        reconnecting,
         login,
         completeMfa,
         logout,

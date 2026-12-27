@@ -278,13 +278,13 @@ export default function CommandPalette() {
               setSelectedIndex(0);
             }}
             placeholder="Type a command, page, party, order, or shortcut..."
-            className="w-full px-3 py-4 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
+            className="w-full px-3 py-4 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
           {searchingDb && (
             <Loader2 className="h-4 w-4 text-amber-500 animate-spin shrink-0 mr-2" />
           )}
           {query && (
-            <button
+            <button aria-label="Clear search"
               onClick={() => {
                 setQuery('');
                 inputRef.current?.focus();
@@ -352,7 +352,7 @@ export default function CommandPalette() {
                         {item.title}
                       </div>
                       {item.subtitle && (
-                        <div className="truncate text-xs text-muted-foreground/80 leading-tight">
+                        <div className="truncate text-xs text-muted-foreground leading-tight">
                           {item.subtitle}
                         </div>
                       )}
@@ -363,7 +363,7 @@ export default function CommandPalette() {
                     {keyDisplay && (
                       <kbd
                         className={cn(
-                          'px-2 py-0.5 text-[11px] font-mono font-medium rounded border shadow-2xs transition-colors',
+                          'px-2 py-0.5 text-xs font-mono font-medium rounded border shadow-2xs transition-colors',
                           isSelected
                             ? 'bg-amber-500/20 border-amber-400/40 text-amber-700 dark:text-amber-200'
                             : 'bg-muted/80 border-border text-muted-foreground'
@@ -374,7 +374,7 @@ export default function CommandPalette() {
                     )}
                     <span
                       className={cn(
-                        'text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full tracking-wider border',
+                        'text-xs uppercase font-semibold px-2 py-0.5 rounded-full tracking-wider border',
                         item.category === 'actions'
                           ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
                           : item.category === 'parties'
@@ -396,7 +396,7 @@ export default function CommandPalette() {
         </div>
 
         {/* Footer Hint Bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-muted/40 border-t border-border/80 text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-muted/40 border-t border-border/80 text-xs text-muted-foreground">
           <div className="flex items-center gap-3">
             <span>
               <kbd className="font-mono px-1.5 py-0.5 rounded border border-border bg-card">↑</kbd>{' '}
@@ -409,7 +409,7 @@ export default function CommandPalette() {
               <kbd className="font-mono px-1.5 py-0.5 rounded border border-border bg-card">ESC</kbd> Dismiss
             </span>
           </div>
-          <div className="flex items-center gap-1 text-muted-foreground/70">
+          <div className="flex items-center gap-1 text-muted-foreground">
             <Sparkles className="h-3 w-3 text-amber-400" />
             <span>RVP Universal Command Palette</span>
           </div>

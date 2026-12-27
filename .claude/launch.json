@@ -53,6 +53,74 @@
         "PORT": "5174",
         "API_PROXY": "http://localhost:4100"
       }
+    },
+    {
+      "name": "rvp-server-4120",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "C:/Users/SOHAN/Desktop/RVP-ERP/server"
+      ],
+      "port": 4120,
+      "autoPort": false,
+      "env": {
+        "PORT": "4120",
+        "CLIENT_ORIGIN": "http://localhost:5180",
+        "SLACK_ENABLED": "false",
+        "WHATSAPP_CRON_ENABLED": "false"
+      }
+    },
+    {
+      "name": "rvp-client-5180",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "C:/Users/SOHAN/Desktop/RVP-ERP/client"
+      ],
+      "port": 5180,
+      "autoPort": false,
+      "env": {
+        "PORT": "5180",
+        "API_PROXY": "http://127.0.0.1:4120"
+      }
+    },
+    {
+      "name": "rvp-server-4130",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "C:/Users/SOHAN/Desktop/RVP-ERP/server"
+      ],
+      "port": 4130,
+      "autoPort": false,
+      "env": {
+        "PORT": "4130",
+        "CLIENT_ORIGIN": "http://localhost:5191",
+        "SLACK_ENABLED": "false",
+        "WHATSAPP_CRON_ENABLED": "false"
+      }
+    },
+    {
+      "name": "rvp-client-5191",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "C:/Users/SOHAN/Desktop/RVP-ERP/client"
+      ],
+      "port": 5191,
+      "autoPort": false,
+      "env": {
+        "PORT": "5191",
+        "API_PROXY": "http://127.0.0.1:4130"
+      }
     }
   ]
 }

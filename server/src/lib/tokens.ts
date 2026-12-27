@@ -99,9 +99,19 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
  * A refresh token is opaque random bytes, not a JWT. It carries no claims and
  * is only ever matched against a hash, so there is nothing in it to forge.
  */
-export function mintRefreshToken(): { token: string; hash: string } {
-  const token = randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
+export function mintRefreshToken(sessionId?: string): { token: string; hash: string } {
+  const secret = randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
+  // The session id is only an address, not a credential. It says exactly whose
+  // session a token belongs to, which the device id cannot: two people who
+  // share a browser share its device id too.
+  const token = sessionId ? `${sessionId}.${secret}` : secret;
   return { token, hash: hashRefreshToken(token) };
+}
+
+/** The session a refresh token names; null for tokens issued before they did. */
+export function sessionIdFromRefreshToken(token: string): string | null {
+  const dot = token.indexOf('.');
+  return dot > 0 ? token.slice(0, dot) : null;
 }
 
 /**

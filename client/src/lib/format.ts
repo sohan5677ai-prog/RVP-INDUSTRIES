@@ -34,14 +34,27 @@ export function rupees(value: number | string | null | undefined): string {
 export function rupeesShort(value: number | string | null | undefined): string {
   if (value == null) return '-';
   const n = typeof value === 'string' ? Number(value) : value;
-  
-  if (n >= 10000000) {
-    return `₹${(n / 10000000).toFixed(2)} Cr`;
+  // Judged on size, not sign, so a loss of 12 lakh shortens like a gain does.
+  const size = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+
+  if (size >= 10000000) {
+    return `${sign}₹${(size / 10000000).toFixed(2)} Cr`;
   }
-  if (n >= 100000) {
-    return `₹${(n / 100000).toFixed(2)} L`;
+  if (size >= 100000) {
+    return `${sign}₹${(size / 100000).toFixed(2)} L`;
   }
   return inrShortFmt.format(n);
+}
+
+/** Clock time the Indian way, e.g. "05:52 pm". Pass seconds for live readings. */
+export function clockTime(value: string | number | Date, withSeconds = false): string {
+  return new Date(value).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(withSeconds ? { second: '2-digit' } : {}),
+    hour12: true,
+  });
 }
 
 export function shortDate(iso: string): string {

@@ -16,7 +16,7 @@ export const API_BASE = (
     : '/api'
 ).replace(/\/+$/, '');
 
-const TOKEN_KEY = 'rvp_token';
+export const TOKEN_KEY = 'rvp_token';
 const REFRESH_KEY = 'rvp_refresh';
 const DEVICE_KEY = 'rvp_device_id';
 /** Set when the server says this session is a "Remember this device" one. */
@@ -72,50 +72,149 @@ export function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+/** Whose access token this is, or null. Read only, nothing is verified here. */
+export function tokenUserId(token: string | null): string | null {
+  try {
+    const part = token?.split('.')[1];
+    if (!part) return null;
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
+    return (JSON.parse(json) as { userId?: string }).userId ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * How an attempt to renew the access token ended. `unavailable` is not a
+ * verdict on the session: the server could not be reached, was still waking up
+ * or had a fault, so the user stays signed in and can simply try again.
+ */
+export type RefreshOutcome = 'refreshed' | 'rejected' | 'unavailable';
+
+/** Waking a sleeping server can take most of a minute. */
+const REFRESH_TIMEOUT_MS = 60_000;
+
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+
 /**
  * Exchange the refresh token for a new pair.
  *
- * Access tokens now last fifteen minutes rather than seven days, so this runs
- * roughly every quarter of an hour of use. Single-flight on purpose: a page
- * that fires six queries at once would otherwise send six refreshes, and since
- * the server rotates the token on every use and treats a replayed one as theft,
- * five of them would be rejected and the session killed. One promise, shared.
+ * Access tokens last fifteen minutes, so this runs roughly every quarter of an
+ * hour of use. The server rotates the refresh token on every use, so only one
+ * exchange may run at a time: one shared promise within a tab, and a browser
+ * lock between tabs. Whoever gets the lock second finds the token already
+ * renewed and has nothing left to do.
  *
- * Deliberately a bare fetch rather than api(): a 401 here must not recurse
- * back into the refresh path.
+ * `staleToken` is the access token that was just refused.
  */
-let refreshInFlight: Promise<string | null> | null = null;
-
-export function refreshAccessToken(): Promise<string | null> {
+export function refreshAccessToken(staleToken: string): Promise<RefreshOutcome> {
   if (refreshInFlight) return refreshInFlight;
-
-  const refreshToken = getRefreshToken();
-  const deviceId = localStorage.getItem(DEVICE_KEY);
-  if (!refreshToken || !deviceId) return Promise.resolve(null);
-
-  refreshInFlight = fetch(`${API_BASE}/auth/refresh`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken, deviceId }),
-    cache: 'no-store',
-  })
-    .then(async (res) => {
-      if (!res.ok) return null;
-      const data = (await res.json()) as {
-        token?: string;
-        refreshToken?: string;
-        trusted?: boolean;
-      };
-      if (!data.token) return null;
-      setSession(data.token, data.refreshToken, data.trusted);
-      return data.token;
-    })
-    .catch(() => null)
+  const run = () => exchangeRefreshToken(staleToken);
+  // The await flattens the lock's result, which TypeScript types as a nested promise.
+  const work = (async (): Promise<RefreshOutcome> =>
+    navigator.locks ? await navigator.locks.request('rvp-token-refresh', run) : run())();
+  refreshInFlight = work
+    .catch((): RefreshOutcome => 'unavailable')
     .finally(() => {
       refreshInFlight = null;
     });
-
   return refreshInFlight;
+}
+
+async function exchangeRefreshToken(staleToken: string): Promise<RefreshOutcome> {
+  const current = getToken();
+  if (current && current !== staleToken) {
+    // Renewed by another tab. If it now belongs to somebody else, never repeat
+    // this user's request in their name; AuthProvider reloads the tab.
+    return tokenUserId(current) === tokenUserId(staleToken) ? 'refreshed' : 'unavailable';
+  }
+  const refreshToken = getRefreshToken();
+  const deviceId = localStorage.getItem(DEVICE_KEY);
+  if (!current || !refreshToken || !deviceId) return 'rejected';
+
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), REFRESH_TIMEOUT_MS);
+  try {
+    // A bare fetch: a 401 here must not recurse back into the refresh path.
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken, deviceId }),
+      cache: 'no-store',
+      signal: abort.signal,
+    });
+    if (res.status === 400 || res.status === 401) return 'rejected';
+    if (!res.ok) return 'unavailable';
+    const data = (await res.json()) as {
+      token?: string;
+      refreshToken?: string;
+      trusted?: boolean;
+    };
+    if (!data.token) return 'unavailable';
+    // Signed out, or signed in afresh, while we waited: that wins.
+    if (getRefreshToken() !== refreshToken) return getToken() ? 'unavailable' : 'rejected';
+    setSession(data.token, data.refreshToken, data.trusted);
+    return 'refreshed';
+  } catch {
+    return 'unavailable';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The server refused this token for good. Ignored if it is no longer ours. */
+function endSession(usedToken: string) {
+  const current = getToken();
+  if (current && current !== usedToken) return;
+  clearSession();
+  window.dispatchEvent(new Event('auth:unauthorized'));
+}
+
+/** Endpoints whose 401 is an answer about the credentials just typed. */
+const NO_REFRESH_PATHS = [
+  '/auth/refresh',
+  '/auth/login',
+  '/auth/mfa/verify',
+  '/auth/kiosk',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+];
+
+/**
+ * fetch() against the API with the bearer token attached.
+ *
+ * A 401 usually means nothing worse than an expired access token, so it renews
+ * the token and repeats the request once. The user is signed out only when the
+ * server says the session is over, never because it could not be reached.
+ * Every authenticated request should go through here, PDFs and images too.
+ */
+export async function authFetch(
+  path: string,
+  init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {}
+): Promise<Response> {
+  const send = (token: string | null) =>
+    fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: { ...init.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+
+  const token = getToken();
+  const res = await send(token);
+  if (res.status !== 401 || !token || NO_REFRESH_PATHS.includes(path)) return res;
+
+  const outcome = await refreshAccessToken(token);
+  if (outcome === 'unavailable') {
+    throw new Error('Could not reach the server. Check the internet connection and try again.');
+  }
+  if (outcome === 'rejected') {
+    endSession(token);
+    return res;
+  }
+  const renewed = getToken();
+  if (!renewed) return res;
+  const retry = await send(renewed);
+  if (retry.status === 401) endSession(renewed);
+  return retry;
 }
 
 /**

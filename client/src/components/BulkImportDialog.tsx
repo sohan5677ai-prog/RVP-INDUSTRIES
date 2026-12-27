@@ -1,3 +1,4 @@
+import { activateOnKey } from '@/lib/a11y';
 import { useRef, useState } from 'react';
 import { Upload, FileSpreadsheet, Camera, ClipboardPaste, Plus, Trash2, Check, X, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,9 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
+import { Textarea } from '@/components/ui/textarea';
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
+import { NativeSelect } from '@/components/ui/native-select';
 
 type Mode = 'text' | 'file' | 'image';
 
@@ -279,7 +283,7 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
           {step === 'input' && (
             <div className="space-y-4 p-1">
               {/* Mode tabs */}
-              <div className="flex rounded-lg border border-slate-200 divide-x divide-slate-200 overflow-hidden">
+              <div className="flex rounded-lg border border-border divide-x divide-border overflow-hidden">
                 {(['text', 'file', 'image'] as Mode[]).map((m) => (
                   <button
                     key={m}
@@ -287,8 +291,8 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
                     className={cn(
                       'flex-1 flex items-center justify-center gap-2 py-2 text-sm font-medium transition-colors',
                       mode === m
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-600 hover:bg-slate-50'
+                        ? 'bg-primary text-white'
+                        : 'text-muted-foreground hover:bg-muted/50'
                     )}
                   >
                     {m === 'text' && <><ClipboardPaste className="h-4 w-4" /> Paste Text</>}
@@ -301,7 +305,7 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
               {/* Content area */}
               {mode === 'text' && (
                 <div className="space-y-2">
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     Copy rows from Excel and paste below. Columns:{' '}
                     {type === 'po'
                       ? 'Date | Supplier | Lorries | Tonnes | Price (₹/kg) | Price Type (BASE/DELIVERY)'
@@ -309,8 +313,8 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
                       ? 'Stocking Date | Party | Lorry No | Chamber | Invoice | No of tons | Price | Amount'
                       : 'Date | Buyer | Invoice | Lorries | Tonnes | Price (₹/kg) | Product'}
                   </p>
-                  <textarea
-                    className="w-full h-56 rounded-lg border border-slate-200 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                  <Textarea
+                    className="w-full h-56 border-border font-mono resize-none"
                     placeholder={
                       type === 'po'
                         ? '01-04-2026\tABC Traders\tTN28BF1234\t25\t42.5\tDELIVERY\n02-04-2026\tXYZ Agro\t\t30\t41.0\tBASE'
@@ -324,8 +328,8 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
 
               {mode === 'file' && (
                 <div
-                  className="flex flex-col items-center justify-center h-40 rounded-lg border-2 border-dashed border-slate-300 cursor-pointer hover:border-blue-400 transition-colors"
-                  onClick={() => fileRef.current?.click()}
+                  className="flex flex-col items-center justify-center h-40 rounded-lg border-2 border-dashed border-border cursor-pointer hover:border-primary transition-colors"
+                  role="button" tabIndex={0} onKeyDown={activateOnKey} onClick={() => fileRef.current?.click()}
                 >
                   <input
                     ref={fileRef}
@@ -334,19 +338,19 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
                     className="hidden"
                     onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                   />
-                  <Upload className="h-8 w-8 text-slate-400 mb-2" />
+                  <Upload className="h-8 w-8 text-muted-foreground mb-2" />
                   {file ? (
-                    <span className="text-sm text-blue-600 font-medium">{file.name}</span>
+                    <span className="text-sm text-primary font-medium">{file.name}</span>
                   ) : (
-                    <span className="text-sm text-slate-500">Click to select .xlsx or .csv</span>
+                    <span className="text-sm text-muted-foreground">Click to select .xlsx or .csv</span>
                   )}
                 </div>
               )}
 
               {mode === 'image' && (
                 <div
-                  className="flex flex-col items-center justify-center h-40 rounded-lg border-2 border-dashed border-slate-300 cursor-pointer hover:border-blue-400 transition-colors"
-                  onClick={() => imageRef.current?.click()}
+                  className="flex flex-col items-center justify-center h-40 rounded-lg border-2 border-dashed border-border cursor-pointer hover:border-primary transition-colors"
+                  role="button" tabIndex={0} onKeyDown={activateOnKey} onClick={() => imageRef.current?.click()}
                 >
                   <input
                     ref={imageRef}
@@ -355,17 +359,17 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
                     className="hidden"
                     onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                   />
-                  <Camera className="h-8 w-8 text-slate-400 mb-2" />
+                  <Camera className="h-8 w-8 text-muted-foreground mb-2" />
                   {file ? (
-                    <span className="text-sm text-blue-600 font-medium">{file.name}</span>
+                    <span className="text-sm text-primary font-medium">{file.name}</span>
                   ) : (
-                    <span className="text-sm text-slate-500">Click to upload a photo or PDF of the table</span>
+                    <span className="text-sm text-muted-foreground">Click to upload a photo or PDF of the table</span>
                   )}
                 </div>
               )}
 
               {parseError && (
-                <p className="text-sm text-red-600">{parseError}</p>
+                <p className="text-sm text-destructive">{parseError}</p>
               )}
             </div>
           )}
@@ -373,23 +377,23 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
           {/* ── STEP 2: Preview ───────────────────────────────────────── */}
           {step === 'preview' && (
             <div className="space-y-3">
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-muted-foreground">
                 Review and edit the extracted rows before importing. <span className="text-amber-600 font-medium">Amber party names</span> need to be matched.
               </p>
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-slate-600">
-                    <tr>
-                      <th className="px-2 py-2 text-left font-medium w-32">Date</th>
-                      <th className="px-2 py-2 text-left font-medium min-w-[160px]">{partyLabel}</th>
-                      {type === 'cold-storage' && <th className="px-2 py-2 text-left font-medium w-32">Lorry No</th>}
-                      <th className="px-2 py-2 text-right font-medium w-24">Tonnes</th>
-                      <th className="px-2 py-2 text-right font-medium w-24">₹/kg</th>
-                      {type === 'po' && <th className="px-2 py-2 text-left font-medium w-28">Price Type</th>}
-                      {type === 'sale' && <th className="px-2 py-2 text-left font-medium w-24">Product</th>}
-                      {type === 'sale' && <th className="px-2 py-2 text-left font-medium w-28">Invoice</th>}
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <Table className="w-full text-sm">
+                  <TableHeader className="bg-muted/50 text-muted-foreground">
+                    <TableRow>
+                      <TableHead className="px-2 py-2 text-left font-medium w-32">Date</TableHead>
+                      <TableHead className="px-2 py-2 text-left font-medium min-w-[160px]">{partyLabel}</TableHead>
+                      {type === 'cold-storage' && <TableHead className="px-2 py-2 text-left font-medium w-32">Lorry No</TableHead>}
+                      <TableHead className="px-2 py-2 text-right font-medium w-24">Tonnes</TableHead>
+                      <TableHead className="px-2 py-2 text-right font-medium w-24">₹/kg</TableHead>
+                      {type === 'po' && <TableHead className="px-2 py-2 text-left font-medium w-28">Price Type</TableHead>}
+                      {type === 'sale' && <TableHead className="px-2 py-2 text-left font-medium w-24">Product</TableHead>}
+                      {type === 'sale' && <TableHead className="px-2 py-2 text-left font-medium w-28">Invoice</TableHead>}
                       {type === 'sale' && (
-                        <th className="px-2 py-2 text-center font-medium w-20" title="Bill without GST">
+                        <TableHead className="px-2 py-2 text-center font-medium w-20" title="Bill without GST">
                           <label className="flex items-center justify-center gap-1 cursor-pointer">
                             <input
                               type="checkbox"
@@ -398,28 +402,28 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
                             />
                             Excl. GST
                           </label>
-                        </th>
+                        </TableHead>
                       )}
-                      <th className="px-2 py-2 w-8"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
+                      <TableHead className="px-2 py-2 w-8"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="divide-y divide-border">
                     {rows.map((row) => {
                       const matched = !!row.partyId;
                       return (
-                        <tr key={row.id} className="hover:bg-slate-50">
-                          <td className="px-2 py-1">
+                        <TableRow key={row.id} className="hover:bg-muted/50">
+                          <TableCell className="px-2 py-1">
                             <input
                               type="date"
-                              className="w-full rounded border border-transparent hover:border-slate-200 focus:border-blue-400 focus:outline-none px-1 py-0.5 text-sm"
+                              className="w-full rounded border border-transparent hover:border-border focus:border-primary focus:outline-none px-1 py-0.5 text-sm"
                               value={row.date}
                               onChange={(e) => updateRow(row.id, { date: e.target.value })}
                             />
-                          </td>
-                          <td className="px-2 py-1">
-                            <select
+                          </TableCell>
+                          <TableCell className="px-2 py-1">
+                            <NativeSelect
                               className={cn(
-                                'w-full rounded border px-1 py-0.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white',
+                                'w-full rounded border px-1 py-0.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary bg-card',
                                 matched ? 'border-emerald-300 text-emerald-700' : 'border-amber-300 text-amber-700'
                               )}
                               value={row.partyId}
@@ -429,95 +433,95 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
                               {filteredParties.map((p) => (
                                 <option key={p.id} value={p.id}>{p.name}</option>
                               ))}
-                            </select>
-                          </td>
+                            </NativeSelect>
+                          </TableCell>
                           {type === 'cold-storage' && (
-                            <td className="px-2 py-1">
+                            <TableCell className="px-2 py-1">
                               <input
-                                className="w-full rounded border border-transparent hover:border-slate-200 focus:border-blue-400 focus:outline-none px-1 py-0.5 text-sm font-mono"
+                                className="w-full rounded border border-transparent hover:border-border focus:border-primary focus:outline-none px-1 py-0.5 text-sm font-mono"
                                 value={row.lorryNo}
                                 placeholder="AP39UX9105"
                                 onChange={(e) => updateRow(row.id, { lorryNo: e.target.value })}
                               />
-                            </td>
+                            </TableCell>
                           )}
-                          <td className="px-2 py-1">
+                          <TableCell className="px-2 py-1">
                             <input
                               type="number"
                               step="0.001"
-                              className="w-full rounded border border-transparent hover:border-slate-200 focus:border-blue-400 focus:outline-none px-1 py-0.5 text-sm text-right"
+                              className="w-full rounded border border-transparent hover:border-border focus:border-primary focus:outline-none px-1 py-0.5 text-sm text-right"
                               value={row.tonnes}
                               onChange={(e) => updateRow(row.id, { tonnes: e.target.value })}
                             />
-                          </td>
-                          <td className="px-2 py-1">
+                          </TableCell>
+                          <TableCell className="px-2 py-1">
                             <input
                               type="number"
                               step="0.01"
-                              className="w-full rounded border border-transparent hover:border-slate-200 focus:border-blue-400 focus:outline-none px-1 py-0.5 text-sm text-right"
+                              className="w-full rounded border border-transparent hover:border-border focus:border-primary focus:outline-none px-1 py-0.5 text-sm text-right"
                               value={row.price}
                               onChange={(e) => updateRow(row.id, { price: e.target.value })}
                             />
-                          </td>
+                          </TableCell>
                           {type === 'po' && (
-                            <td className="px-2 py-1">
-                              <select
-                                className="w-full rounded border border-slate-200 px-1 py-0.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+                            <TableCell className="px-2 py-1">
+                              <NativeSelect
+                                className="w-full border-border bg-card"
                                 value={row.priceType}
                                 onChange={(e) => updateRow(row.id, { priceType: e.target.value as 'BASE' | 'DELIVERY' })}
                               >
                                 <option value="DELIVERY">DELIVERY</option>
                                 <option value="BASE">BASE</option>
-                              </select>
-                            </td>
+                              </NativeSelect>
+                            </TableCell>
                           )}
                           {type === 'sale' && (
-                            <td className="px-2 py-1">
-                              <select
-                                className="w-full rounded border border-slate-200 px-1 py-0.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+                            <TableCell className="px-2 py-1">
+                              <NativeSelect
+                                className="w-full border-border bg-card"
                                 value={row.product}
                                 onChange={(e) => updateRow(row.id, { product: e.target.value })}
                               >
                                 {PRODUCTS.map((p) => <option key={p}>{p}</option>)}
-                              </select>
-                            </td>
+                              </NativeSelect>
+                            </TableCell>
                           )}
                           {type === 'sale' && (
-                            <td className="px-2 py-1">
+                            <TableCell className="px-2 py-1">
                               <input
-                                className="w-full rounded border border-transparent hover:border-slate-200 focus:border-blue-400 focus:outline-none px-1 py-0.5 text-sm"
+                                className="w-full rounded border border-transparent hover:border-border focus:border-primary focus:outline-none px-1 py-0.5 text-sm"
                                 value={row.invoiceNo}
                                 placeholder="RVP/01/26-27"
                                 onChange={(e) => updateRow(row.id, { invoiceNo: e.target.value })}
                               />
-                            </td>
+                            </TableCell>
                           )}
                           {type === 'sale' && (
-                            <td className="px-2 py-1 text-center">
+                            <TableCell className="px-2 py-1 text-center">
                               <input
                                 type="checkbox"
                                 checked={row.gstExempt}
                                 onChange={(e) => updateRow(row.id, { gstExempt: e.target.checked })}
                               />
-                            </td>
+                            </TableCell>
                           )}
-                          <td className="px-2 py-1">
-                            <button
+                          <TableCell className="px-2 py-1">
+                            <button aria-label="Remove row"
                               onClick={() => deleteRow(row.id)}
-                              className="text-slate-400 hover:text-red-500 transition-colors"
+                              className="text-muted-foreground hover:text-destructive transition-colors"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
               <button
                 onClick={() => setRows((prev) => [...prev, emptyRow()])}
-                className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800"
+                className="flex items-center gap-1 text-sm text-primary hover:text-primary"
               >
                 <Plus className="h-4 w-4" /> Add row
               </button>
@@ -541,14 +545,14 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
                   const party = filteredParties.find((p) => p.id === row.partyId);
                   return (
                     <div key={row.id} className="flex items-center gap-3 text-sm py-1">
-                      <span className="w-6 text-right text-slate-400 shrink-0">{i + 1}.</span>
+                      <span className="w-6 text-right text-muted-foreground shrink-0">{i + 1}.</span>
                       <span className="flex-1 truncate">
                         {row.date} · {party?.name ?? row.partyName} · {row.tonnes}t @ ₹{row.price}
                       </span>
-                      {row.status === 'pending' && <Loader2 className="h-4 w-4 animate-spin text-blue-500 shrink-0" />}
+                      {row.status === 'pending' && <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" />}
                       {row.status === 'success' && <Check className="h-4 w-4 text-emerald-500 shrink-0" />}
                       {row.status === 'error' && (
-                        <span className="flex items-center gap-1 text-red-600 shrink-0">
+                        <span className="flex items-center gap-1 text-destructive shrink-0">
                           <X className="h-4 w-4" />
                           <span className="text-xs truncate max-w-[200px]">{row.errorMsg}</span>
                         </span>
@@ -563,7 +567,7 @@ export function BulkImportDialog({ type, open, onOpenChange, onSuccess }: Props)
         </div>
 
         {/* ── Footer buttons ─────────────────────────────────────────── */}
-        <DialogFooter className="pt-2 border-t border-slate-100">
+        <DialogFooter className="pt-2 border-t border-border">
           {step === 'input' && (
             <>
               <Button variant="outline" onClick={() => handleClose(false)}>Cancel</Button>

@@ -29,6 +29,8 @@ import {
 } from '../services/maintenance.service.js';
 import { burnVerifyTime, verifyPassword } from '../lib/passwordHash.js';
 import {
+  LOCKOUT_MS,
+  MAX_FAILED_ATTEMPTS,
   isUsernameFlooded,
   lockStateOf,
   recordLoginAttempt,
@@ -49,10 +51,13 @@ import {
   PASSWORD_RESET_TTL_MS,
 } from '../lib/mfa.js';
 import {
+  hashRefreshToken,
   refreshTokenMatches,
+  sessionIdFromRefreshToken,
   signServiceToken,
   absoluteExpiryFrom,
 } from '../lib/tokens.js';
+import { recentRefreshReply, rememberRefreshReply } from '../lib/refreshReplay.js';
 import {
   assertPasswordAcceptable,
   issueSessionTokens,
@@ -70,9 +75,9 @@ import {
  *
  * The order of checks in `login` is deliberate and worth not rearranging:
  * lockout and the flood check come *before* the password is verified, so a
- * locked account cannot be used as an oracle to test passwords; and the
- * response for an unknown username is identical, in both wording and timing,
- * to the response for a wrong password.
+ * locked account cannot be used as an oracle to test passwords; and every
+ * refusal up to that point is identical in status, wording and timing, so the
+ * screen never tells a stranger which usernames exist.
  */
 
 function keysMatch(received: string | undefined, expected: string | undefined): boolean {
@@ -82,8 +87,15 @@ function keysMatch(received: string | undefined, expected: string | undefined): 
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** The one message every failed credential check returns. */
-const INVALID_CREDENTIALS = 'Invalid credentials';
+/**
+ * The one answer every refused username/password sign-in gets: unknown name,
+ * wrong password, locked, flooded or disabled account. A different message or
+ * status for any of them would confirm to a stranger that the username exists,
+ * so the text covers the lockout for the real owner without saying it applied.
+ */
+const INVALID_CREDENTIALS =
+  `Wrong username or password. After ${MAX_FAILED_ATTEMPTS} wrong tries, sign-in pauses for ` +
+  `${Math.round(LOCKOUT_MS / 60000)} minutes. If you are still stuck, ask your administrator.`;
 
 function clientIp(req: Request): string | null {
   return normaliseIp(req.ip) ?? null;
@@ -156,37 +168,22 @@ export async function login(req: Request, res: Response) {
   }
 
   if (user.disabledAt) {
+    await burnVerifyTime(password);
     await recordLoginAttempt({ ...attempt, outcome: 'DISABLED' });
-    throw new HttpError(403, 'This account has been disabled.');
+    throw new HttpError(401, INVALID_CREDENTIALS);
   }
 
   // Before the password check, so a locked account is not a password oracle.
-  const lock = lockStateOf(user);
-  if (lock.locked) {
+  if (lockStateOf(user).locked || (await isUsernameFlooded(username))) {
+    await burnVerifyTime(password);
     await recordLoginAttempt({ ...attempt, outcome: 'LOCKED_OUT' });
-    throw new HttpError(
-      429,
-      `Too many failed attempts. Try again in ${lock.minutesLeft} minute${
-        lock.minutesLeft === 1 ? '' : 's'
-      }.`
-    );
-  }
-
-  if (await isUsernameFlooded(username)) {
-    await recordLoginAttempt({ ...attempt, outcome: 'LOCKED_OUT' });
-    throw new HttpError(429, 'Too many attempts on this account. Try again shortly.');
+    throw new HttpError(401, INVALID_CREDENTIALS);
   }
 
   const { ok, needsRehash } = await verifyPassword(password, user.password);
   if (!ok) {
-    const nowLocked = await registerFailure(user.id);
+    await registerFailure(user.id);
     await recordLoginAttempt({ ...attempt, outcome: 'BAD_PASSWORD' });
-    if (nowLocked.locked) {
-      throw new HttpError(
-        429,
-        `Too many failed attempts. This account is locked for ${nowLocked.minutesLeft} minutes.`
-      );
-    }
     throw new HttpError(401, INVALID_CREDENTIALS);
   }
 
@@ -266,6 +263,23 @@ export async function verifyMfa(req: Request, res: Response) {
   const userAgent = clientUserAgent(req);
   const attempt = { username: user.username, ip, userAgent };
 
+  // Same gate as the password step, and before the code is looked at: otherwise
+  // a locked account could go on being guessed at from this screen.
+  const lock = lockStateOf(user);
+  if (lock.locked) {
+    await recordLoginAttempt({ ...attempt, outcome: 'LOCKED_OUT' });
+    throw new HttpError(
+      429,
+      `Too many failed attempts. Try again in ${lock.minutesLeft} minute${
+        lock.minutesLeft === 1 ? '' : 's'
+      }.`
+    );
+  }
+  if (await isUsernameFlooded(user.username)) {
+    await recordLoginAttempt({ ...attempt, outcome: 'LOCKED_OUT' });
+    throw new HttpError(429, 'Too many attempts on this account. Try again shortly.');
+  }
+
   let satisfied = false;
 
   if (input.code) {
@@ -291,8 +305,14 @@ export async function verifyMfa(req: Request, res: Response) {
   }
 
   if (!satisfied) {
-    await registerFailure(user.id);
+    const nowLocked = await registerFailure(user.id);
     await recordLoginAttempt({ ...attempt, outcome: 'MFA_FAILED' });
+    if (nowLocked.locked) {
+      throw new HttpError(
+        429,
+        `Too many failed attempts. This account is locked for ${nowLocked.minutesLeft} minutes.`
+      );
+    }
     throw new HttpError(401, 'That code was not correct.');
   }
 
@@ -400,7 +420,7 @@ async function establishSession(params: {
         },
       });
 
-  touchSession(session.id, session.lastSeenAt);
+  touchSession(session.id, session.lastSeenAt, user.mustChangePassword);
 
   const tokens = await issueSessionTokens({
     user,
@@ -439,22 +459,66 @@ async function establishSession(params: {
 
 /* ----------------------------------------------------------------- refresh */
 
+interface RefreshReply {
+  token: string;
+  refreshToken: string;
+  expiresAt: string;
+  trusted: boolean;
+  user: SessionUser;
+}
+
+/**
+ * The session a refresh token belongs to.
+ *
+ * Never by device id alone: two people sharing a browser have a session each
+ * under the same device id, and picking the wrong one made the other person's
+ * perfectly good token look stolen.
+ */
+function findRefreshSession(refreshToken: string, deviceId: string) {
+  const sid = sessionIdFromRefreshToken(refreshToken);
+  return prisma.userSession.findFirst({
+    where: sid
+      ? { id: sid, deviceId }
+      : // Issued before tokens named their session, so match the token itself.
+        { deviceId, refreshTokenHash: hashRefreshToken(refreshToken) },
+    include: { user: true },
+  });
+}
+
 export async function refresh(req: Request, res: Response) {
   const { refreshToken, deviceId } = refreshSchema.parse(req.body);
 
-  const session = await prisma.userSession.findFirst({
-    where: { deviceId, refreshTokenHash: { not: null } },
-    include: { user: true },
-  });
+  const earlier = recentRefreshReply<RefreshReply>(refreshToken);
+  if (earlier) {
+    const reply = await earlier;
+    // Only while that reply is still the session's current token: a sign-out,
+    // password change or later refresh since then must win.
+    const current = await findRefreshSession(reply.refreshToken, deviceId);
+    if (
+      current?.refreshTokenHash &&
+      !current.user.disabledAt &&
+      refreshTokenMatches(reply.refreshToken, current.refreshTokenHash)
+    ) {
+      return res.json(reply);
+    }
+  }
+
+  const work = rotateRefreshToken(refreshToken, deviceId);
+  rememberRefreshReply(refreshToken, work);
+  res.json(await work);
+}
+
+async function rotateRefreshToken(refreshToken: string, deviceId: string): Promise<RefreshReply> {
+  const session = await findRefreshSession(refreshToken, deviceId);
   if (!session?.refreshTokenHash) {
     throw new HttpError(401, 'Session ended. Please sign in again.');
   }
 
   if (!refreshTokenMatches(refreshToken, session.refreshTokenHash)) {
     // A refresh token that does not match the stored hash, on a session that
-    // has one, means an already-rotated token was replayed. Either it leaked
-    // or two clients are racing; the safe reading is theft, so the session
-    // dies rather than being re-issued.
+    // has one, means an already-rotated token was replayed. Honest repeats
+    // (two tabs, a lost reply) were answered from refreshReplay above, so the
+    // safe reading of this one is theft and the session dies.
     logger.warn(`refresh token reuse detected for session ${session.id}; revoking`);
     await prisma.userSession.deleteMany({ where: { id: session.id } });
     forgetSession(session.id);
@@ -486,13 +550,13 @@ export async function refresh(req: Request, res: Response) {
     now,
   });
 
-  res.json({
+  return {
     token: tokens.accessToken,
     refreshToken: tokens.refreshToken,
     expiresAt: tokens.absoluteExpiresAt.toISOString(),
     trusted: Boolean(session.trustedAt),
     user: shapeUser(session.user),
-  });
+  };
 }
 
 /* --------------------------------------------------------------- passwords */
@@ -505,7 +569,11 @@ export async function changePassword(req: Request, res: Response) {
   if (!user) throw new HttpError(404, 'User not found');
 
   const { ok } = await verifyPassword(currentPassword, user.password);
-  if (!ok) throw new HttpError(401, 'Your current password is not correct.');
+  // 400, not 401: the session is fine, and the browser reads a 401 as signed out.
+  if (!ok) {
+    res.locals.wrongSecret = true;
+    throw new HttpError(400, 'Your current password is not correct.');
+  }
 
   await assertPasswordAcceptable({
     userId: user.id,
@@ -683,8 +751,15 @@ export async function disableMfa(req: Request, res: Response) {
 
   // Both factors to remove a factor: a live session alone is not enough.
   const { ok } = await verifyPassword(currentPassword, user.password);
-  if (!ok) throw new HttpError(401, 'Your current password is not correct.');
-  if (!verifyTotp(user.mfaSecret, code).ok) throw new HttpError(400, 'That code was not correct.');
+  // 400, not 401: the session is fine, and the browser reads a 401 as signed out.
+  if (!ok) {
+    res.locals.wrongSecret = true;
+    throw new HttpError(400, 'Your current password is not correct.');
+  }
+  if (!verifyTotp(user.mfaSecret, code).ok) {
+    res.locals.wrongSecret = true;
+    throw new HttpError(400, 'That code was not correct.');
+  }
 
   await prisma.$transaction([
     prisma.user.update({

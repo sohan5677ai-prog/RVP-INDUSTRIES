@@ -115,18 +115,18 @@ export default function DispatchReminders() {
         const d = daysUntil(o.reminderDate!);
         const when = d < 0 ? `${Math.abs(d)}d overdue` : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `In ${d} days`;
         return (
-          <div key={o.id} className="rounded-lg border bg-card p-3 flex items-center gap-3">
-            <div className="flex-1 min-w-0">
+          <div key={o.id} className="rounded-lg border bg-card p-3 flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1 basis-56">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-semibold truncate">{o.buyer?.name ?? '-'}</span>
-                <Badge variant="outline" className="text-[10px]">{o.product}</Badge>
-                <Badge variant={d < 0 ? 'destructive' : 'secondary'} className="text-[10px]">{when}</Badge>
+                <Badge variant="outline" className="text-xs">{o.product}</Badge>
+                <Badge variant={d < 0 ? 'destructive' : 'secondary'} className="text-xs">{when}</Badge>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Dispatch by <b>{shortDate(o.reminderDate!)}</b> · {toTonnes(o.remainingKg ?? o.tonnageKg).toFixed(2)} t remaining
               </p>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
               <Button size="sm" onClick={() => dispatch(o)}>
                 <Truck className="h-4 w-4" /> Dispatch
               </Button>

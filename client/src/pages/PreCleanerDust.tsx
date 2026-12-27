@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
+import { confirmDialog } from '@/lib/confirm';
 
 const DUST_STORAGE = 'PGR COLD';
 
@@ -200,12 +201,12 @@ function PurchasesPanel() {
                 <TableCell className="text-right font-mono tabular-nums">{rupees(p.pricePerKg)}</TableCell>
                 <TableCell className="text-right font-mono tabular-nums font-semibold">{rupees(p.amount)}</TableCell>
                 <TableCell className="text-right">
-                  <Button
+                  <Button aria-label="Delete"
                     variant="ghost"
                     size="icon-sm"
                     className="opacity-60 transition-opacity group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => {
-                      if (confirm(`Reverse this purchase? ${rupees(p.amount)} payable to ${p.party?.name ?? 'the party'} will be removed.`)) {
+                    onClick={async () => {
+                      if (await confirmDialog(`Reverse this purchase? ${rupees(p.amount)} payable to ${p.party?.name ?? 'the party'} will be removed.`)) {
                         deleteMutation.mutate(p.id);
                       }
                     }}
@@ -224,8 +225,8 @@ function PurchasesPanel() {
           <DialogHeader><DialogTitle>Record Dust Purchase</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Supplier</Label>
-              <Combobox
+              <Label htmlFor="pre-cleaner-dust-supplier">Supplier</Label>
+              <Combobox id="pre-cleaner-dust-supplier"
                 options={supplierOptions}
                 value={partyId}
                 onChange={setPartyId}
@@ -393,12 +394,12 @@ function TransfersPanel() {
                 <TableCell className="text-right font-mono tabular-nums">{rupees(t.transportCharge)}</TableCell>
                 <TableCell className="text-right font-mono tabular-nums font-semibold">{rupees(t.totalCost)}</TableCell>
                 <TableCell className="text-right">
-                  <Button
+                  <Button aria-label="Delete"
                     variant="ghost"
                     size="icon-sm"
                     className="opacity-60 transition-opacity group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => {
-                      if (confirm(`Reverse this transfer? ${t.weightKg} kg of dust leaves ${t.toLocation}.`)) {
+                    onClick={async () => {
+                      if (await confirmDialog(`Reverse this transfer? ${t.weightKg} kg of dust leaves ${t.toLocation}.`)) {
                         deleteMutation.mutate(t.id);
                       }
                     }}

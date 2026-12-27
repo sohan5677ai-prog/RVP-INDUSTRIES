@@ -200,12 +200,12 @@ export default function PurchaseOrderReminders() {
       total={slot.total}
     >
       {due.map((g) => (
-        <div key={g.key} className="rounded-lg border bg-card p-3 flex items-center gap-3">
-          <div className="flex-1 min-w-0">
+        <div key={g.key} className="rounded-lg border bg-card p-3 flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1 basis-56">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-semibold truncate">{g.partyName}</span>
-              <Badge variant="outline" className="text-[10px]">{g.lorries === 1 ? '1 lorry' : `${g.lorries} lorries`}</Badge>
-              <Badge variant={g.ageDays >= thresholdDays * 2 ? 'destructive' : 'warning'} className="text-[10px]">
+              <Badge variant="outline" className="text-xs">{g.lorries === 1 ? '1 lorry' : `${g.lorries} lorries`}</Badge>
+              <Badge variant={g.ageDays >= thresholdDays * 2 ? 'destructive' : 'warning'} className="text-xs">
                 {g.ageDays}d waiting
               </Badge>
             </div>
@@ -213,7 +213,7 @@ export default function PurchaseOrderReminders() {
               {g.poLabel} · Ordered <b>{shortDate(g.oldestPoDate)}</b> · {toTonnes(g.pendingKg).toFixed(2)} t not yet stocked in
             </p>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             <Button size="sm" onClick={() => stockIn(g)}>
               <Truck className="h-4 w-4" /> Stock In
             </Button>

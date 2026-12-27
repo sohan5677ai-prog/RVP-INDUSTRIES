@@ -3,6 +3,7 @@
 // back in. See docs/fy-archive-spec.md for the format and the model
 // classification behind it.
 
+import { activateOnKey } from '@/lib/a11y';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Archive,
@@ -397,7 +398,7 @@ export default function ArchiveManager() {
               const file = e.dataTransfer.files[0];
               if (file) void handleFile(file);
             }}
-            onClick={() => fileInput.current?.click()}
+            role="button" tabIndex={0} onKeyDown={activateOnKey} onClick={() => fileInput.current?.click()}
             className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
               dragging ? 'border-primary bg-primary/5' : 'border-muted-foreground/25 hover:border-muted-foreground/40'
             }`}
@@ -518,8 +519,8 @@ export default function ArchiveManager() {
             {encrypt && (
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium">Passphrase</label>
-                  <Input
+                  <label htmlFor="archive-manager-passphrase" className="mb-1.5 block text-sm font-medium">Passphrase</label>
+                  <Input id="archive-manager-passphrase"
                     type="password"
                     autoComplete="new-password"
                     value={passphrase}
@@ -528,8 +529,8 @@ export default function ArchiveManager() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium">Confirm passphrase</label>
-                  <Input
+                  <label htmlFor="archive-manager-confirm-passphrase" className="mb-1.5 block text-sm font-medium">Confirm passphrase</label>
+                  <Input id="archive-manager-confirm-passphrase"
                     type="password"
                     autoComplete="new-password"
                     value={confirmPassphrase}
@@ -624,7 +625,7 @@ function DroppedArchive({ dropped }: { dropped: { name: string; size: number; ma
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.13em] text-muted-foreground">{label}</dt>
+      <dt className="text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">{label}</dt>
       <dd className="truncate font-mono text-sm" title={value}>{value}</dd>
     </div>
   );

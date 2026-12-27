@@ -10,11 +10,12 @@ import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
+import { confirmDialog } from '@/lib/confirm';
 
 /** Storages Pappu usually goes to. Any other name can be typed in. */
 export const PAPPU_STORAGES = ['PGR COLD', 'Murugan', 'KNM Multi'] as const;
@@ -223,7 +224,7 @@ export default function PappuStock() {
                     </div>
                     <div>
                       <span className="text-sm font-semibold">{l.name}</span>
-                      <span className="block text-[11px] text-muted-foreground">
+                      <span className="block text-xs text-muted-foreground">
                         {l.lastIn ? `Last in ${shortDate(l.lastIn)}` : 'No transfers yet'}
                       </span>
                     </div>
@@ -240,11 +241,11 @@ export default function PappuStock() {
                 </div>
                 <div className="grid grid-cols-2 gap-2 border-t border-border/40 pt-1 text-xs">
                   <div>
-                    <span className="block text-[11px] text-muted-foreground">Transferred in</span>
+                    <span className="block text-xs text-muted-foreground">Transferred in</span>
                     <span className="font-mono font-medium">{mt(l.inKg)}</span>
                   </div>
                   <div className="text-right">
-                    <span className="block text-[11px] text-muted-foreground">Sold out</span>
+                    <span className="block text-xs text-muted-foreground">Sold out</span>
                     <span className="font-mono font-medium text-amber-700 dark:text-amber-400">{mt(l.outKg)}</span>
                   </div>
                 </div>
@@ -298,9 +299,9 @@ export default function PappuStock() {
                   <TableCell className="text-muted-foreground">{shortDate(t.date)}</TableCell>
                   <TableCell className="font-medium">
                     {t.toLocation === 'Unassigned' ? (
-                      <button type="button" className="text-amber-700 underline-offset-2 hover:underline dark:text-amber-400" onClick={() => startEdit(t)}>
+                      <Button type="button" variant="link" size="inline" className="text-amber-700 dark:text-amber-400" onClick={() => startEdit(t)}>
                         Set storage
-                      </button>
+                      </Button>
                     ) : (
                       <span className="inline-flex items-center gap-1.5">
                         RVP Mill <ArrowRight className="h-3 w-3 text-muted-foreground" /> {t.toLocation}
@@ -310,7 +311,7 @@ export default function PappuStock() {
                   <TableCell className="font-mono text-xs">{t.lorryNumber ?? '-'}</TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {mt(t.weightKg)}
-                    {t.bags != null && <span className="block text-[10px] font-normal text-muted-foreground">{t.bags} bags</span>}
+                    {t.bags != null && <span className="block text-xs font-normal text-muted-foreground">{t.bags} bags</span>}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {t.soldKg > 0 ? <span className="font-medium text-amber-700 dark:text-amber-400">−{mt(t.soldKg)}</span> : <span className="text-muted-foreground">-</span>}
@@ -318,7 +319,7 @@ export default function PappuStock() {
                   <TableCell className="text-right">
                     <Badge
                       variant={t.remainingKg === 0 ? 'secondary' : t.remainingKg < t.weightKg ? 'warning' : 'success'}
-                      className="font-mono text-[11px]"
+                      className="font-mono text-xs"
                     >
                       {t.remainingKg === 0 ? 'Sold out' : mt(t.remainingKg)}
                     </Badge>
@@ -336,8 +337,8 @@ export default function PappuStock() {
                         className="hover:bg-destructive/10 hover:text-destructive"
                         title="Reverse transfer"
                         disabled={remove.isPending}
-                        onClick={() => {
-                          if (confirm(`Reverse this transfer? ${mt(t.weightKg)} leaves ${t.toLocation} and its ${rupees(t.hamaliAmount)} hamali charge is deleted.`)) {
+                        onClick={async () => {
+                          if (await confirmDialog(`Reverse this transfer? ${mt(t.weightKg)} leaves ${t.toLocation} and its ${rupees(t.hamaliAmount)} hamali charge is deleted.`)) {
                             remove.mutate(t.id);
                           }
                         }}
@@ -408,7 +409,7 @@ export default function PappuStock() {
                   <TableCell className="text-right">
                     <span className="font-mono font-semibold tabular-nums text-amber-700 dark:text-amber-400">−{mt(s.fromStorageKg)}</span>
                     {s.fromStorageKg < s.totalWeightKg && (
-                      <span className="block text-[10px] font-normal text-muted-foreground">of {mt(s.totalWeightKg)} lorry</span>
+                      <span className="block text-xs font-normal text-muted-foreground">of {mt(s.totalWeightKg)} lorry</span>
                     )}
                   </TableCell>
                   <TableCell className="text-right">
@@ -443,7 +444,7 @@ export default function PappuStock() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label>Storage</Label>
+                <FieldCaption>Storage</FieldCaption>
                 <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm font-medium">{PAPPU_TRANSFER_DESTINATION}</div>
               </div>
               <div className="space-y-2">

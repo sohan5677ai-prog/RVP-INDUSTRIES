@@ -19,7 +19,7 @@ import { ExpandPanel, PanelCard, PanelLabel, PanelMeta, PanelStack, PanelTitle, 
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Combobox } from '@/components/ui/combobox';
 import { Segmented } from '@/components/ui/segmented';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -28,6 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScheduleEditor, TermsEditor, type ContractClause, type ContractSchedule, type TermsTemplate } from '@/components/ContractTermsEditor';
 import { cn } from '@/lib/utils';
+import { confirmDialog } from '@/lib/confirm';
 
 // Rate history chart, what-if table and year-end provision - own chunk (recharts).
 const UnfixedInsights = lazy(() => import('./UnfixedInsights'));
@@ -173,7 +174,7 @@ const STATUS_BADGE: Record<Status, { label: string; variant: 'warning' | 'soft' 
 function Figure({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={cn('mt-0.5 font-mono text-sm tabular-nums', strong ? 'font-bold text-foreground' : 'font-medium')}>{value}</div>
     </div>
   );
@@ -188,7 +189,7 @@ function DeadlineBadge({ c }: { c: Contract }) {
   return (
     <div className="flex flex-col items-start gap-0.5">
       <span className="font-mono text-xs tabular-nums">{shortDate(c.fixDeadline)}</span>
-      <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold', tone)}>{label}</span>
+      <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', tone)}>{label}</span>
     </div>
   );
 }
@@ -601,7 +602,7 @@ export default function UnfixedContractsPage() {
                     <TableCell className="font-medium">{c.party.name}</TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
                       {rate4(c.baseRate)}
-                      <div className="text-[10px] font-sans text-muted-foreground">{c.priceType === 'BASE' ? 'Base' : 'Delivery'}</div>
+                      <div className="text-xs font-sans text-muted-foreground">{c.priceType === 'BASE' ? 'Base' : 'Delivery'}</div>
                       {c.status === 'FIXED' && (
                         <div className="text-xs text-forest">→ {rate4(c.finalRate)}</div>
                       )}
@@ -613,18 +614,18 @@ export default function UnfixedContractsPage() {
                     <TableCell className="text-right font-mono tabular-nums">{rupees(c.status === 'FIXED' ? c.totalValue : c.billedValue)}</TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
                       {rupees(c.paid)}
-                      {c.overAdvance && <div className="text-[10px] font-semibold text-warning">over {c.advanceAmount != null ? 'advance limit' : `${c.advancePct}%`}</div>}
+                      {c.overAdvance && <div className="text-xs font-semibold text-warning">over {c.advanceAmount != null ? 'advance limit' : `${c.advancePct}%`}</div>}
                     </TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
                       {c.status === 'FIXED' ? (
                         <span className={c.balance > 0.5 ? 'font-semibold text-foreground' : 'text-forest'}>{c.balance > 0.5 ? rupees(c.balance) : 'Settled'}</span>
                       ) : (
                         <span className="text-muted-foreground" title="Still owed at base - not due until the price is fixed">
-                          {rupees(c.heldAtBase)} <span className="text-[10px]">held</span>
+                          {rupees(c.heldAtBase)} <span className="text-xs">held</span>
                         </span>
                       )}
                       {c.status !== 'FIXED' && c.exposure > 0 && (
-                        <div className="text-[10px] text-rose-700 dark:text-rose-400">+{rupees(c.exposure)} if fixed today</div>
+                        <div className="text-xs text-rose-700 dark:text-rose-400">+{rupees(c.exposure)} if fixed today</div>
                       )}
                     </TableCell>
                     <TableCell><DeadlineBadge c={c} /></TableCell>
@@ -641,14 +642,14 @@ export default function UnfixedContractsPage() {
                         c={c}
                         isAdmin={isAdmin}
                         onEdit={() => openEdit(c)}
-                        onDelete={() => { if (window.confirm(`Delete ${c.contractNo}? The lorries stay; they are simply un-linked.`)) deleteMutation.mutate(c.id); }}
+                        onDelete={async () => { if (await confirmDialog(`Delete ${c.contractNo}? The lorries stay; they are simply un-linked.`)) deleteMutation.mutate(c.id); }}
                         onLink={() => { setLinkFor(c); setLinkSel(new Set()); }}
-                        onUnlink={(poId, poNumber) => { if (window.confirm(`Remove ${poNumber ?? 'this PO'} from ${c.contractNo}?`)) unlinkMutation.mutate({ id: c.id, poId }); }}
-                        onDelivery={(reopen) => {
+                        onUnlink={async (poId, poNumber) => { if (await confirmDialog(`Remove ${poNumber ?? 'this PO'} from ${c.contractNo}?`)) unlinkMutation.mutate({ id: c.id, poId }); }}
+                        onDelivery={async (reopen) => {
                           const msg = reopen
                             ? `Re-open delivery on ${c.contractNo}? Lorries can be added again, and fixing is blocked until it is marked complete.`
                             : `Mark delivery complete on ${c.contractNo}? ${tonnes(c.arrivedKg)} t across ${c.lorryCount} lorries will be re-priced when the party fixes.`;
-                          if (window.confirm(msg)) deliveryMutation.mutate({ id: c.id, reopen });
+                          if (await confirmDialog(msg)) deliveryMutation.mutate({ id: c.id, reopen });
                         }}
                         onPay={() => openPay(c)}
                         onFix={() => openFix(c)}
@@ -685,8 +686,8 @@ export default function UnfixedContractsPage() {
           )}
           <fieldset disabled={editing?.status === 'FIXED'} className="grid grid-cols-2 gap-4">
             <div className="col-span-2 space-y-1.5">
-              <Label>Party (supplier)</Label>
-              <Combobox
+              <Label htmlFor="unfixed-contracts-party-supplier">Party (supplier)</Label>
+              <Combobox id="unfixed-contracts-party-supplier"
                 disabled={!!editing}
                 options={suppliers.map((p) => ({ value: p.id, label: p.name }))}
                 value={form.partyId}
@@ -703,9 +704,9 @@ export default function UnfixedContractsPage() {
               <Input id="ufx-deadline" type="date" value={form.fixDeadline} onChange={(e) => setForm((f) => ({ ...f, fixDeadline: e.target.value }))} />
             </div>
             <div className="col-span-2 space-y-1.5">
-              <Label>Price basis</Label>
+              <Label htmlFor="unfixed-contracts-price-basis">Price basis</Label>
               <Select value={form.priceType} onValueChange={(v) => setForm((f) => ({ ...f, priceType: v as PriceBasis }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="unfixed-contracts-price-basis"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="DELIVERY">{BASIS_LABEL.DELIVERY}</SelectItem>
                   <SelectItem value="BASE">{BASIS_LABEL.BASE}</SelectItem>
@@ -721,7 +722,7 @@ export default function UnfixedContractsPage() {
               <Label htmlFor="ufx-base">{rateLabel(form.priceType)} (₹/kg)</Label>
               <Input id="ufx-base" type="number" step="0.0001" min="0" className="font-mono" value={form.baseRate}
                 onChange={(e) => setForm((f) => ({ ...f, baseRate: e.target.value }))} />
-              <p className="text-[11px] text-muted-foreground">The floor - the fixed price never goes below this.</p>
+              <p className="text-xs text-muted-foreground">The floor - the fixed price never goes below this.</p>
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
@@ -741,7 +742,7 @@ export default function UnfixedContractsPage() {
                     <>
                       <Input id="ufx-adv" type="number" step="1" min="0" className="font-mono" placeholder="e.g. 10000000"
                         value={form.advanceAmount} onChange={(e) => setForm((f) => ({ ...f, advanceAmount: e.target.value }))} />
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {amt > 0 && dealValue > 0
                           ? <>{rupees(amt)} = {((amt / dealValue) * 100).toFixed(2)}% of the deal value; {rupees(Math.max(0, dealValue - amt))} held until fixing.{amt > dealValue ? ' (More than the whole deal value.)' : ''}</>
                           : 'A fixed rupee limit on what is paid before the price is fixed.'}
@@ -755,7 +756,7 @@ export default function UnfixedContractsPage() {
                     <Input id="ufx-adv" type="number" step="0.01" min="0" max="100" className="font-mono" value={form.advancePct}
                       onChange={(e) => setForm((f) => ({ ...f, advancePct: e.target.value }))} />
                     {dealValue > 0 && (
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         = {rupees((dealValue * pct) / 100)}; {rupees((dealValue * (100 - pct)) / 100)} held until fixing.
                       </p>
                     )}
@@ -764,11 +765,11 @@ export default function UnfixedContractsPage() {
               })()}
             </div>
             <div className="space-y-1.5">
-              <Label>Deal value (quantity × rate)</Label>
+              <FieldCaption>Deal value (quantity × rate)</FieldCaption>
               <div className="flex h-9 items-center font-mono text-sm tabular-nums">
                 {rupees((Number(form.agreedTonnes) || 0) * 1000 * (Number(form.baseRate) || 0))}
               </div>
-              <p className="text-[11px] text-muted-foreground">Before fixing. The final value is the arrived quantity × the fixed rate.</p>
+              <p className="text-xs text-muted-foreground">Before fixing. The final value is the arrived quantity × the fixed rate.</p>
             </div>
             <div className="col-span-2 space-y-1.5">
               <Label htmlFor="ufx-notes">Notes</Label>
@@ -795,8 +796,8 @@ export default function UnfixedContractsPage() {
                   placeholders={template?.placeholders ?? []}
                   hasHouse={template?.isHouseTemplate}
                   onUseHouse={() => { if (template) { editTerms(template.terms); editSchedule(template.schedule); } }}
-                  onResetStandard={() => {
-                    if (template && window.confirm('Replace these terms and the schedule wording with the standard ones?')) {
+                  onResetStandard={async () => {
+                    if (template && await confirmDialog('Replace these terms and the schedule wording with the standard ones?')) {
                       editTerms(template.standard.terms);
                       editSchedule(template.standard.schedule);
                     }
@@ -884,9 +885,9 @@ export default function UnfixedContractsPage() {
                   <Input id="ufx-pay-amt" type="number" min="0" className="font-mono" value={pay.amount} onChange={(e) => setPay((p) => ({ ...p, amount: e.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Mode</Label>
+                  <Label htmlFor="unfixed-contracts-mode">Mode</Label>
                   <Select value={pay.mode} onValueChange={(v) => setPay((p) => ({ ...p, mode: v }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="unfixed-contracts-mode"><SelectValue /></SelectTrigger>
                     <SelectContent>{PAY_MODES.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
@@ -992,8 +993,8 @@ export default function UnfixedContractsPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setFixFor(null)}>Cancel</Button>
             <Button disabled={!preview || fixRate <= 0 || fixMutation.isPending}
-              onClick={() => {
-                if (window.confirm(`Fix ${fixFor!.contractNo} at ${rate4(preview!.finalRate)}/kg? This books ${rupees(preview!.upliftAmount + gstValue)} to ${fixFor!.party.name}.`)) fixMutation.mutate();
+              onClick={async () => {
+                if (await confirmDialog(`Fix ${fixFor!.contractNo} at ${rate4(preview!.finalRate)}/kg? This books ${rupees(preview!.upliftAmount + gstValue)} to ${fixFor!.party.name}.`)) fixMutation.mutate();
               }}>
               {fixMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />} <Lock className="h-4 w-4" /> Fix price
             </Button>
@@ -1160,9 +1161,9 @@ function ContractDetail({
                 <span key={p.id} className="inline-flex items-center gap-1 rounded-md bg-card px-1.5 py-0.5">
                   {p.poNumber ?? '-'}
                   {c.status === 'OPEN' && (
-                    <button type="button" aria-label={`Remove ${p.poNumber ?? 'PO'}`} className="text-muted-foreground hover:text-destructive" onClick={() => onUnlink(p.id, p.poNumber)}>
+                    <Button type="button" aria-label={`Remove ${p.poNumber ?? 'PO'}`} variant="ghost" size="icon-xs" className="text-muted-foreground hover:text-destructive" onClick={() => onUnlink(p.id, p.poNumber)}>
                       <X className="h-3 w-3" />
-                    </button>
+                    </Button>
                   )}
                 </span>
               ))}
@@ -1224,7 +1225,7 @@ function ContractDetail({
           <PanelStack>
             {c.fixHistory.map((h, i) => (
               <PanelCard
-                key={i}
+                key={`${h.cancelledAt}-${i}`}
                 icon={Undo2}
                 className="opacity-75"
                 identity={

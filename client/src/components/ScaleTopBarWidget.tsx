@@ -1,8 +1,10 @@
+import { clockTime } from '@/lib/format';
 import { useState, useRef, useEffect } from 'react';
 import { Scale, Wifi, WifiOff, RefreshCw, Radio, Settings2, AlertTriangle, CheckCircle2, Cable } from 'lucide-react';
 import { useScale } from '@/lib/scaleContext';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 
 export default function ScaleTopBarWidget() {
   const {
@@ -62,7 +64,7 @@ export default function ScaleTopBarWidget() {
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         className={cn(
-          'flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-medium transition-all shadow-sm',
+          'flex items-center gap-1.5 sm:gap-2 h-9 px-2 sm:px-3 rounded-lg border text-xs font-medium transition-all shadow-sm',
           isNoDlc
             ? 'bg-red-500/15 border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/25 animate-pulse'
             : isScaleOnline
@@ -77,7 +79,7 @@ export default function ScaleTopBarWidget() {
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
             <span className="font-mono font-black text-xs text-red-500 tracking-wider">{faultLabel}</span>
-            <span className="text-[9px] font-bold text-red-400 bg-red-500/20 px-1 py-0.2 rounded border border-red-500/30">
+            <span className="hidden sm:inline text-xs font-bold text-red-400 bg-red-500/20 px-1 py-0.2 rounded border border-red-500/30">
               FAULT
             </span>
           </div>
@@ -90,13 +92,13 @@ export default function ScaleTopBarWidget() {
             <span className="font-mono font-bold text-sm tracking-tight text-foreground">
               {liveWeight != null ? liveWeight.toLocaleString('en-IN') : '0'}
             </span>
-            <span className="text-[10px] uppercase font-bold text-muted-foreground">kg</span>
+            <span className="text-xs uppercase font-bold text-muted-foreground">kg</span>
             {connectionMode === 'LOCAL_USB' ? (
-              <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold ml-0.5">
+              <span className="hidden sm:inline text-xs font-mono px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold ml-0.5">
                 USB
               </span>
             ) : (
-              <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-sky-500/20 text-sky-700 dark:text-sky-300 font-bold ml-0.5">
+              <span className="hidden sm:inline text-xs font-mono px-1 py-0.2 rounded bg-sky-500/20 text-sky-700 dark:text-sky-300 font-bold ml-0.5">
                 HUB
               </span>
             )}
@@ -104,15 +106,15 @@ export default function ScaleTopBarWidget() {
         ) : (
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-            <span className="font-mono font-medium text-xs">Scale: {serverPort || 'COM4'}</span>
-            <span className="text-[10px] text-amber-600/90 dark:text-amber-400/90 font-semibold">(Offline)</span>
+            <span className="hidden sm:inline font-mono font-medium text-xs">Scale: {serverPort || 'COM4'}</span>
+            <span className="hidden sm:inline text-xs text-amber-600/90 dark:text-amber-400/90 font-semibold">(Offline)</span>
           </div>
         )}
       </button>
 
       {/* Popover / Live Pole Display Modal */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-96 rounded-xl border border-border bg-card shadow-2xl p-4 z-50 animate-in fade-in-50 zoom-in-95">
+        <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 mt-2 sm:w-96 rounded-xl border border-border bg-card shadow-2xl p-4 z-50 animate-in fade-in-50 zoom-in-95">
           {/* Header */}
           <div className="flex items-center justify-between border-b border-border pb-2.5 mb-3">
             <div className="flex items-center gap-2">
@@ -121,7 +123,7 @@ export default function ScaleTopBarWidget() {
                 <span className="text-xs font-bold text-foreground block">
                   Scale Network Stream
                 </span>
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {connectionMode === 'LOCAL_USB'
                     ? 'Kata Cabin Terminal (Universal Broadcaster)'
                     : connectionMode === 'NETWORK_STREAM'
@@ -132,15 +134,15 @@ export default function ScaleTopBarWidget() {
             </div>
             <div className="flex items-center gap-1">
               {isNoDlc ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-red-400 bg-red-500/15 px-2 py-0.5 rounded-full border border-red-500/30 animate-pulse">
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-red-400 bg-red-500/15 px-2 py-0.5 rounded-full border border-red-500/30 animate-pulse">
                   <AlertTriangle className="h-2.5 w-2.5" /> Hardware Fault
                 </span>
               ) : isScaleOnline ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
                   <Wifi className="h-2.5 w-2.5" /> {connectionMode === 'LOCAL_USB' ? 'USB Live' : 'Hub Live'}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
                   <WifiOff className="h-2.5 w-2.5" /> Disconnected
                 </span>
               )}
@@ -148,8 +150,8 @@ export default function ScaleTopBarWidget() {
           </div>
 
           {/* Digital LED Screen (Matching Pole Display) */}
-          <div className="relative rounded-lg bg-zinc-950 p-4 border border-zinc-800 text-center font-mono overflow-hidden shadow-inner">
-            <div className="flex justify-between items-center text-[10px] text-zinc-500 mb-1">
+          <div className="relative on-dark rounded-lg bg-zinc-950 p-4 border border-zinc-800 text-center font-mono overflow-hidden shadow-inner">
+            <div className="flex justify-between items-center text-xs text-zinc-500 mb-1">
               <span className="flex items-center gap-1">
                 {isNoDlc ? (
                   <>
@@ -194,11 +196,11 @@ export default function ScaleTopBarWidget() {
             </div>
 
             {/* Raw serial stream info */}
-            <div className="mt-1 pt-2 border-t border-zinc-800/80 flex items-center justify-between text-[10px] text-zinc-500">
+            <div className="mt-1 pt-2 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-500">
               <span className="truncate max-w-[210px]">
                 {rawText ? <code className="text-zinc-300 font-mono">{rawText}</code> : (error || 'No serial stream detected')}
               </span>
-              <span>{lastUpdated ? lastUpdated.toLocaleTimeString() : '-'}</span>
+              <span>{lastUpdated ? clockTime(lastUpdated, true) : '-'}</span>
             </div>
           </div>
 
@@ -209,7 +211,7 @@ export default function ScaleTopBarWidget() {
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>USB Cable Connected on this Terminal</span>
               </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 This computer is actively reading the weighbridge indicator via USB and <strong>broadcasting live weight universally</strong> across the local network to all office systems.
               </p>
             </div>
@@ -222,7 +224,7 @@ export default function ScaleTopBarWidget() {
                 <Radio className="h-4 w-4 shrink-0 animate-pulse text-sky-500" />
                 <span>Universal Network Stream Active</span>
               </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 Receiving real-time weighbridge data broadcasted from the Kata Cabin weighbridge terminal over the local network.
               </p>
             </div>
@@ -235,7 +237,7 @@ export default function ScaleTopBarWidget() {
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>No Scale Stream Detected</span>
               </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 If this is the Kata Cabin PC, please ensure the USB-RS232 cable is plugged in and click "Connect USB Scale" below:
               </p>
 
@@ -255,10 +257,10 @@ export default function ScaleTopBarWidget() {
 
               {/* Server Port Selector */}
               <div className="pt-2 flex items-center gap-2 border-t border-amber-500/20">
-                <select
+                <NativeSelect
                   value={selectedPort}
                   onChange={(e) => setSelectedPort(e.target.value)}
-                  className="h-8 flex-1 text-xs rounded border border-border bg-background px-2 font-mono text-foreground"
+                  className="h-8 flex-1 text-xs font-mono"
                 >
                   <option value="COM4">COM4 (Standard)</option>
                   <option value="COM1">COM1</option>
@@ -273,7 +275,7 @@ export default function ScaleTopBarWidget() {
                       {p.path} {p.manufacturer ? `(${p.manufacturer})` : ''}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
 
                 <Button
                   size="sm"
@@ -290,7 +292,7 @@ export default function ScaleTopBarWidget() {
           )}
 
           {/* Quick Info footer */}
-          <div className="mt-3 pt-2 border-t border-border flex items-center justify-between text-[11px] text-muted-foreground">
+          <div className="mt-3 pt-2 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
             <span>
               Network Broadcast:{' '}
               <strong className={isScaleOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'}>

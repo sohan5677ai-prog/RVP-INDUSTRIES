@@ -4,6 +4,7 @@
 // payment. Wired to GET/PUT /api/subscription/config (developer-only server-side).
 
 import { useState, useEffect, useCallback } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import {
   CreditCard,
   CheckCircle2,
@@ -22,6 +23,8 @@ import { useAuth } from '@/lib/auth';
 import { api, getErrorMessage } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { confirmDialog } from '@/lib/confirm';
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 
 interface Config {
   active: boolean;
@@ -135,7 +138,7 @@ export default function Subscription() {
     const next = !stopped;
     if (
       next &&
-      !window.confirm(
+      !await confirmDialog(
         'Stop services now? All admin and user accounts will be locked out immediately until you resume or they complete payment.'
       )
     ) {
@@ -160,7 +163,7 @@ export default function Subscription() {
   };
 
   const cancelAutopay = async () => {
-    if (!window.confirm('Cancel auto-pay? Access already paid for is kept.')) return;
+    if (!await confirmDialog('Cancel auto-pay? Access already paid for is kept.')) return;
     setSaving(true);
     setMsg(null);
     try {
@@ -180,17 +183,11 @@ export default function Subscription() {
 
   return (
     <div className="mx-auto max-w-2xl p-4 sm:p-6 space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
-          <CreditCard className="h-5 w-5 text-primary" />
-        </div>
-        <div>
-          <h1 className="text-lg font-semibold">Subscription / Licensing</h1>
-          <p className="text-sm text-muted-foreground">
-            Control the monthly access fee for this deployment.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        icon={CreditCard}
+        title="Subscription / Licensing"
+        description="Control the monthly access fee for this deployment."
+      />
 
       {msg && (
         <div
@@ -350,8 +347,8 @@ export default function Subscription() {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1.5 block text-sm font-medium">Monthly fee (₹)</label>
-            <Input
+            <label htmlFor="subscription-monthly-fee" className="mb-1.5 block text-sm font-medium">Monthly fee (₹)</label>
+            <Input id="subscription-monthly-fee"
               type="number"
               min="0"
               step="1"
@@ -361,8 +358,8 @@ export default function Subscription() {
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-sm font-medium">Billing day (1–28)</label>
-            <Input
+            <label htmlFor="subscription-billing-day-1-28" className="mb-1.5 block text-sm font-medium">Billing day (1–28)</label>
+            <Input id="subscription-billing-day-1-28"
               type="number"
               min="1"
               max="28"
@@ -373,9 +370,9 @@ export default function Subscription() {
         </div>
 
         <div>
-          <label className="mb-1.5 block text-sm font-medium">Access paid until</label>
+          <label htmlFor="subscription-access-paid-until" className="mb-1.5 block text-sm font-medium">Access paid until</label>
           <div className="flex flex-wrap items-center gap-2">
-            <Input
+            <Input id="subscription-access-paid-until"
               type="date"
               value={paidUntilInput}
               onChange={(e) => setPaidUntilInput(e.target.value)}
@@ -429,12 +426,12 @@ export default function Subscription() {
             <History className="h-4 w-4 text-muted-foreground" />
             Payment History
           </div>
-          <button
+          <Button aria-label="Refresh"
             onClick={loadPayments}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+            variant="ghost" size="icon-xs" className="text-muted-foreground text-xs"
           >
             <RefreshCw className={'h-3.5 w-3.5 ' + (paymentsLoading ? 'animate-spin' : '')} />
-          </button>
+          </Button>
         </div>
 
         {paymentsLoading && payments.length === 0 ? (
@@ -446,25 +443,25 @@ export default function Subscription() {
           <div className="text-center py-8 text-sm text-muted-foreground">No payments recorded yet.</div>
         ) : (
           <div className="overflow-x-auto -mx-5 px-5">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs text-muted-foreground">
-                  <th className="pb-2 pr-3 font-medium">Date</th>
-                  <th className="pb-2 pr-3 font-medium">Amount</th>
-                  <th className="pb-2 pr-3 font-medium">Status</th>
-                  <th className="pb-2 pr-3 font-medium">Source</th>
-                  <th className="pb-2 pr-3 font-medium">Razorpay ID</th>
-                  <th className="pb-2 font-medium">Paid Until</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="w-full text-sm">
+              <TableHeader>
+                <TableRow className="border-b text-left text-xs text-muted-foreground">
+                  <TableHead className="pb-2 pr-3 font-medium">Date</TableHead>
+                  <TableHead className="pb-2 pr-3 font-medium">Amount</TableHead>
+                  <TableHead className="pb-2 pr-3 font-medium">Status</TableHead>
+                  <TableHead className="pb-2 pr-3 font-medium">Source</TableHead>
+                  <TableHead className="pb-2 pr-3 font-medium">Razorpay ID</TableHead>
+                  <TableHead className="pb-2 font-medium">Paid Until</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {payments.map((p) => (
-                  <tr key={p.id} className="border-b last:border-0">
-                    <td className="py-2.5 pr-3 whitespace-nowrap">{fmtDate(p.createdAt)}</td>
-                    <td className="py-2.5 pr-3 font-medium whitespace-nowrap">
+                  <TableRow key={p.id} className="border-b last:border-0">
+                    <TableCell className="py-2.5 pr-3 whitespace-nowrap">{fmtDate(p.createdAt)}</TableCell>
+                    <TableCell className="py-2.5 pr-3 font-medium whitespace-nowrap">
                       ₹{((p.amount || 0) / 100).toLocaleString('en-IN')}
-                    </td>
-                    <td className="py-2.5 pr-3">
+                    </TableCell>
+                    <TableCell className="py-2.5 pr-3">
                       <span
                         className={
                           'rounded-full px-2 py-0.5 text-xs font-medium ' +
@@ -477,16 +474,16 @@ export default function Subscription() {
                       >
                         {p.status}
                       </span>
-                    </td>
-                    <td className="py-2.5 pr-3 text-muted-foreground capitalize">{p.source}</td>
-                    <td className="py-2.5 pr-3 font-mono text-xs text-muted-foreground">
+                    </TableCell>
+                    <TableCell className="py-2.5 pr-3 text-muted-foreground capitalize">{p.source}</TableCell>
+                    <TableCell className="py-2.5 pr-3 font-mono text-xs text-muted-foreground">
                       {p.razorpayPaymentId || p.razorpayOrderId || '-'}
-                    </td>
-                    <td className="py-2.5 whitespace-nowrap">{fmtDate(p.periodEnd)}</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="py-2.5 whitespace-nowrap">{fmtDate(p.periodEnd)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
       </div>

@@ -20,7 +20,7 @@ import { shortDate } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogContent,
@@ -29,6 +29,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { Textarea } from '@/components/ui/textarea';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const STORAGE_KEY = 'rvp_floating_notes_pos_v4';
 
@@ -319,11 +322,11 @@ export default function FloatingNotesWidget({ pageLabel }: { pageLabel: string }
         <div className="relative flex items-center justify-center pointer-events-none">
           <StickyNote className="h-5 w-5 text-primary transition-transform group-hover:scale-105" />
           {dueNotesCount > 0 ? (
-            <span className="absolute -top-2.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9.5px] font-mono font-bold text-destructive-foreground ring-2 ring-card">
+            <span className="absolute -top-2.5 -right-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-mono font-bold text-destructive-foreground ring-2 ring-card">
               {dueNotesCount}
             </span>
           ) : activeNotesCount > 0 ? (
-            <span className="absolute -top-2.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9.5px] font-mono font-bold text-primary-foreground ring-2 ring-card">
+            <span className="absolute -top-2.5 -right-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-mono font-bold text-primary-foreground ring-2 ring-card">
               {activeNotesCount}
             </span>
           ) : null}
@@ -348,30 +351,18 @@ export default function FloatingNotesWidget({ pageLabel }: { pageLabel: string }
               </div>
 
               <div className="flex items-center gap-1 bg-muted p-0.5 rounded-lg text-xs mr-6">
-                <button
-                  type="button"
+                <ToggleChip
                   onClick={() => setActiveTab('create')}
-                  className={cn(
-                    'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
-                    activeTab === 'create'
-                      ? 'bg-card text-foreground shadow-xs font-semibold'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
+                  active={activeTab === 'create'}
                 >
                   <Plus className="h-3 w-3 inline mr-1" /> New
-                </button>
-                <button
-                  type="button"
+                </ToggleChip>
+                <ToggleChip
                   onClick={() => setActiveTab('list')}
-                  className={cn(
-                    'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
-                    activeTab === 'list'
-                      ? 'bg-card text-foreground shadow-xs font-semibold'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
+                  active={activeTab === 'list'}
                 >
                   Active ({activeNotesCount})
-                </button>
+                </ToggleChip>
               </div>
             </div>
           </DialogHeader>
@@ -390,25 +381,19 @@ export default function FloatingNotesWidget({ pageLabel }: { pageLabel: string }
 
               {/* Type Selector */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Type</Label>
-                <div className="grid grid-cols-4 gap-1.5">
+                <FieldCaption id="floating-notes-widget-type" className="text-xs font-semibold">Type</FieldCaption>
+                <div role="group" aria-labelledby="floating-notes-widget-type" className="grid grid-cols-4 gap-1.5">
                   {(['NOTE', 'REMINDER', 'TODO', 'COMMENT'] as UserNoteCategory[]).map((cat) => (
-                    <button
+                    <ToggleChip
                       key={cat}
-                      type="button"
                       onClick={() => {
                         setCategory(cat);
                         if (cat === 'REMINDER') setIsReminder(true);
                       }}
-                      className={cn(
-                        'py-1.5 px-2 rounded-lg text-xs font-medium border text-center transition-colors',
-                        category === cat
-                          ? 'border-primary bg-primary/10 text-primary font-semibold'
-                          : 'border-border bg-card text-muted-foreground hover:bg-muted'
-                      )}
+                      active={category === cat}
                     >
                       {CATEGORY_LABELS[cat]}
-                    </button>
+                    </ToggleChip>
                   ))}
                 </div>
               </div>
@@ -433,31 +418,31 @@ export default function FloatingNotesWidget({ pageLabel }: { pageLabel: string }
                 <Label htmlFor="quick-note-content" className="text-xs font-semibold">
                   Note <span className="text-destructive">*</span>
                 </Label>
-                <textarea
+                <Textarea
                   id="quick-note-content"
                   required
                   rows={3}
                   placeholder="Enter details..."
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  className="w-full resize-y rounded-lg border border-input bg-background p-2.5 text-xs outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                  className="w-full text-xs"
                 />
               </div>
 
               {/* Priority */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Priority</Label>
-                <select
+                <Label htmlFor="floating-notes-widget-priority" className="text-xs font-semibold">Priority</Label>
+                <NativeSelect id="floating-notes-widget-priority"
                   value={priority}
                   onChange={(e) => setPriority(e.target.value as UserNotePriority)}
-                  className="w-full h-9 rounded-lg border border-input bg-background px-2.5 text-xs outline-none"
+                  className="w-full h-9 text-xs"
                 >
                   {PRIORITY_OPTIONS.map((opt) => (
                     <option key={opt.id} value={opt.id}>
                       {opt.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
 
               {/* Reminder Date */}
@@ -489,7 +474,7 @@ export default function FloatingNotesWidget({ pageLabel }: { pageLabel: string }
                       onChange={(e) => setReminderDate(e.target.value)}
                       className="h-9 text-xs"
                     />
-                    <p className="text-[11px] text-muted-foreground mt-1">
+                    <p className="text-xs text-muted-foreground mt-1">
                       Surfaces in the daily reminder dialog until marked done.
                     </p>
                   </div>
@@ -507,16 +492,16 @@ export default function FloatingNotesWidget({ pageLabel }: { pageLabel: string }
                   />
                   <span>Pin to top</span>
                 </label>
-                <button
+                <Button
                   type="button"
                   onClick={() => {
                     setOpen(false);
                     navigate('/notes-comments');
                   }}
-                  className="text-xs text-primary hover:underline flex items-center gap-1"
+                  variant="link" size="inline" className="text-xs"
                 >
                   All notes <ArrowRight className="h-3 w-3" />
-                </button>
+                </Button>
               </div>
 
               {/* Actions */}
@@ -539,16 +524,16 @@ export default function FloatingNotesWidget({ pageLabel }: { pageLabel: string }
             <div className="p-4 space-y-3 max-h-[75vh] overflow-y-auto">
               <div className="flex items-center justify-between text-xs text-muted-foreground pb-1">
                 <span>{activeNotesCount} active items</span>
-                <button
+                <Button
                   type="button"
                   onClick={() => {
                     setOpen(false);
                     navigate('/notes-comments');
                   }}
-                  className="text-xs text-primary hover:underline flex items-center gap-1"
+                  variant="link" size="inline" className="text-xs"
                 >
                   Open Notes Page <ArrowRight className="h-3 w-3" />
-                </button>
+                </Button>
               </div>
 
               {isLoading ? (
@@ -557,7 +542,7 @@ export default function FloatingNotesWidget({ pageLabel }: { pageLabel: string }
                 </div>
               ) : activeNotesCount === 0 ? (
                 <div className="text-center py-10 space-y-2">
-                  <StickyNote className="h-6 w-6 mx-auto text-muted-foreground/50" />
+                  <StickyNote className="h-6 w-6 mx-auto text-muted-foreground" />
                   <p className="text-xs text-muted-foreground">No active notes.</p>
                   <Button size="sm" variant="outline" onClick={() => setActiveTab('create')} className="text-xs">
                     <Plus className="h-3.5 w-3.5 mr-1" /> Add Note
@@ -577,12 +562,12 @@ export default function FloatingNotesWidget({ pageLabel }: { pageLabel: string }
                             {n.title ? (
                               <h4 className="font-semibold text-xs text-foreground truncate">{n.title}</h4>
                             ) : (
-                              <Badge variant="outline" className="text-[10px] py-0 uppercase">
+                              <Badge variant="outline" className="text-xs py-0 uppercase">
                                 {n.category}
                               </Badge>
                             )}
                             {n.isReminder && n.reminderDate && (
-                              <Badge variant="secondary" className="text-[10px] py-0 flex items-center gap-0.5">
+                              <Badge variant="secondary" className="text-xs py-0 flex items-center gap-0.5">
                                 <Clock className="h-2.5 w-2.5" /> {shortDate(n.reminderDate)}
                               </Badge>
                             )}
@@ -615,7 +600,7 @@ export default function FloatingNotesWidget({ pageLabel }: { pageLabel: string }
                         {n.content}
                       </p>
 
-                      <div className="flex items-center justify-between text-[10.5px] text-muted-foreground pt-0.5">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground pt-0.5">
                         <span>{n.userName}</span>
                         {n.pageLabel && (
                           <span className="flex items-center gap-0.5 truncate max-w-[150px]">

@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -332,10 +333,11 @@ export default function SuryaRoadTransport({ embedded = false }: { embedded?: bo
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         {!embedded ? (
-          <div>
-            <h1 className="text-2xl font-bold">Transport Report</h1>
-            <p className="text-muted-foreground">Per-trip freight retention and trips by transport agency - bifurcated view</p>
-          </div>
+          <PageHeader
+            icon={Truck}
+            title="Transport Report"
+            description="Per-trip freight retention and trips by transport agency - bifurcated view"
+          />
         ) : (
           <p className="text-sm text-muted-foreground">Per-trip freight retention and trips by transport agency - bifurcated view</p>
         )}
@@ -365,8 +367,8 @@ export default function SuryaRoadTransport({ embedded = false }: { embedded?: bo
       {/* Filters Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-muted/40 p-4 rounded-lg border">
         <div className="space-y-1.5">
-          <Label className="text-xs font-semibold">Search</Label>
-          <SearchInput
+          <Label htmlFor="surya-road-transport-search" className="text-xs font-semibold">Search</Label>
+          <SearchInput id="surya-road-transport-search"
             value={search}
             onValueChange={setSearch}
             placeholder="Search lorry, buyer, invoice, destination…"
@@ -414,7 +416,7 @@ export default function SuryaRoadTransport({ embedded = false }: { embedded?: bo
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{rupees(totalReleased)}</div>
-                    <p className="text-[10px] text-muted-foreground mt-1">
+                    <p className="text-xs text-muted-foreground mt-1">
                       Delivered trips · retention owed to {activeTabInfo.name}
                     </p>
                   </CardContent>
@@ -428,7 +430,7 @@ export default function SuryaRoadTransport({ embedded = false }: { embedded?: bo
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">{rupees(totalHeld)}</div>
-                    <p className="text-[10px] text-muted-foreground mt-1">Dispatched but not yet delivered</p>
+                    <p className="text-xs text-muted-foreground mt-1">Dispatched but not yet delivered</p>
                   </CardContent>
                 </Card>
               )}
@@ -439,7 +441,7 @@ export default function SuryaRoadTransport({ embedded = false }: { embedded?: bo
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">{totalFreightTrips} trips</div>
-                  <p className="text-[10px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     {activeTabInfo.isKnm
                       ? 'Company-owned vehicles · no retention'
                       : activeTabInfo.isSurya
@@ -491,11 +493,11 @@ export default function SuryaRoadTransport({ embedded = false }: { embedded?: bo
                         )}
                         <TableCell>
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <Badge variant={r.released ? 'default' : 'outline'} className="text-[10px]">
+                            <Badge variant={r.released ? 'default' : 'outline'} className="text-xs">
                               {r.released ? 'Delivered' : 'In Transit'}
                             </Badge>
                             {r.paid && (
-                              <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30">
+                              <Badge variant="outline" className="text-xs bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30">
                                 Paid
                               </Badge>
                             )}
@@ -676,7 +678,7 @@ function LorryReceiptRegister({ rows, transportName }: { rows: RetentionRow[]; t
                     <TableCell className="text-right font-mono tabular-nums text-sm">{(r.weightKg / 1000).toFixed(2)} t</TableCell>
                     <TableCell className="text-right font-semibold">{rupees(r.freight)}</TableCell>
                     <TableCell>
-                      <Badge variant={r.released ? 'default' : 'outline'} className="text-[10px]">
+                      <Badge variant={r.released ? 'default' : 'outline'} className="text-xs">
                         {r.released ? 'Delivered' : 'In Transit'}
                       </Badge>
                     </TableCell>

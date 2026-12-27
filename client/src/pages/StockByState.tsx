@@ -101,7 +101,7 @@ export default function StockByState() {
                       {toTonnes(s.netStockKg).toFixed(2)} MT
                     </div>
                     <div className="flex justify-between items-center mt-1">
-                      <span className="text-[10px] text-muted-foreground font-mono">({kg(s.netStockKg)})</span>
+                      <span className="text-xs text-muted-foreground font-mono">({kg(s.netStockKg)})</span>
                       <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">{valPct.toFixed(1)}% of total cost</span>
                     </div>
                     <div className="h-2 w-full bg-muted rounded-full overflow-hidden mt-2">
@@ -135,7 +135,7 @@ export default function StockByState() {
                         style={{ width: `${millPct}%` }}
                       />
                     </div>
-                    <div className="flex justify-between text-[10px] text-muted-foreground">
+                    <div className="flex justify-between text-xs text-muted-foreground">
                       <span>Milled: {toTonnes(s.totalMilledKg).toFixed(1)} MT</span>
                       <span>Pending: {toTonnes(s.netStockKg).toFixed(1)} MT</span>
                     </div>

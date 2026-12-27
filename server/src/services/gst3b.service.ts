@@ -4,6 +4,7 @@ import { getGstReport } from '../controllers/report.controller.js';
 import { GstPortal, GstPortalError, getGstHubConfig, sessionState } from './gstPortal.service.js';
 import { computeBills, periodKey, periodOf } from './gstHub.service.js';
 import { computeSalesCheck } from './gstSales.service.js';
+import { isSettledTag, loadTags, tagKey } from './gstr2bTag.service.js';
 
 /**
  * GST Hub, phase C: the monthly GSTR-3B and the tax payment.
@@ -235,12 +236,43 @@ export async function erpRange(last: string) {
 
 /** GSTR-2B credit for one month (API import preferred over an uploaded JSON). */
 export async function itcFrom2b(period: string): Promise<Heads | null> {
+  return (await itcFrom2bDetail(period))?.claim ?? null;
+}
+
+export type BlockedRow = { supplierGstin: string; supplierName: string | null; invoiceNumber: string; invoiceDate: string; gst: number; note: string | null };
+
+/**
+ * 2B credit for one month, split: `claim` = what 3B claims (table 4(C)),
+ * `blocked` = bills tagged Sec 17(5), to reverse in table 4(B)(1). The portal
+ * pre-fills 4(A) with all of 2B, so `claim + blocked` = the portal's 4(A).
+ */
+export async function itcFrom2bDetail(period: string): Promise<{ claim: Heads; blocked: Heads; blockedRows: BlockedRow[] } | null> {
   const imports = await prisma.gstr2bImport.findMany({ where: { financialPeriod: period, importSource: { in: ['TAXPRO_API', 'JSON_UPLOAD'] } }, orderBy: { uploadedAt: 'desc' } });
   const pick = imports.find((i) => i.importSource === 'TAXPRO_API') ?? imports[0];
   if (!pick) return null;
   const rows = await prisma.gstr2bEntry.findMany({ where: { importId: pick.id, itcAvailable: true } });
   if (rows.length === 0) return null;
-  return rows.reduce((a: Heads, e) => add(a, { igst: Number(e.igst), cgst: Number(e.cgst), sgst: Number(e.sgst) }, e.docType === 'CRN' ? -1 : 1), zero());
+  const tags = await loadTags(rows.map((e) => e.supplierGstin));
+  let claim = zero();
+  let blocked = zero();
+  const blockedRows: BlockedRow[] = [];
+  for (const e of rows) {
+    const h = { igst: Number(e.igst), cgst: Number(e.cgst), sgst: Number(e.sgst) };
+    const sign = e.docType === 'CRN' ? -1 : 1;
+    const tag = tags.get(tagKey(e.supplierGstin, e.invoiceNumber));
+    if (tag?.category === 'BLOCKED') {
+      blocked = add(blocked, h, sign);
+      blockedRows.push({
+        supplierGstin: e.supplierGstin,
+        supplierName: e.supplierName,
+        invoiceNumber: e.invoiceNumber,
+        invoiceDate: e.invoiceDate.toISOString(),
+        gst: r2(sign * (h.igst + h.cgst + h.sgst)),
+        note: tag.note,
+      });
+    } else claim = add(claim, h, sign);
+  }
+  return { claim, blocked, blockedRows };
 }
 
 // ── Table 5 ─────────────────────────────────────────────────────────────────
@@ -300,7 +332,7 @@ export async function compute3b(period: string, now = new Date(), opts: { range?
   const [cfg, range, itc2bByMonth, autoliabPull, retsumPull, ledgerPull, bills, sales, table5Manual] = await Promise.all([
     getGstHubConfig(),
     opts.range ?? erpRange(period),
-    Promise.all(months.map((m) => itcFrom2b(m))),
+    Promise.all(months.map((m) => itcFrom2bDetail(m))),
     latestPull('GSTR3B', 'AUTOLIAB', period),
     latestPull('GSTR3B', 'RETSUM', period),
     latestPull('LEDGER', 'BAL'),
@@ -314,7 +346,8 @@ export async function compute3b(period: string, now = new Date(), opts: { range?
   const portalItc = portalAuto?.itc ?? portalSaved?.itc ?? null;
   const ledger = ledgerPull ? (ledgerPull.payload as unknown as NonNullable<ReturnType<typeof parseLedgerBalance>>) : null;
   const erp = range.get(period);
-  const itc2b = itc2bByMonth[itc2bByMonth.length - 1];
+  const detail2b = itc2bByMonth[itc2bByMonth.length - 1];
+  const itc2b = detail2b?.claim ?? null;
 
   // Credit carried into this month, estimated from the books: start from the
   // credit brought into April 2026 (one lump, treated as IGST - the head that
@@ -325,7 +358,7 @@ export async function compute3b(period: string, now = new Date(), opts: { range?
   const history: { period: string; liability: number; itc: number; itcFrom: '2B' | 'BOOKS'; cash: number; carriedOut: number }[] = [];
   months.slice(0, -1).forEach((m, i) => {
     const em = range.get(m);
-    const itc = itc2bByMonth[i] ?? em.bookItc;
+    const itc = itc2bByMonth[i]?.claim ?? em.bookItc;
     const so = smartSetOff(em.liability, add(carry, itc));
     carry = so.leftover;
     history.push({ period: m, liability: total(em.liability), itc: total(itc), itcFrom: itc2bByMonth[i] ? '2B' : 'BOOKS', cash: total(so.cash), carriedOut: total(carry) });
@@ -345,7 +378,7 @@ export async function compute3b(period: string, now = new Date(), opts: { range?
     .filter((b) => b.period === period && b.status !== 'FILED')
     .map((b) => ({ invoiceNumber: b.invoiceNumber, partyName: b.partyName, gst: b.gst, why: b.status }));
   const unbookedBehind = bills.unbooked
-    .filter((u) => u.period === period)
+    .filter((u) => u.period === period && !isSettledTag(u.tag))
     .map((u) => ({ invoiceNumber: u.invoiceNumber, partyName: u.supplierName ?? u.gstin, gst: u.gst }));
 
   // ── What 3B will claim and pay.
@@ -419,6 +452,9 @@ export async function compute3b(period: string, now = new Date(), opts: { range?
     // Cut Bills from the books + amounts typed in by hand (old Tally bills).
     // interState/intraState are the totals to type on the portal.
     table5: table5Of(erp, table5Manual),
+    // Table 4(B)(1): Sec 17(5) blocked credit, from 2B bills tagged BLOCKED.
+    // Already left out of itcThisMonth; type this on the portal as a reversal.
+    table4b1: { blocked: detail2b?.blocked ?? zero(), total: r2(total(detail2b?.blocked ?? zero())), rows: detail2b?.blockedRows ?? [] },
     warnings,
     history,
     openingApril: range.opening,

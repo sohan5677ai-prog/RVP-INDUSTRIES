@@ -1,7 +1,8 @@
 import { Fragment, useState, useEffect } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Trash2, ChevronRight, IndianRupee, Pencil, CalendarClock, Save, X, Loader2 } from 'lucide-react';
+import { HandCoins, Plus, Trash2, ChevronRight, IndianRupee, Pencil, CalendarClock, Save, X, Loader2 } from 'lucide-react';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { api, getErrorMessage } from '@/lib/api';
 import type { PrivateLoansResponse, PrivateLoan, PrivateLoanReminderSchedule, WaLanguage, InterestPeriod } from '@/lib/types';
@@ -23,6 +24,9 @@ import { PaginationBar } from '@/components/ui/pagination-bar';
 import { ExpandPanel, PanelLabel, PanelStack, PanelCard, PanelTitle, PanelMeta, Figure, PanelEmpty } from '@/components/ExpandPanel';
 import { cn } from '@/lib/utils';
 import type { ExportColumn } from '@/lib/export';
+import { confirmDialog } from '@/lib/confirm';
+import { Switch } from '@/components/ui/switch';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -307,23 +311,21 @@ export default function PrivateLoansPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Private Loans</h1>
-          <p className="text-muted-foreground">
-            Loans given out to others. Interest accrues daily on the outstanding balance at the
-            rate set per loan; send the borrower a WhatsApp statement of what they owe any time.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportButtons filename="Private_Loans" title="Private Loans" subtitle={`${loans.length} loan(s)`} columns={loanColumns} rows={loans} />
-          <Button onClick={() => { resetLoanForm(); setLoanOpen(true); }}>
-            <Plus className="h-4 w-4" /> Add Loan
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={HandCoins}
+        title="Private Loans"
+        description="Loans given out to others. Interest accrues daily on the outstanding balance at the rate set per loan; send the borrower a WhatsApp statement of what they owe any time."
+        actions={
+          <div className="flex items-center gap-2">
+            <ExportButtons filename="Private_Loans" title="Private Loans" subtitle={`${loans.length} loan(s)`} columns={loanColumns} rows={loans} />
+            <Button onClick={() => { resetLoanForm(); setLoanOpen(true); }}>
+              <Plus className="h-4 w-4" /> Add Loan
+            </Button>
+          </div>
+        }
+      />
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-lg border bg-card p-4">
           <div className="text-sm text-muted-foreground">Total Outstanding</div>
           <div className="text-xl font-bold">{rupees(summary?.totalOutstanding ?? 0)}</div>
@@ -371,9 +373,9 @@ export default function PrivateLoansPage() {
                   onClick={() => toggle(loan.id)}
                 >
                   <TableCell onClick={(e) => e.stopPropagation()}>
-                    <button onClick={() => toggle(loan.id)} className="text-muted-foreground">
+                    <Button aria-label="Show or hide details" onClick={() => toggle(loan.id)} variant="ghost" size="icon-xs" className="text-muted-foreground">
                       <ChevronRight className={cn('h-4 w-4 transition-transform duration-200', expanded[loan.id] && 'rotate-90 text-primary')} />
-                    </button>
+                    </Button>
                   </TableCell>
                   <TableCell>{shortDate(loan.startDate)}</TableCell>
                   <TableCell>
@@ -456,8 +458,8 @@ export default function PrivateLoansPage() {
                         variant="ghost"
                         size="icon"
                         title="Delete loan"
-                        onClick={() => {
-                          if (confirm('Delete this loan? Only allowed when it has no repayments.')) {
+                        onClick={async () => {
+                          if (await confirmDialog('Delete this loan? Only allowed when it has no repayments.')) {
                             deleteLoanMutation.mutate(loan.id);
                           }
                         }}
@@ -480,7 +482,7 @@ export default function PrivateLoansPage() {
                             <span>WhatsApp Schedule</span>
                             <span
                               className={cn(
-                                'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                                'rounded-full px-2 py-0.5 text-xs font-semibold',
                                 loan.reminderSchedule.enabled
                                   ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                                   : 'bg-muted text-muted-foreground'
@@ -552,8 +554,8 @@ export default function PrivateLoansPage() {
                                 size="sm"
                                 variant="ghost"
                                 className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                                onClick={() => {
-                                  if (confirm('Reverse this repayment?')) deleteRepayMutation.mutate(r.id);
+                                onClick={async () => {
+                                  if (await confirmDialog('Reverse this repayment?')) deleteRepayMutation.mutate(r.id);
                                 }}
                               >
                                 <Trash2 className="h-3.5 w-3.5" /> Reverse
@@ -672,13 +674,13 @@ export default function PrivateLoansPage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="ramount">Principal (₹)</Label>
-                    <button
+                    <Button
                       type="button"
-                      className="text-xs text-primary hover:underline"
+                      variant="link" size="inline" className="text-xs"
                       onClick={() => setRepayAmount(String(repayLoan.outstanding))}
                     >
                       Full
-                    </button>
+                    </Button>
                   </div>
                   <Input id="ramount" type="number" value={repayAmount} onChange={(e) => setRepayAmount(e.target.value)} placeholder="50000" />
                   <p className="text-xs text-muted-foreground">reduces the outstanding loan</p>
@@ -903,35 +905,24 @@ function PrivateLoanScheduleDialog({
 
           {/* enabled toggle */}
           <div className="flex items-center justify-between">
-            <Label className="text-sm font-medium">Schedule active</Label>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enabled}
-              onClick={() => setEnabled((v) => !v)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                enabled ? 'bg-green-600' : 'bg-muted-foreground/30'
-              }`}
-            >
-              <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                  enabled ? 'translate-x-[22px]' : 'translate-x-0.5'
-                }`}
-              />
-            </button>
+            <Label htmlFor="private-loans-schedule-active" className="text-sm font-medium">Schedule active</Label>
+            <Switch id="private-loans-schedule-active"
+              checked={enabled}
+              onCheckedChange={() => setEnabled((v) => !v)}
+             />
           </div>
 
           {/* time */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Time (IST)</Label>
-            <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-32" />
+            <Label htmlFor="private-loans-time-ist" className="text-xs font-semibold text-muted-foreground">Time (IST)</Label>
+            <Input id="private-loans-time-ist" type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-32" />
           </div>
 
           {/* frequency */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Frequency</Label>
+            <Label htmlFor="private-loans-frequency" className="text-xs font-semibold text-muted-foreground">Frequency</Label>
             <Select value={frequency} onValueChange={(v) => setFrequency(v as PrivateLoanReminderSchedule['frequency'])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="private-loans-frequency"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="DAILY">Every day</SelectItem>
                 <SelectItem value="WEEKLY">On specific days of the week</SelectItem>
@@ -942,18 +933,13 @@ function PrivateLoanScheduleDialog({
             {frequency === 'WEEKLY' && (
               <div className="flex flex-wrap gap-1 pt-1">
                 {SCHEDULE_DOW_OPTIONS.map((d) => (
-                  <button
+                  <ToggleChip
                     key={d.value}
-                    type="button"
                     onClick={() => toggleDay(d.value)}
-                    className={`rounded px-2 py-1 text-xs font-medium ${
-                      daysOfWeek.includes(d.value)
-                        ? 'bg-green-600 text-white'
-                        : 'bg-muted text-muted-foreground hover:bg-muted-foreground/20'
-                    }`}
+                    active={daysOfWeek.includes(d.value)}
                   >
                     {d.label}
-                  </button>
+                  </ToggleChip>
                 ))}
               </div>
             )}
@@ -979,12 +965,12 @@ function PrivateLoanScheduleDialog({
 
           {/* stop condition */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Stop condition</Label>
+            <Label htmlFor="private-loans-stop-condition" className="text-xs font-semibold text-muted-foreground">Stop condition</Label>
             <Select
               value={stopCondition}
               onValueChange={(v) => setStopCondition(v as PrivateLoanReminderSchedule['stopCondition'])}
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="private-loans-stop-condition"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {(Object.keys(STOP_CONDITION_LABEL) as PrivateLoanReminderSchedule['stopCondition'][]).map((k) => (
                   <SelectItem key={k} value={k}>{STOP_CONDITION_LABEL[k]}</SelectItem>
@@ -1024,11 +1010,11 @@ function PrivateLoanScheduleDialog({
               Save Schedule
             </Button>
             {schedule && (
-              <Button
+              <Button aria-label="Delete"
                 variant="outline"
                 disabled={busy}
-                onClick={() => {
-                  if (confirm(`Remove the WhatsApp reminder schedule for ${loan.borrowerName}?`)) {
+                onClick={async () => {
+                  if (await confirmDialog(`Remove the WhatsApp reminder schedule for ${loan.borrowerName}?`)) {
                     deleteMutation.mutate();
                   }
                 }}

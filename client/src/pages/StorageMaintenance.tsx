@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Zap, Users, Plus, Loader2, Trash2, Pencil, Repeat, Pause, Play, type LucideIcon } from 'lucide-react';
@@ -11,9 +11,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
+import { confirmDialog } from '@/lib/confirm';
 
 type Kind = 'ELECTRICITY' | 'SALARY';
 
@@ -115,6 +116,7 @@ function StorageSection({
   /** Offer "Every month" auto-posting alongside one-time entries (salaries). */
   recurring?: boolean;
 }) {
+  const fieldId = useId();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -267,10 +269,10 @@ function StorageSection({
                 <TableCell className="text-muted-foreground">{r.note ?? '-'}</TableCell>
                 <TableCell className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => openEdit(r)}>
+                    <Button aria-label="Edit" size="icon" variant="ghost" onClick={() => openEdit(r)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="ghost" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
+                    <Button aria-label="Delete" size="icon" variant="ghost" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
@@ -287,7 +289,7 @@ function StorageSection({
           <div className="space-y-4 py-2">
             {recurring && !editingId && (
               <div className="space-y-1">
-                <Label>Frequency</Label>
+                <FieldCaption>Frequency</FieldCaption>
                 <div>
                   <Segmented<Freq>
                     options={[{ label: 'One time', value: 'ONCE' }, { label: 'Every month (auto)', value: 'MONTHLY' }]}
@@ -298,8 +300,8 @@ function StorageSection({
               </div>
             )}
             <div className="space-y-1">
-              <Label>{monthly ? 'First pay date' : 'Date'}</Label>
-              <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
+              <Label htmlFor={`${fieldId}-field`}>{monthly ? 'First pay date' : 'Date'}</Label>
+              <Input id={`${fieldId}-field`} type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
               {monthly && (
                 <p className="text-xs text-muted-foreground">
                   Posts automatically every month from this date. A past date back-fills every month up to today.
@@ -308,21 +310,21 @@ function StorageSection({
             </div>
             {monthly && (
               <div className="space-y-1">
-                <Label>Pay day of month</Label>
-                <Input type="number" min={1} max={31} value={payDay} onChange={(e) => setPayDay(e.target.value)} />
+                <Label htmlFor={`${fieldId}-pay-day-of-month`}>Pay day of month</Label>
+                <Input id={`${fieldId}-pay-day-of-month`} type="number" min={1} max={31} value={payDay} onChange={(e) => setPayDay(e.target.value)} />
               </div>
             )}
             <div className="space-y-1">
-              <Label>{labelField}</Label>
-              <Input type={labelType} placeholder={labelPlaceholder} value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
+              <Label htmlFor={`${fieldId}-field-2`}>{labelField}</Label>
+              <Input id={`${fieldId}-field-2`} type={labelType} placeholder={labelPlaceholder} value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Amount (₹)</Label>
-              <Input type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="e.g. 12000" />
+              <Label htmlFor={`${fieldId}-amount`}>Amount (₹)</Label>
+              <Input id={`${fieldId}-amount`} type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="e.g. 12000" />
             </div>
             <div className="space-y-1">
-              <Label>Note (optional)</Label>
-              <Input value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+              <Label htmlFor={`${fieldId}-note-optional`}>Note (optional)</Label>
+              <Input id={`${fieldId}-note-optional`} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
             </div>
           </div>
           <DialogFooter>
@@ -412,8 +414,8 @@ function MonthlySalaries({ onChanged }: { onChanged: () => void }) {
                 variant="ghost"
                 className="text-destructive"
                 disabled={stop.isPending}
-                onClick={() => {
-                  if (window.confirm(`Stop the monthly salary for ${r.employee}? Salaries already posted are kept.`)) stop.mutate(r.id);
+                onClick={async () => {
+                  if (await confirmDialog(`Stop the monthly salary for ${r.employee}? Salaries already posted are kept.`)) stop.mutate(r.id);
                 }}
               >
                 <Trash2 className="h-3.5 w-3.5 mr-1" /> Stop
@@ -428,16 +430,16 @@ function MonthlySalaries({ onChanged }: { onChanged: () => void }) {
           <DialogHeader><DialogTitle>Edit monthly salary</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1">
-              <Label>Employee</Label>
-              <Input value={edit.employee} onChange={(e) => setEdit((f) => ({ ...f, employee: e.target.value }))} />
+              <Label htmlFor="storage-maintenance-employee">Employee</Label>
+              <Input id="storage-maintenance-employee" value={edit.employee} onChange={(e) => setEdit((f) => ({ ...f, employee: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Amount (₹)</Label>
-              <Input type="number" step="0.01" value={edit.amount} onChange={(e) => setEdit((f) => ({ ...f, amount: e.target.value }))} />
+              <Label htmlFor="storage-maintenance-amount-2">Amount (₹)</Label>
+              <Input id="storage-maintenance-amount-2" type="number" step="0.01" value={edit.amount} onChange={(e) => setEdit((f) => ({ ...f, amount: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Pay day of month</Label>
-              <Input type="number" min={1} max={31} value={edit.payDay} onChange={(e) => setEdit((f) => ({ ...f, payDay: e.target.value }))} />
+              <Label htmlFor="storage-maintenance-pay-day-of-month-2">Pay day of month</Label>
+              <Input id="storage-maintenance-pay-day-of-month-2" type="number" min={1} max={31} value={edit.payDay} onChange={(e) => setEdit((f) => ({ ...f, payDay: e.target.value }))} />
             </div>
             <p className="text-xs text-muted-foreground">Applies to months posted from now on. Edit past months in the table below.</p>
           </div>

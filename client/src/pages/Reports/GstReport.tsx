@@ -157,7 +157,7 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
           ) : (
           <>
           {/* Summary KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
             <StatCard label="Output Tax (Sales)" value={rupees(sum.outputTax)} icon={ArrowUpRight} tone="rose"
               hint={`Taxable ${rupees(out.taxableTotal)}`} />
             <StatCard label="Input Tax Credit" value={rupees(sum.currentInputTaxCredit)} icon={ArrowDownLeft} tone="forest"
@@ -305,7 +305,7 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
                           {r.invoiceNumber}
                           {r.supplementary && (
                             <span
-                              className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                              className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
                               title="Supplementary invoice for the price difference on a fixed unfixed-price contract"
                             >
                               Supp.
@@ -313,7 +313,7 @@ export default function GstReport({ embedded = false }: { embedded?: boolean } =
                           )}
                           {r.cutBill && (
                             <span
-                              className="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-900/40 dark:text-sky-300"
+                              className="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-900/40 dark:text-sky-300"
                               title="Cut bill: RVP's purchase invoice to a farmer (URP), from the Cut Bill page"
                             >
                               Cut bill

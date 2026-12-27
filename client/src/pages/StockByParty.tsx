@@ -216,7 +216,7 @@ export default function StockByParty() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-extrabold text-primary">{toTonnes(totalRemaining).toFixed(2)} MT</div>
-            <p className="text-[10px] text-muted-foreground mt-1">({kg(totalRemaining)} total received)</p>
+            <p className="text-xs text-muted-foreground mt-1">({kg(totalRemaining)} total received)</p>
           </CardContent>
         </Card>
 
@@ -227,7 +227,7 @@ export default function StockByParty() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-extrabold text-emerald-600">{rupees(totalValuation)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Total raw stock asset valuation</p>
+            <p className="text-xs text-muted-foreground mt-1">Total raw stock asset valuation</p>
           </CardContent>
         </Card>
 
@@ -238,7 +238,7 @@ export default function StockByParty() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-extrabold text-amber-600">{overallWac > 0 ? `${rupees(overallWac)}/kg` : '-'}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Our average raw stock cost basis</p>
+            <p className="text-xs text-muted-foreground mt-1">Our average raw stock cost basis</p>
           </CardContent>
         </Card>
 
@@ -251,7 +251,7 @@ export default function StockByParty() {
             <div className="text-2xl font-extrabold text-indigo-600">
               {topSupplier ? `${supplierConcentrationPct.toFixed(1)}%` : '-'}
             </div>
-            <p className="text-[10px] text-muted-foreground mt-1 truncate">
+            <p className="text-xs text-muted-foreground mt-1 truncate">
               {topSupplier ? `Held by top supplier: ${topSupplier.partyName}` : 'No active suppliers'}
             </p>
           </CardContent>
@@ -297,7 +297,7 @@ export default function StockByParty() {
             </div>
             <div className="flex items-end pb-0.5">
               {!buyPriceInput.trim() && lowestBandPrice > 0 && hasTarget && (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Using cheapest band <span className="font-semibold text-foreground">{rupees(lowestBandPrice)}/kg</span> as buy price.
                 </p>
               )}
@@ -329,26 +329,26 @@ export default function StockByParty() {
           {wholeResult && wholeResult.status === 'ok' && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-primary flex items-center gap-1">
+                <div className="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1">
                   <ShoppingCart className="h-3 w-3" /> Buy
                 </div>
                 <div className="text-xl font-bold text-primary mt-1">{toTonnes(wholeResult.kg).toFixed(2)} MT</div>
-                <div className="text-[10px] text-muted-foreground">at {rupees(buyPrice)}/kg ({kg(wholeResult.kg)})</div>
+                <div className="text-xs text-muted-foreground">at {rupees(buyPrice)}/kg ({kg(wholeResult.kg)})</div>
               </div>
               <div className="rounded-lg border p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">New Avg</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">New Avg</div>
                 <div className="text-xl font-bold text-amber-600 mt-1">{rupees(targetAvg)}/kg</div>
-                <div className="text-[10px] text-muted-foreground">down from {rupees(overallWac)}/kg</div>
+                <div className="text-xs text-muted-foreground">down from {rupees(overallWac)}/kg</div>
               </div>
               <div className="rounded-lg border p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">New Total Stock</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">New Total Stock</div>
                 <div className="text-xl font-bold mt-1">{toTonnes(newTotalKg).toFixed(2)} MT</div>
-                <div className="text-[10px] text-muted-foreground">from {toTonnes(totalRemaining).toFixed(2)} MT</div>
+                <div className="text-xs text-muted-foreground">from {toTonnes(totalRemaining).toFixed(2)} MT</div>
               </div>
               <div className="rounded-lg border p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">New Valuation</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">New Valuation</div>
                 <div className="text-xl font-bold text-emerald-600 mt-1">{rupees(newValuation)}</div>
-                <div className="text-[10px] text-muted-foreground">+{rupees(wholeResult.kg * buyPrice)} fresh capital</div>
+                <div className="text-xs text-muted-foreground">+{rupees(wholeResult.kg * buyPrice)} fresh capital</div>
               </div>
             </div>
           )}
@@ -404,7 +404,7 @@ export default function StockByParty() {
                       <div className="text-xs font-bold text-foreground">
                         {rupees(pool.price)}/kg
                       </div>
-                      <div className="text-[10px] text-muted-foreground font-semibold">
+                      <div className="text-xs text-muted-foreground font-semibold">
                         {toTonnes(pool.weight).toFixed(2)} MT ({pool.pct.toFixed(1)}%)
                       </div>
                     </div>
@@ -467,7 +467,7 @@ export default function StockByParty() {
                       <ArrowUp className="h-4 w-4 text-primary shrink-0" />
                     )
                   ) : (
-                    <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
+                    <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   )}
                 </button>
               </TableHead>
@@ -486,7 +486,7 @@ export default function StockByParty() {
                       <ArrowUp className="h-4 w-4 text-amber-600 shrink-0" />
                     )
                   ) : (
-                    <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
+                    <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   )}
                 </button>
               </TableHead>
@@ -531,7 +531,7 @@ export default function StockByParty() {
                       </TableCell>
                       <TableCell className="text-right font-extrabold text-primary">
                         {toTonnes(p.netStockKg).toFixed(2)} MT
-                        <span className="block text-[10px] text-primary/70 font-semibold">({kg(p.netStockKg)})</span>
+                        <span className="block text-xs text-primary/70 font-semibold">({kg(p.netStockKg)})</span>
                       </TableCell>
                       <TableCell className="text-right font-semibold text-amber-600">
                         {p.weightedAveragePrice > 0 ? `${rupees(p.weightedAveragePrice)}/kg` : '-'}
@@ -547,15 +547,15 @@ export default function StockByParty() {
                             return (
                               <span className="font-bold text-primary">
                                 {toTonnes(r.kg).toFixed(2)} MT
-                                <span className="block text-[10px] text-muted-foreground font-medium">at {rupees(buyPrice)}/kg</span>
+                                <span className="block text-xs text-muted-foreground font-medium">at {rupees(buyPrice)}/kg</span>
                               </span>
                             );
                           }
                           if (r.status === 'already') {
-                            return <span className="text-[11px] text-emerald-600 font-medium">already ≤ target</span>;
+                            return <span className="text-xs text-emerald-600 font-medium">already ≤ target</span>;
                           }
                           if (r.status === 'infeasible') {
-                            return <span className="text-[11px] text-rose-500 font-medium">price ≥ target</span>;
+                            return <span className="text-xs text-rose-500 font-medium">price ≥ target</span>;
                           }
                           return <span className="text-muted-foreground">-</span>;
                         })()}
@@ -584,7 +584,7 @@ export default function StockByParty() {
                                   <>
                                     <Figure
                                       label="Total purchased"
-                                      value={<>{toTonnes(pool.totalPurchasedKg).toFixed(2)} MT<span className="block text-[9px] font-normal normal-case text-muted-foreground">{kg(pool.totalPurchasedKg)}</span></>}
+                                      value={<>{toTonnes(pool.totalPurchasedKg).toFixed(2)} MT<span className="block text-xs font-normal normal-case text-muted-foreground">{kg(pool.totalPurchasedKg)}</span></>}
                                     />
                                     <Figure label="Valuation" value={rupees(pool.purchasedValue)} valueClass="text-emerald-600 dark:text-emerald-400" />
                                   </>

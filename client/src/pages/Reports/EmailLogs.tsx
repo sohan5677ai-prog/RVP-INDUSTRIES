@@ -172,7 +172,7 @@ export default function EmailLogs() {
               <Eye className="w-3 h-3 text-purple-600 dark:text-purple-400" /> Opened
             </span>
             {log.openedAt && (
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 at {formatTime(log.openedAt)}
               </span>
             )}
@@ -185,7 +185,7 @@ export default function EmailLogs() {
               <MousePointerClick className="w-3 h-3 text-indigo-600 dark:text-indigo-400" /> Clicked
             </span>
             {log.clickedAt && (
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 at {formatTime(log.clickedAt)}
               </span>
             )}
@@ -198,7 +198,7 @@ export default function EmailLogs() {
               <CheckCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> Delivered
             </span>
             {log.deliveredAt && (
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 at {formatTime(log.deliveredAt)}
               </span>
             )}
@@ -210,7 +210,7 @@ export default function EmailLogs() {
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
               <Send className="w-3 h-3 text-blue-600 dark:text-blue-400" /> Sent
             </span>
-            <span className="text-[11px] text-muted-foreground">In transit</span>
+            <span className="text-xs text-muted-foreground">In transit</span>
           </div>
         );
       case 'BOUNCED':
@@ -220,7 +220,7 @@ export default function EmailLogs() {
               <AlertOctagon className="w-3 h-3 text-amber-600 dark:text-amber-400" /> Bounced
             </span>
             {log.errorMessage && (
-              <span className="text-[10px] text-destructive max-w-[200px] truncate" title={log.errorMessage}>
+              <span className="text-xs text-destructive max-w-[200px] truncate" title={log.errorMessage}>
                 {log.errorMessage}
               </span>
             )}
@@ -235,7 +235,7 @@ export default function EmailLogs() {
               <AlertTriangle className="w-3 h-3 text-red-600 dark:text-red-400" /> {log.status}
             </span>
             {log.errorMessage && (
-              <span className="text-[10px] text-destructive max-w-[200px] truncate" title={log.errorMessage}>
+              <span className="text-xs text-destructive max-w-[200px] truncate" title={log.errorMessage}>
                 {log.errorMessage}
               </span>
             )}

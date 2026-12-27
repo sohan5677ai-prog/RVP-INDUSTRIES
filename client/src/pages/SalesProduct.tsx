@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useId, Fragment, useEffect, useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -22,7 +22,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/PageHeader';
 import { Segmented } from '@/components/ui/segmented';
 import {
@@ -46,6 +46,8 @@ import { usePagedRows } from '@/lib/usePagedRows';
 import { useWeighbridgeMatch } from '@/lib/useWeighbridgeMatch';
 import ScaleCaptureButton from '@/components/ScaleCaptureButton';
 import { BuyerGstGuard } from '@/components/BuyerGstGuard';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 
 const GST_RATE = 0.05;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -178,6 +180,7 @@ function shortKgOf(o: SaleOrder): number {
 
 
 export default function SalesProduct({ product, hideHeader }: { product: SaleProduct; hideHeader?: boolean }) {
+  const fieldId = useId();
   const meta = PRODUCT_META[product];
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -1283,7 +1286,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
       )}
 
       {/* Metrics Dashboard */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-5 gap-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total {meta.noun} Sold</CardTitle>
@@ -1291,7 +1294,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-emerald-600">{toTonnes(totalSoldKg).toFixed(2)} MT</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Total ordered tonnage</p>
+            <p className="text-xs text-muted-foreground mt-1">Total ordered tonnage</p>
           </CardContent>
         </Card>
         <Card>
@@ -1301,7 +1304,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-indigo-600">{toTonnes(totalDispatchedKg).toFixed(2)} MT</div>
-            <p className="text-[10px] text-muted-foreground mt-1">{dispatchedPct.toFixed(0)}% of ordered tonnage</p>
+            <p className="text-xs text-muted-foreground mt-1">{dispatchedPct.toFixed(0)}% of ordered tonnage</p>
           </CardContent>
         </Card>
         <Card>
@@ -1311,7 +1314,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-primary">{rupees(wacPrice)}/kg</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Weighted average rate</p>
+            <p className="text-xs text-muted-foreground mt-1">Weighted average rate</p>
           </CardContent>
         </Card>
         <Card>
@@ -1321,7 +1324,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-sky-600">{rupees(totalRevenue)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Total revenue · excl. GST</p>
+            <p className="text-xs text-muted-foreground mt-1">Total revenue · excl. GST</p>
           </CardContent>
         </Card>
         <Card>
@@ -1331,7 +1334,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-amber-600">{rupees(shortageTotals.locked)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               {toTonnes(shortageTotals.lockedKg).toFixed(2)} t over {shortageTotals.lockedShipments} shipment{shortageTotals.lockedShipments === 1 ? '' : 's'}
               {' · '}
               <span className="text-red-600 dark:text-red-400">{rupees(shortageTotals.estimated)} estimated</span>
@@ -1368,15 +1371,15 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
             className="w-44"
           />
         )}
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Input aria-label="From date" type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} className="w-40" />
           <span className="text-muted-foreground text-xs">→</span>
           <Input aria-label="To date" type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className="w-40" />
         </div>
         <div className="ml-auto flex items-center gap-3">
           {filtersActive && (
-            <button type="button" onClick={() => { setStatusFilter('ALL'); setPartyFilter('ALL'); setBrokerFilter('ALL'); setFromDate(''); setToDate(''); }}
-              className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Clear filters</button>
+            <Button type="button" onClick={() => { setStatusFilter('ALL'); setPartyFilter('ALL'); setBrokerFilter('ALL'); setFromDate(''); setToDate(''); }}
+              variant="link" size="inline" className="text-xs font-medium text-muted-foreground hover:text-foreground">Clear filters</Button>
           )}
           <ExportButtons
             filename={`${meta.noun}_Sales`}
@@ -1441,7 +1444,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                       {o.poNumber && (
                         <div className="text-xs text-muted-foreground font-sans mt-0.5 font-normal">
                           PO: <span className="font-semibold text-foreground">{o.poNumber}</span>
-                          {o.poDate && <span className="text-[11px] text-muted-foreground ml-1">({shortDate(o.poDate)})</span>}
+                          {o.poDate && <span className="text-xs text-muted-foreground ml-1">({shortDate(o.poDate)})</span>}
                         </div>
                       )}
                     </TableCell>
@@ -1451,7 +1454,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                     <TableCell className="text-right font-mono tabular-nums">
                       {toTonnes(dispatchedKg).toFixed(2)} t
                       {!!o.qtyAdjustKg && (
-                        <div className="text-[10px] font-sans text-muted-foreground" title={o.qtyAdjustNote ?? undefined}>
+                        <div className="text-xs font-sans text-muted-foreground" title={o.qtyAdjustNote ?? undefined}>
                           incl. {o.qtyAdjustKg > 0 ? '+' : '−'}{toTonnes(Math.abs(o.qtyAdjustKg)).toFixed(2)} t adj.
                         </div>
                       )}
@@ -1464,12 +1467,12 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                     <TableCell className="text-right font-mono tabular-nums">
                       {rupees(o.ratePerKg)}
                       {o.gstExempt && (
-                        <span className="block text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                        <span className="block text-xs font-medium text-amber-600 dark:text-amber-400">
                           Exempt
                         </span>
                       )}
                       {margin && (
-                        <span className={cn('block text-[10px] font-medium', margin.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>
+                        <span className={cn('block text-xs font-medium', margin.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>
                           {margin.margin >= 0 ? '▲' : '▼'} {rupees(Math.abs(margin.marginPerKg))}/kg
                         </span>
                       )}
@@ -1526,7 +1529,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                       <TableCell colSpan={colCount} className="p-0">
                         <div className="border-t border-border/60 bg-muted/25 px-5 py-4">
 
-                          <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                             Shipments · {dispatches.length}
                           </div>
                           {dispatches.length === 0 ? (
@@ -1619,7 +1622,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                                             {isPappu && d.internalWeightKg != null && (
                                               <>
                                                 <span className="opacity-40">·</span>
-                                                <span className="font-mono text-muted-foreground/80" title="Internal weight (internal reference only, without moisture gain)">
+                                                <span className="font-mono text-muted-foreground" title="Internal weight (internal reference only, without moisture gain)">
                                                   Int: {toTonnes(d.internalWeightKg).toFixed(2)} t
                                                 </span>
                                               </>
@@ -1627,7 +1630,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                                             {d.buyerKataKg != null && d.buyerKataKg !== d.weightKg && (
                                               <>
                                                 <span className="opacity-40">·</span>
-                                                <span className="font-mono text-muted-foreground/80" title="Buyer's weighbridge weight (delivered)">
+                                                <span className="font-mono text-muted-foreground" title="Buyer's weighbridge weight (delivered)">
                                                   Buyer: {toTonnes(d.buyerKataKg).toFixed(2)} t
                                                 </span>
                                               </>
@@ -1640,30 +1643,30 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                                             <div className="mt-2 flex flex-wrap gap-2 text-xs">
                                               {d.irn ? (
                                                 <div className={cn(
-                                                  "px-2 py-0.5 rounded flex items-center gap-1.5 border font-mono text-[10px]",
+                                                  "px-2 py-0.5 rounded flex items-center gap-1.5 border font-mono text-xs",
                                                   d.irnStatus === 'CANCELLED' 
                                                     ? "bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/20 dark:border-rose-900" 
                                                     : "bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-950/20 dark:border-indigo-900"
                                                 )}>
                                                   <span className="font-semibold font-sans">E-Invoice:</span>
                                                   <span>{d.irn.slice(0, 8)}...{d.irn.slice(-6)}</span>
-                                                  <Badge variant="outline" className={cn("text-[9px] px-1 py-0 h-4", d.irnStatus === 'CANCELLED' ? "text-rose-600 border-rose-200" : "text-indigo-600 border-indigo-200")}>
+                                                  <Badge variant="outline" className={cn("text-xs px-1 py-0 h-5", d.irnStatus === 'CANCELLED' ? "text-rose-600 border-rose-200" : "text-indigo-600 border-indigo-200")}>
                                                     {d.irnStatus}
                                                   </Badge>
                                                 </div>
                                               ) : (
-                                                <span className="text-muted-foreground text-[10px] italic">E-Invoice not generated</span>
+                                                <span className="text-muted-foreground text-xs italic">E-Invoice not generated</span>
                                               )}
                                               {d.ewbNumber && (
                                                 <div className={cn(
-                                                  "px-2 py-0.5 rounded flex items-center gap-1.5 border font-mono text-[10px]",
+                                                  "px-2 py-0.5 rounded flex items-center gap-1.5 border font-mono text-xs",
                                                   d.ewbStatus === 'CANCELLED' 
                                                     ? "bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/20 dark:border-rose-900" 
                                                     : "bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/20 dark:border-emerald-900"
                                                 )}>
                                                   <span className="font-semibold font-sans">E-Way Bill:</span>
                                                   <span>{d.ewbNumber}</span>
-                                                  <Badge variant="outline" className={cn("text-[9px] px-1 py-0 h-4", d.ewbStatus === 'CANCELLED' ? "text-rose-600 border-rose-200" : "text-emerald-600 border-emerald-200")}>
+                                                  <Badge variant="outline" className={cn("text-xs px-1 py-0 h-5", d.ewbStatus === 'CANCELLED' ? "text-rose-600 border-rose-200" : "text-emerald-600 border-emerald-200")}>
                                                     {d.ewbStatus}
                                                   </Badge>
                                                 </div>
@@ -1682,7 +1685,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                                           <Figure label="Shortage" value={rupees(shortage.locked)} valueClass="text-rose-600 dark:text-rose-400" />
                                         )}
                                         <div className="text-right">
-                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Due</div>
+                                          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Due</div>
                                           <div className="mt-0.5 flex items-center justify-end gap-1 text-sm font-medium">
                                             {dueIso ? (
                                               <span className={overdue ? 'text-destructive' : soon ? 'text-amber-600 dark:text-amber-400' : ''}>
@@ -1724,7 +1727,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                                                   if (emailLog && emailLog.status === 'SENT') {
                                                     return (
                                                       <span
-                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
                                                         title={`Email delivered to ${emailLog.recipientEmail}`}
                                                       >
                                                         <CheckCheck className="h-3 w-3 text-emerald-600" /> Email Sent
@@ -1881,18 +1884,18 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
             </div>
             <p className="text-sm text-muted-foreground">Drop the kata slip. We'll read the vehicle no and weight - edit if needed, then dispatch this lorry against the order.</p>
             <div className="space-y-1.5">
-              <Label className="text-xs">Kata slip {extractingKata && <Loader2 className="inline h-3 w-3 animate-spin" />}</Label>
+              <FieldCaption className="text-xs">Kata slip {extractingKata && <Loader2 className="inline h-3 w-3 animate-spin" />}</FieldCaption>
               <label className="flex items-center gap-2 cursor-pointer rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground hover:bg-accent">
                 <Upload className="h-3.5 w-3.5" /> {kataFile ? kataFile.name.slice(0, 28) : 'Drop kata slip'}
                 <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setKataFile(f); extractKata(f); } }} />
               </label>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Vehicle No</Label>
-              <Input value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="e.g. GJ05AB1234" />
+              <Label htmlFor={`${fieldId}-vehicle-no`} className="text-xs">Vehicle No</Label>
+              <Input id={`${fieldId}-vehicle-no`} value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="e.g. GJ05AB1234" />
               {/* The lorry's WhatsApp booking, matched on the number typed above. */}
               {matchedBooking && (
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-green-50 dark:bg-green-950/30 px-2 py-1.5 text-[11px] text-green-700 dark:text-green-400">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-green-50 dark:bg-green-950/30 px-2 py-1.5 text-xs text-green-700 dark:text-green-400">
                   <WhatsAppIcon className="h-3.5 w-3.5 shrink-0" />
                   <span className="font-medium">Booked on WhatsApp</span>
                   {matchedBooking.messageDate && <span>· {shortDate(matchedBooking.messageDate)}</span>}
@@ -1903,7 +1906,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
               )}
               {/* Our own lorry, matched against the KNM vehicle directory in Settings. */}
               {matchedCompanyVehicle && (
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-sky-50 dark:bg-sky-950/30 px-2 py-1.5 text-[11px] text-sky-700 dark:text-sky-400">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-sky-50 dark:bg-sky-950/30 px-2 py-1.5 text-xs text-sky-700 dark:text-sky-400">
                   <Truck className="h-3.5 w-3.5 shrink-0" />
                   <span className="font-medium">KNM vehicle</span>
                   {matchedCompanyVehicle.driverName && <span>· driver {matchedCompanyVehicle.driverName}</span>}
@@ -1912,14 +1915,14 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
               )}
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5"><Label className="text-xs">Driver Name</Label><Input value={driverName} onChange={(e) => setDriverName(e.target.value)} placeholder="e.g. Moula" /></div>
-              <div className="space-y-1.5"><Label className="text-xs">Driver Phone</Label><Input value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} placeholder="e.g. 7207012803" /></div>
+              <div className="space-y-1.5"><Label htmlFor={`${fieldId}-driver-name`} className="text-xs">Driver Name</Label><Input id={`${fieldId}-driver-name`} value={driverName} onChange={(e) => setDriverName(e.target.value)} placeholder="e.g. Moula" /></div>
+              <div className="space-y-1.5"><Label htmlFor={`${fieldId}-driver-phone`} className="text-xs">Driver Phone</Label><Input id={`${fieldId}-driver-phone`} value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} placeholder="e.g. 7207012803" /></div>
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label className="text-xs">Transport</Label>
+                <Label htmlFor={`${fieldId}-transport`} className="text-xs">Transport</Label>
                 {selectedTransportId && (
-                  <span className="text-[11px] text-muted-foreground font-mono">
+                  <span className="text-xs text-muted-foreground font-mono">
                     Default Retention: {rupees(Number((transportsList ?? []).find((t) => t.id === selectedTransportId)?.defaultRetention || 0))}
                   </span>
                 )}
@@ -1938,7 +1941,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                   }
                 }}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id={`${fieldId}-transport`} className="w-full">
                   <SelectValue placeholder="Select transport" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1952,38 +1955,38 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Retention Amount (₹)</Label>
-              <Input
+              <Label htmlFor={`${fieldId}-retention-amount`} className="text-xs">Retention Amount (₹)</Label>
+              <Input id={`${fieldId}-retention-amount`}
                 type="number"
                 step="1"
                 value={customRetention}
                 onChange={(e) => setCustomRetention(e.target.value)}
                 placeholder="0"
               />
-              <p className="text-[11px] text-muted-foreground">Amount held back from lorry freight as transport retention.</p>
+              <p className="text-xs text-muted-foreground">Amount held back from lorry freight as transport retention.</p>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Dispatch date</Label>
-              <Input type="date" value={dispatchDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDispatchDate(e.target.value)} />
-              <p className="text-[11px] text-muted-foreground">The date this lorry was actually dispatched.</p>
+              <Label htmlFor={`${fieldId}-dispatch-date`} className="text-xs">Dispatch date</Label>
+              <Input id={`${fieldId}-dispatch-date`} type="date" value={dispatchDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDispatchDate(e.target.value)} />
+              <p className="text-xs text-muted-foreground">The date this lorry was actually dispatched.</p>
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label className="text-xs">Tonnage from kata (tonnes)</Label>
+                <Label htmlFor={`${fieldId}-tonnage-from-kata-tonnes`} className="text-xs">Tonnage from kata (tonnes)</Label>
                 <ScaleCaptureButton
                   unit="tonnes"
                   tonnesDecimals={3}
                   onCapture={(_val, formatted) => setDispatchTonnes(formatted)}
                 />
               </div>
-              <Input type="number" step="0.001" value={dispatchTonnes} onChange={(e) => setDispatchTonnes(e.target.value)} />
-              {isMatchingKata && <p className="text-[11px] text-muted-foreground">Checking the ticket register…</p>}
+              <Input id={`${fieldId}-tonnage-from-kata-tonnes`} type="number" step="0.001" value={dispatchTonnes} onChange={(e) => setDispatchTonnes(e.target.value)} />
+              {isMatchingKata && <p className="text-xs text-muted-foreground">Checking the ticket register…</p>}
               {linkedKataTicket?.status === 'COMPLETED' && linkedKataTicket.netWeightKg && (
-                <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                   Sale weight auto-filled from Kata ticket #{linkedKataTicket.ticketNo} ({linkedKataTicket.netWeightKg.toLocaleString('en-IN')} kg)
                 </p>
               )}
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {isPappu
                   ? 'This actual weight bills the sale and depletes the black-seed pool.'
                   : product === 'HUSK'
@@ -1991,10 +1994,10 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                     : 'This actual weight bills the sale.'}
               </p>
               {dispatchOverflow && (
-                <p className="text-[11px] text-amber-600 dark:text-amber-400">Over the {toTonnes(dispatchRemaining).toFixed(2)} t remaining - dispatching the extra is allowed and will bill the full weight.</p>
+                <p className="text-xs text-amber-600 dark:text-amber-400">Over the {toTonnes(dispatchRemaining).toFixed(2)} t remaining - dispatching the extra is allowed and will bill the full weight.</p>
               )}
               {dispatchShortKg > 0 && dispatchAutoCloses && (
-                <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                <p className="text-xs text-emerald-600 dark:text-emerald-400">
                   {dispatchShortKg} kg under the booked tonnage - inside the {closeTolerancePct}% tolerance, so this closes the order.
                 </p>
               )}
@@ -2002,7 +2005,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
             {isPappu && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs">
+                  <Label htmlFor={`${fieldId}-internal-weight-tonnes-inter`} className="text-xs">
                     Internal weight (tonnes) <span className="font-normal text-muted-foreground">(internal purpose only)</span>
                   </Label>
                   <div className="flex items-center gap-2">
@@ -2012,27 +2015,27 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                       onCapture={(_val, formatted) => setInternalWeightTonnes(formatted)}
                     />
                     {matchedInternalRecord?.weightKg ? (
-                      <button
+                      <Button
                         type="button"
-                        className="text-[11px] text-amber-600 dark:text-amber-400 font-medium hover:underline"
+                        variant="link" size="inline" className="text-xs text-amber-600 dark:text-amber-400 font-medium"
                         onClick={() => setInternalWeightTonnes((matchedInternalRecord.weightKg / 1000).toFixed(3))}
                       >
                         Kata recorded: {(matchedInternalRecord.weightKg / 1000).toFixed(3)} t
-                      </button>
+                      </Button>
                     ) : (
                       internalWeightDefaultTonnes > 0 && (
-                        <button
+                        <Button
                           type="button"
-                          className="text-[11px] text-primary hover:underline"
+                          variant="link" size="inline" className="text-xs"
                           onClick={() => setInternalWeightTonnes(String(internalWeightDefaultTonnes))}
                         >
                           Auto-fill: {internalWeightDefaultTonnes.toFixed(3)} t
-                        </button>
+                        </Button>
                       )
                     )}
                   </div>
                 </div>
-                <Input
+                <Input id={`${fieldId}-internal-weight-tonnes-inter`}
                   type="number"
                   step="0.001"
                   value={internalWeightTonnes}
@@ -2046,12 +2049,12 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                   }
                 />
                 {matchedInternalRecord ? (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1 font-medium">
+                  <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1 font-medium">
                     <Scale className="h-3 w-3" />
                     Auto-filled from Kata recorded weight: {(matchedInternalRecord.weightKg / 1000).toFixed(3)} t ({matchedInternalRecord.vehicleNumber})
                   </p>
                 ) : (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Internal weight before moisture gain. Leave blank to auto-calculate (tiered moisture scale). Never sent to parties or on invoices.
                   </p>
                 )}
@@ -2075,7 +2078,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                   />
                   <span className="space-y-0.5">
                     <span className="block text-sm font-medium">Dispatch from Transfers</span>
-                    <span className="block text-[11px] text-muted-foreground">
+                    <span className="block text-xs text-muted-foreground">
                       Tick this if this lorry is being sold out of stock moved to a storage location, rather than straight off the factory.
                     </span>
                   </span>
@@ -2084,9 +2087,9 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                 {fromTransfer && (
                   <div className="space-y-3 border-t pt-3 pl-6">
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-medium">Storage Location</Label>
+                      <Label htmlFor={`${fieldId}-storage-location`} className="text-xs font-medium">Storage Location</Label>
                       <Select value={transferLocation} onValueChange={setTransferLocation}>
-                        <SelectTrigger className="h-8 text-xs bg-background">
+                        <SelectTrigger id={`${fieldId}-storage-location`} className="h-8 text-xs bg-background">
                           <SelectValue placeholder="Select storage location" />
                         </SelectTrigger>
                         <SelectContent>
@@ -2100,7 +2103,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-medium">Stock Source Breakdown</Label>
+                      <FieldCaption className="text-xs font-medium">Stock Source Breakdown</FieldCaption>
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
@@ -2113,7 +2116,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                           onClick={() => setTransferMode('ALL')}
                         >
                           <span className="font-semibold">Full Lorry ({dispatchTonnesNum > 0 ? `${dispatchTonnesNum.toFixed(2)} t` : '100%'})</span>
-                          <span className="text-[10px] opacity-75">All from {transferLocation}</span>
+                          <span className="text-xs opacity-75">All from {transferLocation}</span>
                         </button>
                         <button
                           type="button"
@@ -2131,7 +2134,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                           }}
                         >
                           <span className="font-semibold">Partial / Split</span>
-                          <span className="text-[10px] opacity-75">From {transferLocation} + RVP Mill</span>
+                          <span className="text-xs opacity-75">From {transferLocation} + RVP Mill</span>
                         </button>
                       </div>
                     </div>
@@ -2139,9 +2142,9 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                     {transferMode === 'SPLIT' && (
                       <div className="space-y-2.5 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
                         <div className="flex items-center justify-between gap-3">
-                          <Label className="text-xs font-medium whitespace-nowrap">From Transfers ({transferLocation}):</Label>
+                          <Label htmlFor={`${fieldId}-from-transfers`} className="text-xs font-medium whitespace-nowrap">From Transfers ({transferLocation}):</Label>
                           <div className="flex items-center gap-1.5">
-                            <Input
+                            <Input id={`${fieldId}-from-transfers`}
                               type="number"
                               step="0.001"
                               min="0.001"
@@ -2155,7 +2158,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                           </div>
                         </div>
 
-                        <div className="rounded border bg-background/90 p-2.5 space-y-1.5 text-[11px]">
+                        <div className="rounded border bg-background/90 p-2.5 space-y-1.5 text-xs">
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">📦 From Transfers ({transferLocation}):</span>
                             <span className="font-mono font-medium">{transferTonnesNum.toFixed(2)} t</span>
@@ -2171,12 +2174,12 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                         </div>
 
                         {transferTonnesNum <= 0 && (
-                          <p className="text-[11px] text-destructive font-medium">
+                          <p className="text-xs text-destructive font-medium">
                             Enter the tonnage taken from {transferLocation}.
                           </p>
                         )}
                         {dispatchTonnesNum > 0 && transferTonnesNum >= dispatchTonnesNum && (
-                          <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                          <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
                             Transfer tonnage equals or exceeds total lorry weight. Switch to "Full Lorry" if everything is from storage.
                           </p>
                         )}
@@ -2196,7 +2199,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                 />
                 <span className="space-y-1">
                   <span className="block text-sm font-medium">Final lorry for this order</span>
-                  <span className="block text-[11px] text-muted-foreground">
+                  <span className="block text-xs text-muted-foreground">
                     Leaves {toTonnes(dispatchShortKg).toFixed(2)} t of the booked {toTonnes(dispatchOrder?.tonnageKg ?? 0).toFixed(2)} t
                     unshipped - too much to close by itself. Tick this if the buyer is not sending
                     another lorry, and the order finishes here instead of carrying the balance forever.
@@ -2209,7 +2212,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                 <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
                   No black seed backs {toTonnes(dispatchShortfallKg).toFixed(2)} t of this lorry
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Only {toTonnes(dispatchBackedHeadroomKg).toFixed(2)} t of this order has seed behind
                   it. Available pappu is worked out as remaining black seed × 60%, so if the mill
                   out-turned better than that, the surplus is real but invisible here. Declare the
@@ -2217,8 +2220,8 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                 </p>
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <Label className="text-xs whitespace-nowrap">XS Pappu (excess out)</Label>
-                    <Input
+                    <Label htmlFor={`${fieldId}-xs-pappu-excess-out`} className="text-xs whitespace-nowrap">XS Pappu (excess out)</Label>
+                    <Input id={`${fieldId}-xs-pappu-excess-out`}
                       type="number"
                       step="0.001"
                       min="0"
@@ -2240,7 +2243,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                       </Button>
                     )}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     This tonnage draws no black seed and carries no seed cost, so its margin is fixed
                     and incoming seed at RVP won't be consumed against it. Must be at least{' '}
                     {toTonnes(dispatchShortfallKg).toFixed(2)} t to dispatch.
@@ -2284,8 +2287,8 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
               Nothing already invoiced changes. You can reopen the order later if another lorry does go.
             </p>
             <div className="space-y-1.5">
-              <Label className="text-xs">Reason (optional)</Label>
-              <Input
+              <Label htmlFor={`${fieldId}-reason-optional`} className="text-xs">Reason (optional)</Label>
+              <Input id={`${fieldId}-reason-optional`}
                 value={closeReason}
                 onChange={(e) => setCloseReason(e.target.value)}
                 placeholder="e.g. buyer stopped lifting"
@@ -2344,7 +2347,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
               />
               <span className="text-sm">
                 <span className="font-medium">Un Registered Sale (URS)</span>
-                <span className="block text-[11px] text-muted-foreground">Numbers under the URS series instead of the registered RVP series.</span>
+                <span className="block text-xs text-muted-foreground">Numbers under the URS series instead of the registered RVP series.</span>
               </span>
             </label>
             {invoiceDispatch?.order.buyerId && <BuyerGstGuard partyId={invoiceDispatch.order.buyerId} unregistered={invoiceUnregistered} />}
@@ -2374,13 +2377,13 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
               {distanceHint === 'loading' ? (
                 <span className="text-muted-foreground animate-pulse">calculating…</span>
               ) : distanceHint === 'none' ? (
-                <span className="max-w-[62%] text-right text-[11px] text-amber-600">
+                <span className="max-w-[62%] text-right text-xs text-amber-600">
                   Couldn't be calculated - add the buyer's PIN code in Parties, or enter the distance in the E-Way Bill dialog.
                 </span>
               ) : (
                 <span className="text-right">
                   <span className="font-semibold">{distanceHint.distance} km</span>
-                  <span className="block text-[11px] text-muted-foreground">{distanceHint.detail}</span>
+                  <span className="block text-xs text-muted-foreground">{distanceHint.detail}</span>
                 </span>
               )}
             </div>
@@ -2394,7 +2397,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
               <Eye className="h-4 w-4 text-amber-600 shrink-0" />
               <div>
                 <div className="font-medium text-xs text-amber-800 dark:text-amber-300">Preview invoice</div>
-                <div className="text-[11px] text-amber-700/80 dark:text-amber-400/80 font-normal">See the printed bill before the number is taken</div>
+                <div className="text-xs text-amber-700/80 dark:text-amber-400/80 font-normal">See the printed bill before the number is taken</div>
               </div>
             </Button>
 
@@ -2414,7 +2417,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                   )}
                   <div>
                     <div className="font-medium text-xs text-slate-900 dark:text-slate-100">Normal Invoice</div>
-                    <div className="text-[11px] text-muted-foreground font-normal">Generate normal tax invoice only</div>
+                    <div className="text-xs text-muted-foreground font-normal">Generate normal tax invoice only</div>
                   </div>
                 </Button>
 
@@ -2431,7 +2434,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                   )}
                   <div>
                     <div className="font-medium text-xs text-indigo-700 dark:text-indigo-300">Generate IRN</div>
-                    <div className="text-[11px] text-indigo-600/80 dark:text-indigo-400 font-normal">Generate e-Invoice IRN only</div>
+                    <div className="text-xs text-indigo-600/80 dark:text-indigo-400 font-normal">Generate e-Invoice IRN only</div>
                   </div>
                 </Button>
 
@@ -2447,7 +2450,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                   )}
                   <div>
                     <div className="font-medium text-xs">Generate IRN and E-Way Bill</div>
-                    <div className="text-[11px] text-emerald-100 font-normal">Generate e-Invoice IRN &amp; E-Way Bill simultaneously</div>
+                    <div className="text-xs text-emerald-100 font-normal">Generate e-Invoice IRN &amp; E-Way Bill simultaneously</div>
                   </div>
                 </Button>
               </div>
@@ -2518,7 +2521,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
           </div>
 
           <DialogFooter className="inv-no-print items-center border-t px-5 py-3">
-            <span className="mr-auto text-[11px] text-muted-foreground">
+            <span className="mr-auto text-xs text-muted-foreground">
               Draft only - nothing is saved and no number is used until you raise it.
             </span>
             <Button variant="outline" size="sm" onClick={() => window.print()}>
@@ -2547,11 +2550,11 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
             </p>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label className="text-xs">Dispatched Weight</Label>
+                <FieldCaption className="text-xs">Dispatched Weight</FieldCaption>
                 <div className="text-sm font-semibold">{deliverDispatch ? toTonnes(deliverDispatch.dispatch.weightKg).toFixed(2) : 0} tonnes</div>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Invoice Rate</Label>
+                <FieldCaption className="text-xs">Invoice Rate</FieldCaption>
                 <div className="text-sm font-medium">
                   {deliverDispatch ? rupees(deliverDispatch.order.ratePerKg) : 0}/kg
                   {deliverDispatch && (deliverDispatch.order.gstExempt || Number(deliverDispatch.dispatch.gstAmount) === 0
@@ -2561,22 +2564,22 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Delivered date</Label>
-              <Input
+              <Label htmlFor={`${fieldId}-delivered-date`} className="text-xs">Delivered date</Label>
+              <Input id={`${fieldId}-delivered-date`}
                 type="date"
                 value={deliverDate}
                 min={deliverDispatch ? new Date(deliverDispatch.dispatch.dispatchDate).toISOString().slice(0, 10) : undefined}
                 max={new Date().toISOString().slice(0, 10)}
                 onChange={(e) => setDeliverDate(e.target.value)}
               />
-              <p className="text-[11px] text-muted-foreground">The date the buyer received it. Payment due date counts from here.</p>
+              <p className="text-xs text-muted-foreground">The date the buyer received it. Payment due date counts from here.</p>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Buyer's Kata Weight (tonnes)</Label>
-              <Input type="number" step="0.001" value={buyerKataTonnes} onChange={(e) => setBuyerKataTonnes(e.target.value)} />
+              <Label htmlFor={`${fieldId}-buyer-s-kata-weight-tonnes`} className="text-xs">Buyer's Kata Weight (tonnes)</Label>
+              <Input id={`${fieldId}-buyer-s-kata-weight-tonnes`} type="number" step="0.001" value={buyerKataTonnes} onChange={(e) => setBuyerKataTonnes(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Buyer's Kata Slip (optional)</Label>
+              <FieldCaption className="text-xs">Buyer's Kata Slip (optional)</FieldCaption>
               <label className="flex items-center gap-2 cursor-pointer rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground hover:bg-accent">
                 <Upload className="h-3.5 w-3.5" /> {deliverKataFile ? deliverKataFile.name.slice(0, 25) : 'Drop kata slip'}
                 <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) setDeliverKataFile(f); }} />
@@ -2626,18 +2629,18 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
 
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <Label className="text-xs">Transport Mode *</Label>
-                <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={transMode} onChange={(e) => setTransMode(e.target.value)}>
+                <Label htmlFor={`${fieldId}-transport-mode`} className="text-xs">Transport Mode *</Label>
+                <NativeSelect id={`${fieldId}-transport-mode`} className="h-10 w-full" value={transMode} onChange={(e) => setTransMode(e.target.value)}>
                   <option value="1">Road</option>
                   <option value="2">Rail</option>
                   <option value="3">Air</option>
                   <option value="4">Ship</option>
-                </select>
+                </NativeSelect>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Distance (km)</Label>
-                <Input type="number" min="1" max="4000" value={transDistance} onChange={(e) => setTransDistance(e.target.value)} placeholder={distanceHint === 'loading' ? 'calculating…' : distanceHint === 'none' ? 'e.g. 250' : `auto: ${distanceHint.distance} km`} />
-                <p className="text-[11px] text-muted-foreground">
+                <Label htmlFor={`${fieldId}-distance-km`} className="text-xs">Distance (km)</Label>
+                <Input id={`${fieldId}-distance-km`} type="number" min="1" max="4000" value={transDistance} onChange={(e) => setTransDistance(e.target.value)} placeholder={distanceHint === 'loading' ? 'calculating…' : distanceHint === 'none' ? 'e.g. 250' : `auto: ${distanceHint.distance} km`} />
+                <p className="text-xs text-muted-foreground">
                   {distanceHint === 'none'
                     ? "Couldn't be calculated automatically - enter the distance in km."
                     : 'Leave blank to use the calculated distance.'}
@@ -2647,45 +2650,45 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
               {transMode === '1' ? (
                 <>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Vehicle Number *</Label>
-                    <Input value={ewbVehicleNo} onChange={(e) => setEwbVehicleNo(e.target.value)} placeholder="e.g. AP03XX1234" />
+                    <Label htmlFor={`${fieldId}-vehicle-number`} className="text-xs">Vehicle Number *</Label>
+                    <Input id={`${fieldId}-vehicle-number`} value={ewbVehicleNo} onChange={(e) => setEwbVehicleNo(e.target.value)} placeholder="e.g. AP03XX1234" />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Vehicle Type *</Label>
-                    <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={vehicleType} onChange={(e) => setVehicleType(e.target.value)}>
+                    <Label htmlFor={`${fieldId}-vehicle-type`} className="text-xs">Vehicle Type *</Label>
+                    <NativeSelect id={`${fieldId}-vehicle-type`} className="h-10 w-full" value={vehicleType} onChange={(e) => setVehicleType(e.target.value)}>
                       <option value="R">Regular</option>
                       <option value="O">Over Dimensional Cargo</option>
-                    </select>
+                    </NativeSelect>
                   </div>
                 </>
               ) : (
                 <>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Transport Document No *</Label>
-                    <Input value={transDocNo} onChange={(e) => setTransDocNo(e.target.value)} placeholder="LR / RR / Airway bill no" />
+                    <Label htmlFor={`${fieldId}-transport-document-no`} className="text-xs">Transport Document No *</Label>
+                    <Input id={`${fieldId}-transport-document-no`} value={transDocNo} onChange={(e) => setTransDocNo(e.target.value)} placeholder="LR / RR / Airway bill no" />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Transport Document Date *</Label>
-                    <Input type="date" value={transDocDt} onChange={(e) => setTransDocDt(e.target.value)} />
+                    <Label htmlFor={`${fieldId}-transport-document-date`} className="text-xs">Transport Document Date *</Label>
+                    <Input id={`${fieldId}-transport-document-date`} type="date" value={transDocDt} onChange={(e) => setTransDocDt(e.target.value)} />
                   </div>
                 </>
               )}
 
               <div className="space-y-1.5">
-                <Label className="text-xs">Transporter GSTIN/ID (optional)</Label>
-                <Input
+                <Label htmlFor={`${fieldId}-transporter-gstin-id-optiona`} className="text-xs">Transporter GSTIN/ID (optional)</Label>
+                <Input id={`${fieldId}-transporter-gstin-id-optiona`}
                   value={transporterId}
                   onChange={(e) => setTransporterId(e.target.value.toUpperCase())}
                   placeholder="e.g. 27AAAAA1111A1Z1"
                   className={transporterIdInvalid ? 'border-destructive' : undefined}
                 />
                 {transporterIdInvalid && (
-                  <p className="text-[11px] text-destructive">Must be a valid 15-character GSTIN, or leave blank.</p>
+                  <p className="text-xs text-destructive">Must be a valid 15-character GSTIN, or leave blank.</p>
                 )}
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Transporter Name (optional)</Label>
-                <Input value={transporterName} onChange={(e) => setTransporterName(e.target.value)} placeholder="Surya Roadlines" />
+                <Label htmlFor={`${fieldId}-transporter-name-optional`} className="text-xs">Transporter Name (optional)</Label>
+                <Input id={`${fieldId}-transporter-name-optional`} value={transporterName} onChange={(e) => setTransporterName(e.target.value)} placeholder="Surya Roadlines" />
               </div>
             </div>
 
@@ -2768,9 +2771,9 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                 )}
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Cancellation Reason Code</Label>
-                  <select
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  <Label htmlFor={`${fieldId}-cancellation-reason-code`} className="text-xs">Cancellation Reason Code</Label>
+                  <NativeSelect id={`${fieldId}-cancellation-reason-code`}
+                    className="h-10 w-full"
                     value={cancelReason}
                     onChange={(e) => setCancelReason(e.target.value)}
                   >
@@ -2789,16 +2792,16 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                         <option value="4">4 - Others</option>
                       </>
                     )}
-                  </select>
+                  </NativeSelect>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Cancellation Remarks</Label>
-                  <textarea
+                  <Label htmlFor={`${fieldId}-cancellation-remarks`} className="text-xs">Cancellation Remarks</Label>
+                  <Textarea id={`${fieldId}-cancellation-remarks`}
                     value={cancelRemarks}
                     onChange={(e) => setCancelRemarks(e.target.value)}
                     rows={2}
-                    className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="w-full"
                     placeholder="Explain the reason for cancellation..."
                   />
                 </div>
@@ -2850,8 +2853,8 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
               Update the lorry number on active E-Way Bill <strong>#{updateVehTarget?.dispatch.ewbNumber}</strong> on the government portal without cancelling the bill.
             </p>
             <div className="space-y-1.5">
-              <Label className="text-xs">New Vehicle Number *</Label>
-              <Input
+              <Label htmlFor={`${fieldId}-new-vehicle-number`} className="text-xs">New Vehicle Number *</Label>
+              <Input id={`${fieldId}-new-vehicle-number`}
                 value={newVehicleNo}
                 onChange={(e) => setNewVehicleNo(e.target.value.toUpperCase())}
                 placeholder="e.g. AP04TT1234"
@@ -2859,18 +2862,18 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">From Place *</Label>
-                <Input value={vehFromPlace} onChange={(e) => setVehFromPlace(e.target.value)} placeholder="Town name" />
+                <Label htmlFor={`${fieldId}-from-place`} className="text-xs">From Place *</Label>
+                <Input id={`${fieldId}-from-place`} value={vehFromPlace} onChange={(e) => setVehFromPlace(e.target.value)} placeholder="Town name" />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">From State Code *</Label>
-                <Input type="number" value={vehFromState} onChange={(e) => setVehFromState(Number(e.target.value))} />
+                <Label htmlFor={`${fieldId}-from-state-code`} className="text-xs">From State Code *</Label>
+                <Input id={`${fieldId}-from-state-code`} type="number" value={vehFromState} onChange={(e) => setVehFromState(Number(e.target.value))} />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Reason for Vehicle Change</Label>
-              <select
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              <Label htmlFor={`${fieldId}-reason-for-vehicle-change`} className="text-xs">Reason for Vehicle Change</Label>
+              <NativeSelect id={`${fieldId}-reason-for-vehicle-change`}
+                className="h-10 w-full"
                 value={vehReasonCode}
                 onChange={(e) => setVehReasonCode(e.target.value)}
               >
@@ -2878,11 +2881,11 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                 <option value="2">2 - Due to Transshipment</option>
                 <option value="3">3 - Others</option>
                 <option value="4">4 - First Time Part-B</option>
-              </select>
+              </NativeSelect>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Reason Remarks</Label>
-              <Input
+              <Label htmlFor={`${fieldId}-reason-remarks`} className="text-xs">Reason Remarks</Label>
+              <Input id={`${fieldId}-reason-remarks`}
                 value={vehReasonRem}
                 onChange={(e) => setVehReasonRem(e.target.value)}
                 placeholder="e.g. Lorry punctured / engine problem"
@@ -2914,12 +2917,12 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
             </p>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">Current Vehicle No</Label>
-                <Input value={extendValTarget?.dispatch.vehicleNumber || ''} disabled className="bg-muted/50" />
+                <Label htmlFor={`${fieldId}-current-vehicle-no`} className="text-xs">Current Vehicle No</Label>
+                <Input id={`${fieldId}-current-vehicle-no`} value={extendValTarget?.dispatch.vehicleNumber || ''} disabled className="bg-muted/50" />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Remaining Distance (KM) *</Label>
-                <Input
+                <Label htmlFor={`${fieldId}-remaining-distance-km`} className="text-xs">Remaining Distance (KM) *</Label>
+                <Input id={`${fieldId}-remaining-distance-km`}
                   type="number"
                   min="1"
                   max="4000"
@@ -2930,18 +2933,18 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5 col-span-2">
-                <Label className="text-xs">Current Location (Town) *</Label>
-                <Input value={extFromPlace} onChange={(e) => setExtFromPlace(e.target.value)} placeholder="Town name" />
+                <Label htmlFor={`${fieldId}-current-location-town`} className="text-xs">Current Location (Town) *</Label>
+                <Input id={`${fieldId}-current-location-town`} value={extFromPlace} onChange={(e) => setExtFromPlace(e.target.value)} placeholder="Town name" />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">PIN Code *</Label>
-                <Input type="number" value={extFromPincode} onChange={(e) => setExtFromPincode(Number(e.target.value))} />
+                <Label htmlFor={`${fieldId}-pin-code`} className="text-xs">PIN Code *</Label>
+                <Input id={`${fieldId}-pin-code`} type="number" value={extFromPincode} onChange={(e) => setExtFromPincode(Number(e.target.value))} />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Extension Reason</Label>
-              <select
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              <Label htmlFor={`${fieldId}-extension-reason`} className="text-xs">Extension Reason</Label>
+              <NativeSelect id={`${fieldId}-extension-reason`}
+                className="h-10 w-full"
                 value={extRsnCode}
                 onChange={(e) => setExtRsnCode(Number(e.target.value))}
               >
@@ -2950,11 +2953,11 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                 <option value={3}>3 - Transshipment Delay</option>
                 <option value={4}>4 - Accident / Mechanical Trouble</option>
                 <option value={5}>5 - Others</option>
-              </select>
+              </NativeSelect>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Extension Remarks</Label>
-              <Input
+              <Label htmlFor={`${fieldId}-extension-remarks`} className="text-xs">Extension Remarks</Label>
+              <Input id={`${fieldId}-extension-remarks`}
                 value={extRemarks}
                 onChange={(e) => setExtRemarks(e.target.value)}
                 placeholder="e.g. Highway traffic jam / tyre replacement"
@@ -3027,26 +3030,26 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <Label>Payment Date</Label>
-                    <Input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+                    <Label htmlFor={`${fieldId}-payment-date`}>Payment Date</Label>
+                    <Input id={`${fieldId}-payment-date`} type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Amount Received</Label>
+                    <Label htmlFor={`${fieldId}-amount-received`}>Amount Received</Label>
                     <div className="relative">
                       <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">₹</div>
-                      <Input type="number" step="0.01" className="pl-7" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
+                      <Input id={`${fieldId}-amount-received`} type="number" step="0.01" className="pl-7" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
                     </div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <Label>Shortage Deduction</Label>
+                    <Label htmlFor={`${fieldId}-shortage-deduction`}>Shortage Deduction</Label>
                     <div className="relative">
                       <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">₹</div>
-                      <Input type="number" step="0.01" className="pl-7" value={payShortage} onChange={(e) => handlePayShortageChange(e.target.value)} placeholder="0" />
+                      <Input id={`${fieldId}-shortage-deduction`} type="number" step="0.01" className="pl-7" value={payShortage} onChange={(e) => handlePayShortageChange(e.target.value)} placeholder="0" />
                     </div>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {o.gstExempt
                         ? "Goods value of the buyer's shortage/kata claim (GST exempt)."
                         : "Goods value of the buyer's shortage/kata claim. 5% GST is added on top."}
@@ -3066,7 +3069,7 @@ export default function SalesProduct({ product, hideHeader }: { product: SalePro
                       <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">₹</div>
                       <Input type="number" step="0.01" className="pl-7" value={payTds} disabled={!payTdsEnabled} onChange={(e) => setPayTds(e.target.value)} placeholder="0" />
                     </div>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {o.gstExempt
                         ? "0.1% of sale value. Tick to auto-calculate."
                         : "0.1% of sale value (excluding GST). Tick to auto-calculate."}
@@ -3119,17 +3122,17 @@ export function PappuMarginPanel({ margin }: { margin: PappuMargin }) {
             {isProfit ? <TrendingUp className="h-5 w-5" /> : <TrendingDown className="h-5 w-5" />}
           </div>
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{isProfit ? 'Profit' : 'Loss'} · this order</div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{isProfit ? 'Profit' : 'Loss'} · this order</div>
             <div className={cn('font-mono text-xl font-extrabold leading-tight tabular-nums', pnlText)}>{isProfit ? '+' : ''}{rupees(margin.margin)}</div>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <div className="rounded-lg border border-border/60 bg-background/70 px-3 py-1.5 text-center">
-            <div className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Margin</div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Margin</div>
             <div className={cn('font-mono text-sm font-bold tabular-nums', pnlText)}>{margin.marginPct}%</div>
           </div>
           <div className="rounded-lg border border-border/60 bg-background/70 px-3 py-1.5 text-center">
-            <div className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Per kg</div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Per kg</div>
             <div className={cn('font-mono text-sm font-bold tabular-nums', pnlText)}>{rupees(margin.marginPerKg)}</div>
           </div>
         </div>
@@ -3138,8 +3141,8 @@ export function PappuMarginPanel({ margin }: { margin: PappuMargin }) {
       {/* Composition bar */}
       <div className="px-4 pt-4">
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Where the revenue goes</span>
-          <span className="font-mono text-[11px] font-semibold tabular-nums text-foreground/70">{rupees(margin.revenue)} revenue</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Where the revenue goes</span>
+          <span className="font-mono text-xs font-semibold tabular-nums text-foreground/70">{rupees(margin.revenue)} revenue</span>
         </div>
         <div className="flex h-3.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
           {segments.map((s) => (
@@ -3150,8 +3153,8 @@ export function PappuMarginPanel({ margin }: { margin: PappuMargin }) {
           {segments.map((s) => (
             <div key={s.key} className="flex items-center gap-1.5">
               <span className={cn('h-2 w-2 rounded-full', s.color)} />
-              <span className="text-[10px] font-medium text-muted-foreground">{s.label}</span>
-              <span className="font-mono text-[10px] font-semibold tabular-nums text-foreground/80">{rupees(s.value)}</span>
+              <span className="text-xs font-medium text-muted-foreground">{s.label}</span>
+              <span className="font-mono text-xs font-semibold tabular-nums text-foreground/80">{rupees(s.value)}</span>
             </div>
           ))}
         </div>
@@ -3169,10 +3172,10 @@ export function PappuMarginPanel({ margin }: { margin: PappuMargin }) {
       {/* Date-aware seed allocation */}
       {margin.seedBands.length > 0 && (
         <div className="border-t border-border/60 bg-muted/30 px-4 py-3">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Black seed allocated · date-aware (dearest available at sale date)</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Black seed allocated · date-aware (dearest available at sale date)</span>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {margin.seedBands.map((b, i) => (
-              <span key={i} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/70 bg-amber-50 px-2.5 py-1 font-mono text-[10px] text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+              <span key={`${b.price}-${i}`} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/70 bg-amber-50 px-2.5 py-1 font-mono text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
                 <span className="font-semibold">{toTonnes(b.seedKg).toFixed(2)}t</span>
                 <span className="opacity-60">@</span>
                 {rupees(b.price)}/kg
@@ -3191,9 +3194,9 @@ function PnlTile({ accent, label, value, sub, emphasis, valueClass }: { accent: 
     <div className={cn('relative overflow-hidden rounded-xl border p-3', emphasis ? 'border-border bg-background shadow-sm' : 'border-border/60 bg-background/60')}>
       <span className={cn('absolute inset-y-0 left-0 w-1', accent)} />
       <div className="pl-1.5">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
         <div className={cn('mt-1 font-mono text-sm font-bold tabular-nums', valueClass)}>{value}</div>
-        {sub && <div className="mt-0.5 font-mono text-[10px] text-muted-foreground/80">{sub}</div>}
+        {sub && <div className="mt-0.5 font-mono text-xs text-muted-foreground">{sub}</div>}
       </div>
     </div>
   );
@@ -3203,7 +3206,7 @@ function PnlTile({ accent, label, value, sub, emphasis, valueClass }: { accent: 
 function Figure({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
   return (
     <div className="text-right">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={cn('mt-0.5 font-mono text-sm font-semibold tabular-nums', valueClass)}>{value}</div>
     </div>
   );

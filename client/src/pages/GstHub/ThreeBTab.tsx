@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Explainer } from './GstHubTabs';
 import { periodLabel, recentPeriods } from './types';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /** GST Hub shows whole rupees: paise add noise to tax figures read at a glance. */
 const rupees = (v: number | string) => rupeesRaw(Math.round(Number(v) || 0));
@@ -65,6 +66,12 @@ type ThreeB = {
     manual: { interState: number; intraState: number; note: string | null; updatedBy: string | null; updatedAt: string } | null;
     interState: number;
     intraState: number;
+  };
+  /** Table 4(B)(1): 2B bills tagged Blocked 17(5), already left out of the credit. */
+  table4b1?: {
+    blocked: Heads;
+    total: number;
+    rows: { supplierGstin: string; supplierName: string | null; invoiceNumber: string; invoiceDate: string; gst: number; note: string | null }[];
   };
   warnings: string[];
   history: { period: string; liability: number; itc: number; itcFrom: '2B' | 'BOOKS'; cash: number; carriedOut: number }[];
@@ -150,11 +157,11 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
           <label htmlFor="r3b-period" className="text-sm font-medium">Return month</label>
-          <select id="r3b-period" value={period} onChange={(e) => setPeriod(e.target.value)} className="block h-9 rounded-md border bg-background px-3 text-sm">
+          <NativeSelect id="r3b-period" value={period} onChange={(e) => setPeriod(e.target.value)} className="block h-9">
             {recentPeriods(9).map((p) => (
               <option key={p} value={p}>{periodLabel(p)}</option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <Button variant="outline" onClick={() => pull3b.mutate()} disabled={pull3b.isPending || !data.session.active}>
           <RefreshCw className={`h-4 w-4 ${pull3b.isPending ? 'animate-spin' : ''}`} /> Portal 3B figures (~2 credits)
@@ -164,7 +171,7 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
         </Button>
         {!data.session.active && (
           <span className="text-sm text-muted-foreground">
-            Portal buttons need a login: <button className="text-primary hover:underline" onClick={goSettings}>Login & Settings</button>.
+            Portal buttons need a login: <Button variant="link" size="inline" onClick={goSettings}>Login & Settings</Button>.
           </span>
         )}
       </div>
@@ -235,6 +242,10 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
         <PrecheckCard pc={pc} />
       </div>
 
+      {!data.filed && <HowToPayCard data={data} />}
+
+      {data.table4b1 && data.table4b1.rows.length > 0 && <Table4B1Card t={data.table4b1} />}
+
       {data.table5 && <Table5Card key={period} t5={data.table5} period={period} />}
 
       <ApprovalCard data={data} period={period} />
@@ -242,6 +253,76 @@ export function ThreeBTab({ goSettings }: { goSettings: () => void }) {
       {(pc.salesBehind.length > 0 || pc.billsBehind.length > 0 || pc.unbookedBehind.length > 0) && <BehindCard pc={pc} />}
 
       <HistoryCard data={data} />
+    </div>
+  );
+}
+
+function HowToPayCard({ data }: { data: ThreeB }) {
+  const f = data.forecast;
+  const due = new Date(data.due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const steps: React.ReactNode[] = [
+    <>On <b>gst.gov.in</b> open <b>Returns Dashboard → {periodLabel(data.period)} → GSTR-3B → Prepare online</b>. Check table 3.1 (sales tax) and table 4 (credit) against this page.</>,
+    ...(data.table4b1 && data.table4b1.total > 0
+      ? [<>In table <b>4(B)(1)</b> enter the blocked credit below ({rupees(data.table4b1.total)}), so 4(C) net credit matches "Credit this month" here.</>]
+      : []),
+    <>Click <b>Save GSTR-3B</b>, then <b>Proceed to payment</b>. The portal shows the cash still due per head.</>,
+    f.depositTotal > 0 ? (
+      <>Click <b>Create challan</b> (PMT-06): IGST {rupees(f.deposit.igst)} · CGST {rupees(f.deposit.cgst)} · SGST {rupees(f.deposit.sgst)} (total {rupees(f.depositTotal)}). Pay by <b>net banking</b> (instant) or UPI / card. NEFT/RTGS from the bank takes a day to reach the cash ledger, so do that before the {due}.</>
+    ) : (
+      <>No cash to deposit: the credit covers the tax.</>
+    ),
+    <>Back on the return, click <b>Make payment / Post credit to ledger</b>: the portal uses the credit and cash in the legal order shown above.</>,
+    <>File with <b>DSC or EVC (OTP)</b>, by the <b>{due}</b>. Then press <b>Check on the portal</b> above so this month shows as filed.</>,
+  ];
+  return (
+    <div className="glass rounded-2xl space-y-3 p-5">
+      <h3 className="flex items-center gap-2 font-semibold"><Wallet className="h-4 w-4" /> How to pay and file this 3B</h3>
+      <ol className="space-y-2 text-sm">
+        {steps.map((st, i) => (
+          <li key={i} className="flex gap-2">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{i + 1}</span>
+            <span>{st}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-muted-foreground">
+        Paying only clears the tax once the return is filed. Cash left in the ledger after filing stays there for next month (or claim a refund in PMT-09 / RFD-01).
+      </p>
+    </div>
+  );
+}
+
+function Table4B1Card({ t }: { t: NonNullable<ThreeB['table4b1']> }) {
+  return (
+    <div className="glass rounded-2xl space-y-3 p-5">
+      <h3 className="flex items-center gap-2 font-semibold"><XCircle className="h-4 w-4 text-rose-600" /> Blocked credit: table 4(B)(1) · {rupees(t.total)}</h3>
+      <p className="text-sm text-muted-foreground">
+        These 2B bills are tagged <b>Blocked 17(5)</b>. They are already left out of "Credit this month" above. The portal still puts them in 4(A), so
+        type these amounts in <b>4(B)(1)</b>: IGST {rupees(t.blocked.igst)} · CGST {rupees(t.blocked.cgst)} · SGST {rupees(t.blocked.sgst)}.
+      </p>
+      <div className="glass rounded-2xl overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Supplier</TableHead>
+              <TableHead>Invoice</TableHead>
+              <TableHead className="text-right">GST</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {t.rows.map((r) => (
+              <TableRow key={`${r.supplierGstin}-${r.invoiceNumber}`}>
+                <TableCell>
+                  <div className="font-medium">{r.supplierName || '-'}</div>
+                  <div className="font-mono text-xs text-muted-foreground">{r.supplierGstin}</div>
+                </TableCell>
+                <TableCell>{r.invoiceNumber} · {shortDate(r.invoiceDate)}</TableCell>
+                <TableCell className="text-right whitespace-nowrap font-semibold">{rupees(r.gst)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 }

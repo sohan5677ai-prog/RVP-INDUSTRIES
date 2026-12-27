@@ -10,6 +10,7 @@ import { kg, rupees } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
 import { ChartCard } from '@/components/ChartCard';
 import type { ProfitLoss, POStatus, SaleStatus } from '@/lib/types';
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 
 // ── Shared types (also imported by Dashboard) ────────────────────────
 export interface Summary {
@@ -131,12 +132,12 @@ const HUSK_INCOME_ROWS: { key: keyof HuskIncome; label: string }[] = [
 const C = {
   amber: 'var(--primary)',
   forest: 'var(--forest)',
-  gold: 'var(--warning)',
+  gold: 'var(--chart-gold)',
   brick: 'var(--destructive)',
   grid: 'var(--border)',
   axis: 'var(--muted-foreground)',
 };
-const PIE_COLORS = ['var(--primary)', 'var(--forest)', 'var(--warning)', 'var(--destructive)'];
+const PIE_COLORS = ['var(--primary)', 'var(--forest)', 'var(--chart-gold)', 'var(--destructive)'];
 
 const inrCompact = (n: number) =>
   '₹' + new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(n || 0);
@@ -160,7 +161,7 @@ function ChartTip({ active, payload, label, fmt }: any) {
   );
 }
 
-const axisTick = { fill: C.axis, fontSize: 11 };
+const axisTick = { fill: C.axis, fontSize: 12 };
 
 interface Props {
   data: Summary;
@@ -229,7 +230,7 @@ export default function DashboardCharts({ data, pnl, metrics, huskPnl }: Props) 
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke={C.grid} vertical={false} />
               <XAxis dataKey="label" tick={axisTick} axisLine={false} tickLine={false} />
-              <YAxis tick={axisTick} axisLine={false} tickLine={false} width={48} tickFormatter={inrCompact} />
+              <YAxis tick={axisTick} axisLine={false} tickLine={false} width={60} tickFormatter={inrCompact} />
               <Tooltip content={<ChartTip fmt={rupees} />} cursor={{ stroke: C.amber, strokeOpacity: 0.3 }} />
               <Area type="monotone" dataKey="spend" name="Spend" stroke={C.amber} strokeWidth={2.5} fill="url(#gSpend)" dot={{ r: 2.5, fill: C.amber }} activeDot={{ r: 4 }} />
             </AreaChart>
@@ -285,18 +286,18 @@ export default function DashboardCharts({ data, pnl, metrics, huskPnl }: Props) 
 
         <ChartCard title="Profitability" subtitle="Pappu P/L ± the husk pool" icon={TrendingUp}>
           <div className="px-3 pt-1">
-            <div className="text-[11px] text-muted-foreground">Net profit</div>
+            <div className="text-xs text-muted-foreground">Net profit</div>
             <div className={`font-mono text-3xl font-medium tracking-tight tabular-nums mt-0.5 ${netProfit >= 0 ? 'text-forest' : 'text-destructive'}`}>
               {rupees(netProfit)}
             </div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">
+            <div className="text-xs text-muted-foreground mt-0.5">
               Pool {poolNet >= 0 ? 'surplus' : 'deficit'} {rupees(Math.abs(poolNet))}
             </div>
           </div>
           <ResponsiveContainer width="100%" height={140}>
             <BarChart data={profitData} layout="vertical" margin={{ top: 8, right: 12, left: 8, bottom: 0 }}>
               <XAxis type="number" hide tickFormatter={inrCompact} />
-              <YAxis type="category" dataKey="name" tick={axisTick} axisLine={false} tickLine={false} width={76} />
+              <YAxis type="category" dataKey="name" tick={axisTick} axisLine={false} tickLine={false} width={92} />
               <Tooltip content={<ChartTip fmt={rupees} />} cursor={{ fill: C.amber, fillOpacity: 0.06 }} />
               <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={26}>
                 {profitData.map((d, i) => <Cell key={i} fill={d.fill} />)}
@@ -312,19 +313,19 @@ export default function DashboardCharts({ data, pnl, metrics, huskPnl }: Props) 
           <div className="grid md:grid-cols-3 gap-8 p-3">
             <div className="space-y-6">
               <div>
-                <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Pooled Byproduct Sales (Husk + T-Waste + TPS)</div>
+                <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Pooled Byproduct Sales (Husk + T-Waste + TPS)</div>
                 <div className="text-3xl font-bold tracking-tight text-forest">{rupees(huskPnl?.revenue ?? 0)}</div>
               </div>
               <div>
-                <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Net Recovery</div>
+                <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Net Recovery</div>
                 <div className={`text-2xl font-bold tracking-tight ${(huskPnl?.netRecovery ?? 0) >= 0 ? 'text-forest' : 'text-destructive'}`}>
                   {rupees(huskPnl?.netRecovery ?? 0)}
                 </div>
-                <div className="text-[10px] text-muted-foreground mt-1">Byproduct sales + other income − pooled expenses</div>
+                <div className="text-xs text-muted-foreground mt-1">Byproduct sales + other income − pooled expenses</div>
               </div>
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Other Income Streams</span>
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Other Income Streams</span>
                   <span className="font-mono text-xs text-muted-foreground">{rupees(huskPnl?.totalIncomeAdd ?? 0)} total</span>
                 </div>
                 <div className="space-y-3">
@@ -342,7 +343,7 @@ export default function DashboardCharts({ data, pnl, metrics, huskPnl }: Props) 
 
             <div className="md:col-span-2">
               <div className="flex items-center justify-between mb-4">
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Pooled Operational Expenses</span>
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Pooled Operational Expenses</span>
                 <span className="font-mono text-xs text-muted-foreground">{rupees(huskPnl?.totalExpenses ?? 0)} total</span>
               </div>
               <div className="space-y-3">
@@ -378,10 +379,10 @@ export default function DashboardCharts({ data, pnl, metrics, huskPnl }: Props) 
 
         <ChartCard title="Weight reconciliation" subtitle="Billing vs party vs RVP kata" icon={Scale}>
           <ResponsiveContainer width="100%" height={210}>
-            <BarChart data={recon} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+            <BarChart data={recon} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={C.grid} vertical={false} />
-              <XAxis dataKey="name" tick={{ ...axisTick, fontSize: 10 }} axisLine={false} tickLine={false} interval={0} />
-              <YAxis tick={axisTick} axisLine={false} tickLine={false} width={36} tickFormatter={tCompact} />
+              <XAxis dataKey="name" tick={{ ...axisTick, fontSize: 12 }} axisLine={false} tickLine={false} interval={0} />
+              <YAxis tick={axisTick} axisLine={false} tickLine={false} width={52} tickFormatter={tCompact} />
               <Tooltip content={<ChartTip fmt={kg} />} cursor={{ fill: C.amber, fillOpacity: 0.06 }} />
               <Bar dataKey="value" name="Weight" radius={[6, 6, 0, 0]} maxBarSize={46}>
                 {recon.map((d, i) => <Cell key={i} fill={d.fill} />)}
@@ -394,34 +395,34 @@ export default function DashboardCharts({ data, pnl, metrics, huskPnl }: Props) 
       {/* Top Buyers by Volume */}
       <ChartCard title="Top buyers by volume" subtitle="Top 10 buyers by dispatched weight" icon={Users} iconClass="bg-blue-50 text-blue-600 dark:bg-blue-950/20">
         <div className="px-3 pb-1 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                <th className="text-left py-2 font-semibold">Buyer</th>
-                <th className="text-right py-2 font-semibold">Orders</th>
-                <th className="text-right py-2 font-semibold">Ordered</th>
-                <th className="text-right py-2 font-semibold">Dispatched</th>
-                <th className="text-right py-2 font-semibold">Remaining</th>
-                <th className="text-right py-2 font-semibold">Fulfilment</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="w-full text-sm">
+            <TableHeader>
+              <TableRow className="border-b border-border text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                <TableHead className="text-left py-2 font-semibold">Buyer</TableHead>
+                <TableHead className="text-right py-2 font-semibold">Orders</TableHead>
+                <TableHead className="text-right py-2 font-semibold">Ordered</TableHead>
+                <TableHead className="text-right py-2 font-semibold">Dispatched</TableHead>
+                <TableHead className="text-right py-2 font-semibold">Remaining</TableHead>
+                <TableHead className="text-right py-2 font-semibold">Fulfilment</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {topBuyersList.length === 0 ? (
-                <tr><td colSpan={6} className="text-center text-muted-foreground py-6">No verified sale records.</td></tr>
+                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-6">No verified sale records.</TableCell></TableRow>
               ) : topBuyersList.map((b) => (
-                <tr key={b.name} className="border-b border-border/60 last:border-0 hover:bg-accent/40 transition-colors">
-                  <td className="py-2.5 font-medium text-foreground">{b.name}</td>
-                  <td className="py-2.5 text-right font-mono tabular-nums">{b.count}</td>
-                  <td className="py-2.5 text-right font-mono tabular-nums">{kg(b.ordered)}</td>
-                  <td className="py-2.5 text-right font-mono tabular-nums text-forest">{kg(b.dispatched)}</td>
-                  <td className="py-2.5 text-right font-mono tabular-nums text-muted-foreground">{kg(b.remaining)}</td>
-                  <td className="py-2.5 text-right">
+                <TableRow key={b.name} className="border-b border-border/60 last:border-0 hover:bg-accent/40 transition-colors">
+                  <TableCell className="py-2.5 font-medium text-foreground">{b.name}</TableCell>
+                  <TableCell className="py-2.5 text-right font-mono tabular-nums">{b.count}</TableCell>
+                  <TableCell className="py-2.5 text-right font-mono tabular-nums">{kg(b.ordered)}</TableCell>
+                  <TableCell className="py-2.5 text-right font-mono tabular-nums text-forest">{kg(b.dispatched)}</TableCell>
+                  <TableCell className="py-2.5 text-right font-mono tabular-nums text-muted-foreground">{kg(b.remaining)}</TableCell>
+                  <TableCell className="py-2.5 text-right">
                     <Badge variant={b.fulfilPct >= 100 ? 'success' : 'secondary'}>{b.fulfilPct.toFixed(0)}%</Badge>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </ChartCard>
     </div>
@@ -446,9 +447,9 @@ function ExpenseBar({ label, value, max }: { label: string; value: number; max: 
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   return (
     <div>
-      <div className="flex justify-between items-center text-xs mb-1.5">
+      <div className="mb-1.5 flex items-baseline justify-between gap-3 text-xs">
         <span className="font-medium text-muted-foreground">{label}</span>
-        <span className="font-mono text-foreground font-medium">{rupees(value)}</span>
+        <span className="shrink-0 font-mono font-medium text-foreground">{rupees(value)}</span>
       </div>
       <div className="h-2 bg-muted/60 rounded-full overflow-hidden">
         <div className="h-full bg-rose-500 rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
@@ -461,9 +462,9 @@ function IncomeBar({ label, value, max }: { label: string; value: number; max: n
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   return (
     <div>
-      <div className="flex justify-between items-center text-xs mb-1.5">
+      <div className="mb-1.5 flex items-baseline justify-between gap-3 text-xs">
         <span className="font-medium text-muted-foreground">{label}</span>
-        <span className="font-mono text-foreground font-medium">{rupees(value)}</span>
+        <span className="shrink-0 font-mono font-medium text-foreground">{rupees(value)}</span>
       </div>
       <div className="h-2 bg-muted/60 rounded-full overflow-hidden">
         <div className="h-full bg-emerald-500 rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />

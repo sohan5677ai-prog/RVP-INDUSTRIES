@@ -21,7 +21,7 @@ export function ExpandPanel({ colSpan, children }: { colSpan: number; children: 
 /** Small uppercase caption above the card stack, e.g. "Lorries · 3". */
 export function PanelLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
       {children}
     </div>
   );
@@ -87,7 +87,7 @@ export function PanelDot() {
 export function Figure({ label, value, valueClass }: { label: string; value: React.ReactNode; valueClass?: string }) {
   return (
     <div className="text-right">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={cn('mt-0.5 font-mono text-sm font-semibold tabular-nums', valueClass)}>{value}</div>
     </div>
   );

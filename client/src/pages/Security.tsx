@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, getErrorMessage } from '@/lib/api';
+import { promptDialog } from '@/lib/confirm';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/PageHeader';
@@ -90,7 +91,7 @@ function Safeguard({
         <p className={`text-sm font-medium ${stale ? 'text-rose-600 dark:text-rose-400' : ''}`}>
           {describeAge(at)}
         </p>
-        {at && <p className="text-[11px] text-muted-foreground">{istDateTime(at)}</p>}
+        {at && <p className="text-xs text-muted-foreground">{istDateTime(at)}</p>}
       </div>
     </div>
   );
@@ -266,23 +267,23 @@ export default function Security() {
                       <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${s.cls}`} />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${s.badge}`}>
+                          <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${s.badge}`}>
                             {a.severity}
                           </span>
-                          <span className="font-mono text-[11px] text-muted-foreground">{a.rule}</span>
+                          <span className="font-mono text-xs text-muted-foreground">{a.rule}</span>
                           {a.occurrences > 1 && (
-                            <span className="text-[11px] text-muted-foreground">
+                            <span className="text-xs text-muted-foreground">
                               ×{a.occurrences} since {istDateTime(a.firstSeenAt)}
                             </span>
                           )}
                         </div>
                         <p className="mt-1 text-sm">{a.title}</p>
                         {a.detail && (
-                          <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">
+                          <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
                             {JSON.stringify(a.detail)}
                           </p>
                         )}
-                        <p className="mt-1 text-[11px] text-muted-foreground">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           last seen {istDateTime(a.lastSeenAt)}
                         </p>
                       </div>
@@ -291,8 +292,8 @@ export default function Security() {
                         variant="outline"
                         className="shrink-0"
                         disabled={acknowledge.isPending}
-                        onClick={() => {
-                          const note = window.prompt('Acknowledge — what did you find? (optional)');
+                        onClick={async () => {
+                          const note = await promptDialog({ title: 'Acknowledge this alert', label: 'What did you find? (optional)', multiline: true, confirmLabel: 'Acknowledge' });
                           if (note === null) return;
                           acknowledge.mutate({ id: a.id, note });
                         }}

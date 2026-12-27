@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/select';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
+import { confirmDialog } from '@/lib/confirm';
 
 const STORAGES = ['PGR COLD', 'Murugan', 'KNM Multi'] as const;
 
@@ -183,7 +184,7 @@ export default function StockTransferPage() {
         }
       />
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {STORAGES.map((loc) => (
           <div key={loc} className="rounded-lg border bg-card p-4">
             <div className="text-sm text-muted-foreground">{loc}</div>
@@ -240,11 +241,11 @@ export default function StockTransferPage() {
                 <TableCell className="text-right font-semibold">{rupees(t.movedValue)}</TableCell>
                 <TableCell className="text-right font-semibold text-emerald-600">{t.weightKg > 0 ? rupees(Number(t.movedValue) / t.weightKg) : '-'}</TableCell>
                 <TableCell className="text-right">
-                  <Button
+                  <Button aria-label="Reverse transfer"
                     variant="ghost"
                     size="icon"
-                    onClick={() => {
-                      if (confirm(`Reverse this transfer? ${t.weightKg} kg moves back to ${t.fromLocation}.`)) {
+                    onClick={async () => {
+                      if (await confirmDialog(`Reverse this transfer? ${t.weightKg} kg moves back to ${t.fromLocation}.`)) {
                         deleteMutation.mutate(t.id);
                       }
                     }}
@@ -263,9 +264,9 @@ export default function StockTransferPage() {
           <DialogHeader><DialogTitle>Record Stock Transfer</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>From storage</Label>
+              <Label htmlFor="stock-transfer-from-storage">From storage</Label>
               <Select value={fromLocation} onValueChange={setFromLocation}>
-                <SelectTrigger><SelectValue placeholder="Select storage" /></SelectTrigger>
+                <SelectTrigger id="stock-transfer-from-storage"><SelectValue placeholder="Select storage" /></SelectTrigger>
                 <SelectContent>
                   {STORAGES.map((loc) => (
                     <SelectItem key={loc} value={loc}>

@@ -1,9 +1,10 @@
+import { usePageTitle } from '@/lib/usePageTitle';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Printer, FileText, FileDown, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, getToken } from '@/lib/api';
+import { api, authFetch } from '@/lib/api';
 import type { SaleDispatch, CompanyProfile, ProductTaxInfo } from '@/lib/types';
 import { resolveProductHsn } from '@/lib/calc';
 import { Button } from '@/components/ui/button';
@@ -19,11 +20,8 @@ async function openOfficialEwbPdf(
 ) {
   setLoading(detailed ? 'detail' : 'std');
   try {
-    const base = import.meta.env.VITE_API_URL ?? '/api';
-    const token = getToken();
-    const res = await fetch(
-      `${base}/sale-dispatches/${dispatchId}/ewaybill/print-pdf${detailed ? '?detail=1' : ''}`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+    const res = await authFetch(
+      `/sale-dispatches/${dispatchId}/ewaybill/print-pdf${detailed ? '?detail=1' : ''}`,
     );
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
@@ -61,6 +59,7 @@ const PRODUCT_FALLBACK: Record<string, string> = {
 };
 
 export default function EWayBillView() {
+  usePageTitle('E-Way Bill');
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [pdfLoading, setPdfLoading] = useState<'std' | 'detail' | null>(null);

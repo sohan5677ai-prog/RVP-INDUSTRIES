@@ -70,7 +70,7 @@ export async function buildReportCard(inspectionId: string, opts: { draft: boole
   const row = await prisma.qualityInspection.findUnique({
     where: { id: inspectionId },
     include: {
-      party: { select: { name: true } },
+      party: { select: { name: true, phone: true } },
       purchaseOrder: { select: { poNumber: true } },
       media: {
         where: { uploaded: true, ...(opts.draft ? {} : { includeInReport: true }) },
@@ -90,28 +90,40 @@ export async function buildReportCard(inspectionId: string, opts: { draft: boole
   const picked: Array<(typeof row.media)[number]> = [];
   for (const m of sorted) if (picked.length < 4 && !picked.some((p) => p.slot === m.slot)) picked.push(m);
   for (const m of sorted) if (picked.length < 4 && !picked.includes(m)) picked.push(m);
-  // At most 3 photos are taken now, so a video's first frame fills the last
-  // tile rather than leaving it empty.
-  for (const m of row.media) if (picked.length < 4 && m.kind === 'VIDEO' && m.thumbPath) picked.push(m);
+  // Photos only: the videos go out as their own WhatsApp messages right after.
 
   const photos = (
     await Promise.all(picked.map(async (m) => {
-      // A video shows its thumbnail; a photo past retention only has its thumbnail left.
-      const path = m.kind === 'VIDEO' || m.purgedAt ? m.thumbPath : m.storagePath;
+      // Full-size photo for a sharp card; past retention only the thumbnail is left.
+      const path = m.purgedAt ? m.thumbPath : m.storagePath;
       const buffer = path ? await downloadObject(path) : null;
-      return buffer ? { buffer, label: m.kind === 'VIDEO' ? `Video: ${slotLabel(m.slot)}` : slotLabel(m.slot) } : null;
+      return buffer ? { buffer, label: slotLabel(m.slot) } : null;
     }))
   ).filter((p): p is { buffer: Buffer; label: string } => !!p);
+
+  const profile = await prisma.companyProfile.findUnique({
+    where: { id: 'default' },
+    select: { name: true, address: true, pincode: true, gstin: true, contact: true },
+  }).catch(() => null);
 
   const params = (await listParameters()).filter((p) => p.active);
   const ratings = row.ratings as Record<string, number>;
 
   const jpeg = await renderQualityCard({
-    companyName: await companyName(),
+    companyName: profile?.name || (await companyName()),
+    company: {
+      address: [profile?.address, profile?.pincode].filter(Boolean).join(' - ') || null,
+      gstin: profile?.gstin ?? null,
+      contact: profile?.contact ?? null,
+    },
     partyName: row.party.name,
+    partyPhone: row.party.phone,
     lorryNumber: row.lorryNumber,
     poNumber: row.purchaseOrder.poNumber,
-    dateLabel: `${formatIstDateTime(row.submittedAt ?? row.createdAt)} IST`,
+    dateLabel: formatIstDateTime(row.submittedAt ?? row.createdAt),
+    approvedLabel: !opts.draft && row.approvedAt ? formatIstDateTime(row.approvedAt) : null,
+    deductionKg: row.deductionKg,
+    deductionAmount: row.deductionAmount === null ? null : Number(row.deductionAmount),
     grade: row.grade,
     score: row.score,
     ratings: params.map((p) => ({ label: p.label, value: ratings[p.key] ?? null, higherIsBetter: p.higherIsBetter })),

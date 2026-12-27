@@ -21,6 +21,10 @@ import { PaginationBar } from '@/components/ui/pagination-bar';
 import { usePagedRows } from '@/lib/usePagedRows';
 import QualitySuppliers from './QualitySuppliers';
 import { BayQrDialog } from './QualityBayQr';
+import { confirmDialog, promptDialog } from '@/lib/confirm';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { Textarea } from '@/components/ui/textarea';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * Quality Inspections: black-seed lorries checked at unloading by the hamali
@@ -107,7 +111,7 @@ const STATUS_META: Record<Status, { label: string; variant: 'warning' | 'soft' |
 };
 
 const GRADE_CLS: Record<string, string> = {
-  A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-500 text-white', D: 'bg-red-600 text-white',
+  A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-600 text-white', D: 'bg-red-600 text-white',
 };
 
 /** Colour for a 0-100 % rating (higher is better), banded like the grade. */
@@ -273,10 +277,10 @@ export default function QualityInspections() {
                 <TableCell className="font-medium">
                   {r.lorryNumber}
                   {r.origin === 'FIRST_WEIGHT' && (
-                    <span className="ml-1.5 rounded bg-sky-100 px-1 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-950/40 dark:text-sky-300" title="Started automatically when the loaded lorry was weighed in">AUTO</span>
+                    <span className="ml-1.5 rounded bg-sky-100 px-1 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-950/40 dark:text-sky-300" title="Started automatically when the loaded lorry was weighed in">AUTO</span>
                   )}
                   {r.linkRenewals > 0 && (r.status === 'AWAITING_UPLOAD' || r.status === 'RESHOOT') && (
-                    <span className="ml-1 text-[10px] text-muted-foreground" title="Link re-sent automatically because nobody submitted in 24 h">↻{r.linkRenewals}</span>
+                    <span className="ml-1 text-xs text-muted-foreground" title="Link re-sent automatically because nobody submitted in 24 h">↻{r.linkRenewals}</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -380,22 +384,22 @@ function CreateDialog({ open, onOpenChange, options, onCreated }: {
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <Label>Purchase order</Label>
-            <Combobox options={poOptions} value={poId} onChange={pickPo} placeholder="Pick the PO" searchPlaceholder="Search PO or party" />
+            <Label htmlFor="quality-inspections-purchase-order">Purchase order</Label>
+            <Combobox id="quality-inspections-purchase-order" options={poOptions} value={poId} onChange={pickPo} placeholder="Pick the PO" searchPlaceholder="Search PO or party" />
           </div>
           <div className="space-y-1.5">
-            <Label>Lorry number</Label>
-            <Input value={lorry} onChange={(e) => { setLorry(e.target.value.toUpperCase()); setLorryAuto(false); }} placeholder="AP03 TX 1234" />
+            <Label htmlFor="quality-inspections-lorry-number">Lorry number</Label>
+            <Input id="quality-inspections-lorry-number" value={lorry} onChange={(e) => { setLorry(e.target.value.toUpperCase()); setLorryAuto(false); }} placeholder="AP03 TX 1234" />
             {poId && candidates.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {candidates.map((c) => {
                   const on = c.lorryNumber.replace(/\s+/g, '') === lorry.replace(/\s+/g, '');
                   return (
-                    <button key={c.lorryNumber} type="button"
+                    <ToggleChip key={c.lorryNumber}
                       onClick={() => { setLorry(c.lorryNumber); setLorryAuto(true); }}
-                      className={`rounded-full border px-2.5 py-0.5 text-xs ${on ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-border text-muted-foreground hover:bg-muted'}`}>
+                      active={on}>
                       {c.lorryNumber} <span className="opacity-70">· {LORRY_SOURCE_LABEL[c.source]}</span>
-                    </button>
+                    </ToggleChip>
                   );
                 })}
               </div>
@@ -677,20 +681,20 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                     const on = included.has(m.id);
                     return (
                       <div key={m.id} className={`group relative overflow-hidden rounded-lg border ${on ? 'ring-2 ring-emerald-500' : 'opacity-60'}`}>
-                        <button type="button" className="block aspect-square w-full bg-muted" onClick={() => setViewer(m)}>
+                        <button type="button" aria-label={`Open ${slotLabel(m.slot)}`} className="block aspect-square w-full bg-muted" onClick={() => setViewer(m)}>
                           {m.thumbUrl ? <img src={m.thumbUrl} alt={slotLabel(m.slot)} loading="lazy" className="h-full w-full object-cover" /> : <Video className="m-auto h-6 w-6 text-muted-foreground" />}
                         </button>
                         {m.kind === 'VIDEO' && (
-                          <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white">▶ {m.durationSec ? `${Math.round(m.durationSec)}s` : ''}</span>
+                          <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-xs text-white">▶ {m.durationSec ? `${Math.round(m.durationSec)}s` : ''}</span>
                         )}
                         {m.purged && (
-                          <span className="absolute bottom-6 left-1 rounded bg-amber-500/90 px-1 text-[10px] font-semibold text-white" title="Full-size file removed by auto-cleanup; thumbnail kept">thumb only</span>
+                          <span className="absolute bottom-6 left-1 rounded bg-amber-500/90 px-1 text-xs font-semibold text-white" title="Full-size file removed by auto-cleanup; thumbnail kept">thumb only</span>
                         )}
                         <label className="absolute right-1 top-1 flex h-6 w-6 cursor-pointer items-center justify-center rounded bg-white/90 shadow">
                           <input type="checkbox" checked={on} disabled={locked}
                             onChange={() => setIncluded((s) => { const x = new Set(s); if (x.has(m.id)) x.delete(m.id); else x.add(m.id); return x; })} />
                         </label>
-                        <div className="truncate bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground">{slotLabel(m.slot)}</div>
+                        <div className="truncate bg-background px-1.5 py-0.5 text-xs text-muted-foreground">{slotLabel(m.slot)}</div>
                       </div>
                     );
                   })}
@@ -766,30 +770,30 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
               <section className="space-y-3">
                 <h3 className="text-sm font-semibold">Damaged bags &amp; deduction</h3>
                 <div className="space-y-1">
-                  <Label className="text-xs">Bags with damage / holes</Label>
-                  <Input inputMode="numeric" disabled={locked} value={counts.damagedBags} className="w-32"
+                  <Label htmlFor="quality-inspections-bags-with-damage-holes" className="text-xs">Bags with damage / holes</Label>
+                  <Input id="quality-inspections-bags-with-damage-holes" inputMode="numeric" disabled={locked} value={counts.damagedBags} className="w-32"
                     onChange={(e) => setCounts((c) => ({ ...c, damagedBags: e.target.value.replace(/\D/g, '') }))} />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <Label className="text-xs">Deduction (kg)</Label>
-                    <Input inputMode="numeric" disabled={locked} value={deductionKg} onChange={(e) => setDeductionKg(e.target.value.replace(/\D/g, ''))} />
+                    <Label htmlFor="quality-inspections-deduction-kg" className="text-xs">Deduction (kg)</Label>
+                    <Input id="quality-inspections-deduction-kg" inputMode="numeric" disabled={locked} value={deductionKg} onChange={(e) => setDeductionKg(e.target.value.replace(/\D/g, ''))} />
                     {Number(deductionKg) > 0 && d.purchaseOrder.pricePerKg > 0 && (
-                      <button type="button" className="text-xs text-primary underline" disabled={locked}
+                      <Button type="button" variant="link" size="inline" className="text-xs" disabled={locked}
                         onClick={() => setDeductionAmount(String(Math.round(Number(deductionKg) * d.purchaseOrder.pricePerKg)))}>
                         Fill ₹ at PO rate (₹{d.purchaseOrder.pricePerKg}/kg)
-                      </button>
+                      </Button>
                     )}
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">Deduction (₹)</Label>
-                    <Input inputMode="decimal" disabled={locked} value={deductionAmount} onChange={(e) => setDeductionAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+                    <Label htmlFor="quality-inspections-deduction" className="text-xs">Deduction (₹)</Label>
+                    <Input id="quality-inspections-deduction" inputMode="decimal" disabled={locked} value={deductionAmount} onChange={(e) => setDeductionAmount(e.target.value.replace(/[^\d.]/g, ''))} />
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Owner remarks (shown to the party in phase 2)</Label>
-                  <textarea disabled={locked} value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={3}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+                  <Label htmlFor="quality-inspections-owner-remarks-shown-to-the-p" className="text-xs">Owner remarks (shown to the party in phase 2)</Label>
+                  <Textarea id="quality-inspections-owner-remarks-shown-to-the-p" disabled={locked} value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={3}
+                    className="w-full" />
                 </div>
                 <label className="flex items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-0.5" checked={d.keepMedia} disabled={keep.isPending} onChange={(e) => keep.mutate(e.target.checked)} />
@@ -816,15 +820,15 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
                     )}
                     {d.media.some((m) => m.kind === 'VIDEO' && !m.purged) && (
                       <Button size="sm" variant="outline" disabled={sendOwnerVideos.isPending || d.status === 'AWAITING_UPLOAD'}
-                        onClick={() => { if (window.confirm('Send the unloading video(s) to the owners on WhatsApp?')) sendOwnerVideos.mutate(); }}>
+                        onClick={async () => { if (await confirmDialog('Send the unloading video(s) to the owners on WhatsApp?')) sendOwnerVideos.mutate(); }}>
                         {sendOwnerVideos.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Video className="mr-1.5 h-4 w-4" />}
                         Send videos to owners
                       </Button>
                     )}
                     <Button size="sm" disabled={send.isPending || !(d.status === 'APPROVED' || d.status === 'SENT_TO_PARTY')}
-                      onClick={() => {
+                      onClick={async () => {
                         const again = d.status === 'SENT_TO_PARTY';
-                        if (window.confirm(`${again ? 'Send again' : 'Send'} the quality report to ${d.party.name}${d.party.phone ? ` (${d.party.phone})` : ''} on WhatsApp?${again ? ' The earlier gallery link will stop working.' : ''}`)) send.mutate();
+                        if (await confirmDialog(`${again ? 'Send again' : 'Send'} the quality report to ${d.party.name}${d.party.phone ? ` (${d.party.phone})` : ''} on WhatsApp?${again ? ' The earlier gallery link will stop working.' : ''}`)) send.mutate();
                       }}>
                       {send.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <WhatsAppIcon className="mr-1.5 h-4 w-4" />}
                       {d.status === 'SENT_TO_PARTY' ? 'Send again' : 'Send to party'}
@@ -846,8 +850,8 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
 
             {reason && (
               <div className="space-y-2 rounded-lg border p-3">
-                <Label>{reason.kind === 'reshoot' ? 'What should the team re-shoot?' : 'Why reject?'}</Label>
-                <Input autoFocus value={reason.text} onChange={(e) => setReason({ ...reason, text: e.target.value })}
+                <Label htmlFor="quality-inspections-field">{reason.kind === 'reshoot' ? 'What should the team re-shoot?' : 'Why reject?'}</Label>
+                <Input id="quality-inspections-field" autoFocus value={reason.text} onChange={(e) => setReason({ ...reason, text: e.target.value })}
                   placeholder={reason.kind === 'reshoot' ? 'e.g. Number plate is blurry, take close-up of torn bags' : 'e.g. Wrong lorry'} />
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" size="sm" onClick={() => setReason(null)}>Cancel</Button>
@@ -860,7 +864,7 @@ function DetailDialog({ id, onClose, onChanged, onLink }: {
 
             <DialogFooter className="flex-wrap gap-2 sm:justify-between">
               <Button variant="ghost" className="text-destructive" disabled={locked || del.isPending}
-                onClick={() => { if (window.confirm('Delete this inspection and all its photos/videos? This cannot be undone.')) del.mutate(); }}>
+                onClick={async () => { if (await confirmDialog('Delete this inspection and all its photos/videos? This cannot be undone.')) del.mutate(); }}>
                 <Trash2 className="mr-1.5 h-4 w-4" />Delete
               </Button>
               <div className="flex flex-wrap gap-2">
@@ -921,7 +925,7 @@ function ParametersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           </DialogDescription>
         </DialogHeader>
         <div className="max-h-[60vh] space-y-2 overflow-y-auto">
-          <div className="grid grid-cols-12 gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <div className="grid grid-cols-12 gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             <span className="col-span-3">English</span><span className="col-span-2">हिंदी</span><span className="col-span-2">भोजपुरी</span>
             <span className="col-span-1">Weight</span><span className="col-span-2">Better when</span><span className="col-span-2">On</span>
           </div>
@@ -932,11 +936,11 @@ function ParametersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
               <Input className="col-span-2" value={p.labelBho ?? ''} onChange={(e) => set(i, { labelBho: e.target.value })} placeholder="भोजपुरी" />
               <Input className="col-span-1" inputMode="numeric" value={String(p.weight)} title="Weight"
                 onChange={(e) => set(i, { weight: Math.min(10, Number(e.target.value.replace(/\D/g, '') || 0)) })} />
-              <select className="col-span-2 h-9 rounded-md border bg-background px-2 text-sm" value={p.higherIsBetter ? 'higher' : 'lower'}
+              <NativeSelect className="col-span-2 h-9" value={p.higherIsBetter ? 'higher' : 'lower'}
                 onChange={(e) => set(i, { higherIsBetter: e.target.value === 'higher' })}>
                 <option value="higher">Higher</option>
                 <option value="lower">Lower</option>
-              </select>
+              </NativeSelect>
               <label className="col-span-2 flex items-center gap-1.5 text-sm">
                 <input type="checkbox" checked={p.active} onChange={(e) => set(i, { active: e.target.checked })} />Active
               </label>
@@ -944,8 +948,8 @@ function ParametersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           ))}
         </div>
         <DialogFooter className="sm:justify-between">
-          <Button variant="outline" onClick={() => {
-            const label = window.prompt('New parameter name (English)');
+          <Button variant="outline" onClick={async () => {
+            const label = await promptDialog({ title: 'Add a parameter', label: 'Name (English)', confirmLabel: 'Add' });
             if (!label) return;
             const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
             if (key.length < 2 || rows.some((r) => r.key === key)) { toast.error('Pick a different name'); return; }

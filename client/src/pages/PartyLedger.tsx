@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -21,12 +22,15 @@ import { openPartyStatement, type StatementCompany } from '@/lib/partyStatement'
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import {
+import { BookUser,
   Search, Loader2, ArrowLeft, FileText, Phone, MapPin, Landmark,
   Hash, Wallet, TrendingUp, TrendingDown, Scale, Building2,
   ArrowDownRight, ArrowUpRight, ReceiptText, Copy, Check, Users, IndianRupee,
   AlertTriangle, CalendarClock, Trash2, Save, X,
 } from 'lucide-react';
+import { confirmDialog } from '@/lib/confirm';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { Switch } from '@/components/ui/switch';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -46,7 +50,7 @@ const KIND_META: Record<LedgerKind, { label: string; cls: string }> = {
 const TYPE_LABEL: Record<string, string> = { SUPPLIER: 'Supplier', BUYER: 'Buyer', BOTH: 'Supplier & Buyer' };
 
 const QUALITY_GRADE_CLS: Record<string, string> = {
-  A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-500 text-white', D: 'bg-red-600 text-white',
+  A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-600 text-white', D: 'bg-red-600 text-white',
 };
 
 /** A supplier's quality track record, from GET /quality-inspections/suppliers/:partyId. */
@@ -78,7 +82,7 @@ function PartyQualityBadge({ partyId }: { partyId: string }) {
       {s.recentGrades.length > 0 && (
         <span className="ml-0.5 flex gap-0.5">
           {s.recentGrades.slice(0, 5).map((g, i) => (
-            <span key={i} className={`flex h-4 w-4 items-center justify-center rounded text-[10px] font-bold ${QUALITY_GRADE_CLS[g] ?? 'bg-muted'}`}>{g}</span>
+            <span key={i} className={`flex h-5 w-5 items-center justify-center rounded text-xs font-bold ${QUALITY_GRADE_CLS[g] ?? 'bg-muted'}`}>{g}</span>
           ))}
         </span>
       )}
@@ -233,10 +237,11 @@ function PartyIndex({ onSelect }: { onSelect: (id: string) => void }) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Party Ledger</h1>
-        <p className="text-muted-foreground">A complete A-to-Z account for every supplier and buyer - balances, statements & bank details.</p>
-      </div>
+      <PageHeader
+        icon={BookUser}
+        title="Party Ledger"
+        description={<>A complete A-to-Z account for every supplier and buyer - balances, statements & bank details.</>}
+      />
 
       {/* KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -285,17 +290,17 @@ function PartyIndex({ onSelect }: { onSelect: (id: string) => void }) {
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => onSelect(p.id)}>
                   <TableCell>
                     <div className="font-semibold">{p.name}</div>
-                    {p.gstin && <div className="text-[11px] text-muted-foreground font-sans font-medium tracking-wide">{p.gstin}</div>}
+                    {p.gstin && <div className="text-xs text-muted-foreground font-sans font-medium tracking-wide">{p.gstin}</div>}
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline" className="text-[10px] font-medium">{TYPE_LABEL[p.type] ?? p.type}</Badge>
+                    <Badge variant="outline" className="text-xs font-medium">{TYPE_LABEL[p.type] ?? p.type}</Badge>
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">{p.state || '-'}</TableCell>
                   <TableCell className="text-center text-sm text-muted-foreground">{p.lastTxnDate ? shortDate(p.lastTxnDate) : '-'}</TableCell>
                   <TableCell className="text-right font-medium">{rupees(p.totalBusiness)}</TableCell>
                   <TableCell className="text-right">
                     {p.balance > 0 ? (
-                      <span className={`font-bold ${balanceColor(p.balanceType)}`}>{rupees(p.balance)} <span className="text-[10px] font-semibold">{p.balanceType}</span></span>
+                      <span className={`font-bold ${balanceColor(p.balanceType)}`}>{rupees(p.balance)} <span className="text-xs font-semibold">{p.balanceType}</span></span>
                     ) : (
                       <span className="text-muted-foreground">Settled</span>
                     )}
@@ -436,8 +441,8 @@ function PartyDetail({ partyId, onBack }: { partyId: string; onBack: () => void 
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                if (confirm(`Send ${party.name} a WhatsApp reminder about their ${pendingLorries} pending load${pendingLorries === 1 ? '' : 's'}?`)) {
+              onClick={async () => {
+                if (await confirmDialog(`Send ${party.name} a WhatsApp reminder about their ${pendingLorries} pending load${pendingLorries === 1 ? '' : 's'}?`)) {
                   remindMutation.mutate();
                 }
               }}
@@ -537,7 +542,7 @@ function PartyDetail({ partyId, onBack }: { partyId: string; onBack: () => void 
                   <span className="inline-flex items-center gap-1 text-xs">
                     <span className="text-muted-foreground">Opening:</span>
                     <span className="font-semibold text-foreground">{rupees(Number(party.openingBalance))}</span>
-                    <span className={`text-[10px] font-semibold ${party.openingBalanceType === 'DR' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                    <span className={`text-xs font-semibold ${party.openingBalanceType === 'DR' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                       {party.openingBalanceType ?? (party.type === 'BUYER' ? 'DR' : 'CR')}
                     </span>
                   </span>
@@ -596,13 +601,13 @@ function PartyDetail({ partyId, onBack }: { partyId: string; onBack: () => void 
       <div className="flex flex-col lg:flex-row gap-3 print:hidden">
         <div className="inline-flex rounded-lg border bg-card p-1 self-start">
           {KIND_FILTERS.map((f) => (
-            <button
+            <ToggleChip
               key={f.value}
               onClick={() => setKind(f.value)}
-              className={`px-3 py-1.5 text-sm rounded-md font-medium transition-colors ${kind === f.value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              active={kind === f.value}
             >
               {f.label}
-            </button>
+            </ToggleChip>
           ))}
         </div>
         <div className="relative flex-1">
@@ -630,7 +635,7 @@ function PartyDetail({ partyId, onBack }: { partyId: string; onBack: () => void 
             </p>
           </div>
           <div className="text-right">
-            <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">Closing Balance</div>
+            <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Closing Balance</div>
             <div className={`text-lg font-bold tabular-nums ${closing === 0 ? '' : balanceColor(closing >= 0 ? 'DR' : 'CR')}`}>
               {closing === 0 ? 'Settled' : <>{rupees(Math.abs(closing))} <span className="text-xs font-semibold">{closing >= 0 ? 'DR' : 'CR'}</span></>}
             </div>
@@ -779,12 +784,12 @@ function TxnRow({ t, zebra }: { t: PartyLedgerTxn; zebra?: boolean }) {
       <TableCell className="align-top text-sm whitespace-nowrap text-muted-foreground">{shortDate(t.date)}</TableCell>
       <TableCell className="align-top">
         <div className="flex items-center gap-2">
-          <Badge variant="outline" className={`text-[10px] font-semibold ${meta.cls}`}>{meta.label}</Badge>
-          {t.status === 'PENDING' && <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-600 dark:text-amber-400">Awaiting</Badge>}
+          <Badge variant="outline" className={`text-xs font-semibold ${meta.cls}`}>{meta.label}</Badge>
+          {t.status === 'PENDING' && <Badge variant="outline" className="text-xs border-amber-500/40 text-amber-600 dark:text-amber-400">Awaiting</Badge>}
         </div>
         <div className="text-[13px] text-foreground/90 mt-1.5 leading-snug whitespace-normal">{t.particulars}</div>
         {t.weightKg != null && (
-          <div className="text-[11px] text-muted-foreground mt-0.5">
+          <div className="text-xs text-muted-foreground mt-0.5">
             {t.weightKg.toLocaleString('en-IN')} kg{t.ratePerKg ? ` @ ₹${t.ratePerKg}/kg` : ''}
           </div>
         )}
@@ -793,13 +798,13 @@ function TxnRow({ t, zebra }: { t: PartyLedgerTxn; zebra?: boolean }) {
         {refs.length ? (
           <div className="space-y-0.5">
             {refs.map((r) => (
-              <div key={r.label} className="flex items-baseline gap-1.5 text-[11px]">
+              <div key={r.label} className="flex items-baseline gap-1.5 text-xs">
                 <span className="text-muted-foreground w-7 shrink-0">{r.label}</span>
                 <span className="font-mono text-foreground/80 break-all">{r.value}</span>
               </div>
             ))}
             {t.transferredDate && (
-              <div className="flex items-baseline gap-1.5 text-[11px]">
+              <div className="flex items-baseline gap-1.5 text-xs">
                 <span className="text-muted-foreground w-7 shrink-0">Dt</span>
                 <span className="text-muted-foreground">{shortDate(t.transferredDate)}</span>
               </div>
@@ -810,10 +815,10 @@ function TxnRow({ t, zebra }: { t: PartyLedgerTxn; zebra?: boolean }) {
         )}
       </TableCell>
       <TableCell className="align-top text-right tabular-nums border-l border-border/60">
-        {t.debit > 0 ? <span className="font-semibold text-foreground">{rupees(t.debit)}</span> : <span className="text-muted-foreground/50">-</span>}
+        {t.debit > 0 ? <span className="font-semibold text-foreground">{rupees(t.debit)}</span> : <span className="text-muted-foreground">-</span>}
       </TableCell>
       <TableCell className="align-top text-right tabular-nums">
-        {t.credit > 0 ? <span className="font-semibold text-foreground">{rupees(t.credit)}</span> : <span className="text-muted-foreground/50">-</span>}
+        {t.credit > 0 ? <span className="font-semibold text-foreground">{rupees(t.credit)}</span> : <span className="text-muted-foreground">-</span>}
       </TableCell>
       <TableCell className="align-top text-right border-l border-border/60">
         <BalanceCell value={t.runningBalance} />
@@ -830,7 +835,7 @@ function BalanceCell({ value, muted }: { value: number; muted?: boolean }) {
   return (
     <span className={`inline-flex items-baseline gap-1.5 tabular-nums ${muted ? 'text-muted-foreground' : `font-semibold ${balanceColor(dr ? 'DR' : 'CR')}`}`}>
       {rupees(Math.abs(value))}
-      <span className={`text-[9px] font-bold px-1 py-0.5 rounded leading-none ${dr ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
+      <span className={`text-xs font-bold px-1 py-0.5 rounded leading-none ${dr ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
         {dr ? 'DR' : 'CR'}
       </span>
     </span>
@@ -840,7 +845,7 @@ function BalanceCell({ value, muted }: { value: number; muted?: boolean }) {
 function SummaryStat({ label, value, tone }: { label: string; value: string; tone?: 'emerald' | 'rose' }) {
   return (
     <div className="px-5 py-3.5 text-center">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={`text-base font-bold tabular-nums mt-0.5 ${tone ? TONE_RING[tone] : ''}`}>{value}</div>
     </div>
   );
@@ -874,13 +879,13 @@ function KpiCard({ icon: Icon, label, value, hint, sub, tone = 'neutral' }: {
     <Card className="border shadow-sm">
       <CardContent className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
           <Icon className={`h-4 w-4 ${TONE_RING[tone]}`} />
         </div>
         <div className={`text-xl font-bold ${tone === 'neutral' ? '' : TONE_RING[tone]}`}>
           {value}{sub && <span className="text-xs font-semibold ml-1">{sub}</span>}
         </div>
-        {hint && <p className="text-[10px] text-muted-foreground mt-1">{hint}</p>}
+        {hint && <p className="text-xs text-muted-foreground mt-1">{hint}</p>}
       </CardContent>
     </Card>
   );
@@ -1047,7 +1052,7 @@ function SendPaymentReminderDialog({
           {/* Which invoices to quote - overdue ones pre-checked, everything else opt-in. */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-muted-foreground">Invoices</label>
+              <span className="text-xs font-semibold text-muted-foreground">Invoices</span>
               <label className="flex items-center gap-1.5 text-xs cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -1072,7 +1077,7 @@ function SendPaymentReminderDialog({
                   />
                   <span className="font-mono font-medium flex-1 truncate">{inv.invoiceNumber}</span>
                   <span
-                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap ${
+                    className={`text-xs font-semibold px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap ${
                       inv.overdue
                         ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
                         : inv.inTransit
@@ -1090,7 +1095,7 @@ function SendPaymentReminderDialog({
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-semibold text-muted-foreground">Send to</label>
+            <span className="text-xs font-semibold text-muted-foreground">Send to</span>
             {options.length > 1 ? (
               <Segmented options={options} value={target} onValueChange={(v) => setTarget(v)} />
             ) : (
@@ -1328,29 +1333,24 @@ function ScheduleReminderDialog({
 
           {/* enabled toggle */}
           <div className="flex items-center justify-between">
-            <Label className="text-sm font-medium">Schedule active</Label>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enabled}
-              onClick={() => setEnabled((v) => !v)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${enabled ? 'bg-green-600' : 'bg-muted-foreground/30'}`}
-            >
-              <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-            </button>
+            <Label htmlFor="party-ledger-schedule-active" className="text-sm font-medium">Schedule active</Label>
+            <Switch id="party-ledger-schedule-active"
+              checked={enabled}
+              onCheckedChange={() => setEnabled((v) => !v)}
+             />
           </div>
 
           {/* time */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Time (IST)</Label>
-            <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-32" />
+            <Label htmlFor="party-ledger-time-ist" className="text-xs font-semibold text-muted-foreground">Time (IST)</Label>
+            <Input id="party-ledger-time-ist" type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-32" />
           </div>
 
           {/* frequency */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Frequency</Label>
+            <Label htmlFor="party-ledger-frequency" className="text-xs font-semibold text-muted-foreground">Frequency</Label>
             <Select value={frequency} onValueChange={(v) => setFrequency(v as PartyReminderSchedule['frequency'])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="party-ledger-frequency"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="DAILY">Every day</SelectItem>
                 <SelectItem value="WEEKLY">On specific days of the week</SelectItem>
@@ -1361,14 +1361,13 @@ function ScheduleReminderDialog({
             {frequency === 'WEEKLY' && (
               <div className="flex flex-wrap gap-1 pt-1">
                 {SCHEDULE_DOW_OPTIONS.map((d) => (
-                  <button
+                  <ToggleChip
                     key={d.value}
-                    type="button"
                     onClick={() => toggleDay(d.value)}
-                    className={`rounded px-2 py-1 text-xs font-medium ${daysOfWeek.includes(d.value) ? 'bg-green-600 text-white' : 'bg-muted text-muted-foreground hover:bg-muted-foreground/20'}`}
+                    active={daysOfWeek.includes(d.value)}
                   >
                     {d.label}
-                  </button>
+                  </ToggleChip>
                 ))}
               </div>
             )}
@@ -1394,9 +1393,9 @@ function ScheduleReminderDialog({
 
           {/* target */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Send to</Label>
+            <Label htmlFor="party-ledger-send-to" className="text-xs font-semibold text-muted-foreground">Send to</Label>
             <Select value={target} onValueChange={(v) => setTarget(v as PartyReminderSchedule['target'])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="party-ledger-send-to"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="PARTY">Party</SelectItem>
                 <SelectItem value="BROKER">Broker(s) on the due invoices</SelectItem>
@@ -1407,9 +1406,9 @@ function ScheduleReminderDialog({
 
           {/* stop condition */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Stop condition</Label>
+            <Label htmlFor="party-ledger-stop-condition" className="text-xs font-semibold text-muted-foreground">Stop condition</Label>
             <Select value={stopCondition} onValueChange={(v) => setStopCondition(v as PartyReminderSchedule['stopCondition'])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="party-ledger-stop-condition"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {(Object.keys(STOP_CONDITION_LABEL) as PartyReminderSchedule['stopCondition'][]).map((k) => (
                   <SelectItem key={k} value={k}>{STOP_CONDITION_LABEL[k]}</SelectItem>
@@ -1449,11 +1448,11 @@ function ScheduleReminderDialog({
               Save Schedule
             </Button>
             {schedule && (
-              <Button
+              <Button aria-label="Delete"
                 variant="outline"
                 disabled={busy}
-                onClick={() => {
-                  if (confirm(`Remove the reminder schedule for ${partyName}?`)) deleteMutation.mutate();
+                onClick={async () => {
+                  if (await confirmDialog(`Remove the reminder schedule for ${partyName}?`)) deleteMutation.mutate();
                 }}
                 className="gap-1.5 border-rose-500/40 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10"
               >
@@ -1559,7 +1558,7 @@ function SendPartyLedgerWhatsAppDialog({
     const fromStr = fromDate || (periodTxns.length ? periodTxns[0].date.slice(0, 10) : 'Start');
     const toStr = toDate || (periodTxns.length ? periodTxns[periodTxns.length - 1].date.slice(0, 10) : 'Today');
 
-    const msg = `*ACCOUNT STATEMENT - ${party.name.toUpperCase()}*\nPeriod: ${fromStr} to ${toStr}\nOpening Bal: ₹${Math.abs(opening).toLocaleString('en-IN')} ${opening >= 0 ? 'Dr' : 'Cr'}\nTotal Debits: ₹${totalDebit.toLocaleString('en-IN')}\nTotal Credits: ₹${totalCredit.toLocaleString('en-IN')}\n*Closing Bal: ₹${Math.abs(closing).toLocaleString('en-IN')} ${closing >= 0 ? 'Dr' : 'Cr'}*\n\nThank you,\n*${company?.name || 'RVP INDUSTRIES'}*`;
+    const msg = `*ACCOUNT STATEMENT - ${party.name.toUpperCase()}*\nPeriod: ${fromStr} to ${toStr}\nOpening Bal: ${rupees(Math.abs(opening))} ${opening >= 0 ? 'Dr' : 'Cr'}\nTotal Debits: ${rupees(totalDebit)}\nTotal Credits: ${rupees(totalCredit)}\n*Closing Bal: ${rupees(Math.abs(closing))} ${closing >= 0 ? 'Dr' : 'Cr'}*\n\nThank you,\n*${company?.name || 'RVP INDUSTRIES'}*`;
 
     window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, '_blank');
   };
@@ -1593,18 +1592,18 @@ function SendPartyLedgerWhatsAppDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">From Date</label>
-              <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              <label htmlFor="party-ledger-from-date" className="text-xs font-semibold text-muted-foreground">From Date</label>
+              <Input id="party-ledger-from-date" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">To Date</label>
-              <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              <label htmlFor="party-ledger-to-date" className="text-xs font-semibold text-muted-foreground">To Date</label>
+              <Input id="party-ledger-to-date" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-muted-foreground">Recipient WhatsApp Mobile</label>
-            <Input
+            <label htmlFor="party-ledger-recipient-whatsapp-mobile" className="text-xs font-semibold text-muted-foreground">Recipient WhatsApp Mobile</label>
+            <Input id="party-ledger-recipient-whatsapp-mobile"
               type="text"
               placeholder="e.g. 9876543210"
               value={phone}
@@ -1614,14 +1613,14 @@ function SendPartyLedgerWhatsAppDialog({
 
           {/* Statement Summary Preview */}
           <div className="rounded-lg border bg-emerald-500/5 p-3 space-y-2 text-xs">
-            <div className="font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider text-[11px]">
+            <div className="font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider text-xs">
               Statement Summary ({periodTxns.length} transactions)
             </div>
             <div className="grid grid-cols-2 gap-2 text-muted-foreground">
-              <div>Opening: <span className="font-medium text-foreground">₹{Math.abs(opening).toLocaleString('en-IN')} {opening >= 0 ? 'Dr' : 'Cr'}</span></div>
-              <div>Closing: <span className="font-bold text-foreground">₹{Math.abs(closing).toLocaleString('en-IN')} {closing >= 0 ? 'Dr' : 'Cr'}</span></div>
-              <div>Debits: <span className="font-medium text-foreground">₹{totalDebit.toLocaleString('en-IN')}</span></div>
-              <div>Credits: <span className="font-medium text-foreground">₹{totalCredit.toLocaleString('en-IN')}</span></div>
+              <div>Opening: <span className="font-medium text-foreground">{rupees(Math.abs(opening))} {opening >= 0 ? 'Dr' : 'Cr'}</span></div>
+              <div>Closing: <span className="font-bold text-foreground">{rupees(Math.abs(closing))} {closing >= 0 ? 'Dr' : 'Cr'}</span></div>
+              <div>Debits: <span className="font-medium text-foreground">{rupees(totalDebit)}</span></div>
+              <div>Credits: <span className="font-medium text-foreground">{rupees(totalCredit)}</span></div>
             </div>
           </div>
 
@@ -1634,7 +1633,7 @@ function SendPartyLedgerWhatsAppDialog({
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <WhatsAppIcon className="h-4 w-4 fill-white" />}
               Send Statement PDF on WhatsApp
             </Button>
-            <p className="text-[11px] text-muted-foreground text-center -mt-0.5">
+            <p className="text-xs text-muted-foreground text-center -mt-0.5">
               Attaches the full statement for this period as a PDF - all transaction
               types, so the opening and closing balances reconcile.
             </p>

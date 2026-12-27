@@ -147,9 +147,9 @@ function RateHistory({ open, onChanged }: { open: InsightContract[]; onChanged: 
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                <XAxis dataKey="day" tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickFormatter={(d: string) => shortDate(d)}
+                <XAxis dataKey="day" tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} tickFormatter={(d: string) => shortDate(d)}
                   minTickGap={28} axisLine={false} tickLine={false} />
-                <YAxis domain={['auto', 'auto']} width={52} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
+                <YAxis domain={['auto', 'auto']} width={52} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
                   tickFormatter={(v: number) => v.toFixed(2)} axisLine={false} tickLine={false} />
                 <Tooltip
                   cursor={{ stroke: 'var(--muted-foreground)', strokeOpacity: 0.4 }}
@@ -164,7 +164,7 @@ function RateHistory({ open, onChanged }: { open: InsightContract[]; onChanged: 
                 />
                 {floors.map((f) => (
                   <ReferenceLine key={f.base} y={f.base} stroke="var(--muted-foreground)" strokeDasharray="5 4" strokeOpacity={0.7}
-                    label={{ value: `${f.label} · ${f.base}`, position: 'insideTopLeft', fill: 'var(--muted-foreground)', fontSize: 10 }} />
+                    label={{ value: `${f.label} · ${f.base}`, position: 'insideTopLeft', fill: 'var(--muted-foreground)', fontSize: 12 }} />
                 ))}
                 <Line type="monotone" dataKey="rate" name="Market rate" stroke="var(--primary)" strokeWidth={2}
                   dot={chartData.length <= 40 ? { r: 3, fill: 'var(--primary)', stroke: 'var(--card)', strokeWidth: 2 } : false}
@@ -203,10 +203,10 @@ function RateHistory({ open, onChanged }: { open: InsightContract[]; onChanged: 
                     <TableCell className="py-1.5 text-xs">{shortDate(r.day)}</TableCell>
                     <TableCell className="py-1.5 text-right font-mono text-xs tabular-nums">{rate4(r.rate)}</TableCell>
                     <TableCell className="w-8 py-1.5">
-                      <button type="button" className="text-muted-foreground hover:text-destructive" title={`Clear ${r.day}`} aria-label={`Clear the rate for ${r.day}`}
+                      <Button type="button" variant="ghost" size="icon-xs" className="text-muted-foreground hover:text-destructive" title={`Clear ${r.day}`} aria-label={`Clear the rate for ${r.day}`}
                         onClick={() => save.mutate({ day: r.day, rate: null })}>
                         <X className="h-3.5 w-3.5" />
-                      </button>
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -340,9 +340,9 @@ function Provision({ isAdmin, onChanged }: { isAdmin: boolean; onChanged: () => 
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
-          <Label className="text-xs">Year ending</Label>
+          <Label htmlFor="unfixed-insights-year-ending" className="text-xs">Year ending</Label>
           <Select value={fyStart} onValueChange={(v) => { setFyStart(v); setRateInput(''); }}>
-            <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="unfixed-insights-year-ending" className="h-8 w-44"><SelectValue /></SelectTrigger>
             <SelectContent>
               {years.map((y) => (
                 <SelectItem key={y} value={String(y)}>31 Mar {y + 1} (FY {fyLabel(y)})</SelectItem>

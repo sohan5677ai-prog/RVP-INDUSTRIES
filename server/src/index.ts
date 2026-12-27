@@ -48,6 +48,12 @@ logger.info(
 );
 
 app.use(helmet());
+// Nothing this server returns belongs in a search engine: files, slips and
+// inspection pages are opened by link only.
+app.use((_req, res, next) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  next();
+});
 app.use(cors({
   origin: (origin, cb) => {
     // No Origin header (server-to-server calls, health checks, curl) - allow.
@@ -482,6 +488,12 @@ app.listen(port, startPlan.host, () => {
   import("./jobs/securityMonitorJob.js")
     .then(({ registerSecurityMonitorCron }) => registerSecurityMonitorCron())
     .catch((err) => logger.error("[security-monitor] failed to register:", err));
+
+  // Inward e-way bills from NIC (yesterday's, refused for today), so the kata
+  // can fill the party from the lorry number. Off with INWARD_EWB_SYNC=false.
+  import("./jobs/inwardEwbJob.js")
+    .then(({ registerInwardEwbCron }) => registerInwardEwbCron())
+    .catch((err) => logger.error("[inward-ewb] failed to register:", err));
 
   // Poll the GPS provider for lorry positions. No-op without LOCANIX_API_KEY.
   // The retention sweep registers either way - pings already written still

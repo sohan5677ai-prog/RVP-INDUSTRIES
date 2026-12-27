@@ -1,10 +1,12 @@
+import { rupees } from '@/lib/format';
 import { useState } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Handshake, Plus, Pencil, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { Broker } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -44,6 +46,7 @@ import { WA_LANGUAGE_LABELS, WISH_CATEGORY_LABELS } from '@/lib/types';
 import type { WaLanguage, WishCategory } from '@/lib/types';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
+import { confirmDialog } from '@/lib/confirm';
 
 const BROKER_COLUMNS: ExportColumn<Broker>[] = [
   { header: 'Name', value: (b) => b.name },
@@ -134,24 +137,25 @@ export default function Brokers() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Brokers</h1>
-          <p className="text-muted-foreground">Sale-order middlemen</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportButtons
-            filename="Brokers"
-            title="Brokers"
-            subtitle={`${brokers?.length ?? 0} broker(s)`}
-            columns={BROKER_COLUMNS}
-            rows={brokers ?? []}
-          />
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" /> New Broker
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={Handshake}
+        title="Brokers"
+        description="Sale-order middlemen"
+        actions={
+          <div className="flex items-center gap-2">
+            <ExportButtons
+              filename="Brokers"
+              title="Brokers"
+              subtitle={`${brokers?.length ?? 0} broker(s)`}
+              columns={BROKER_COLUMNS}
+              rows={brokers ?? []}
+            />
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" /> New Broker
+            </Button>
+          </div>
+        }
+      />
 
       <div className="rounded-lg border bg-card">
         <Table>
@@ -194,17 +198,17 @@ export default function Brokers() {
                     </Badge>
                   )}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">₹{Number(b.brokerageAmount).toLocaleString('en-IN')}</TableCell>
+                <TableCell className="text-right tabular-nums">{rupees(Number(b.brokerageAmount))}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
-                    <Button variant="ghost" size="icon" onClick={() => openEdit(b)}>
+                    <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => openEdit(b)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button
+                    <Button aria-label="Delete"
                       variant="ghost"
                       size="icon"
-                      onClick={() => {
-                        if (confirm(`Delete broker ${b.name}?`)) deleteMutation.mutate(b.id);
+                      onClick={async () => {
+                        if (await confirmDialog(`Delete broker ${b.name}?`)) deleteMutation.mutate(b.id);
                       }}
                     >
                       <Trash2 className="h-4 w-4 text-destructive" />

@@ -32,6 +32,8 @@ const buttonVariants = cva(
         "icon-xs": "size-6 rounded-lg [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-8",
         "icon-lg": "size-10",
+        // A link or small action inside a line of text: takes the text's own size.
+        inline: "h-auto gap-1 rounded-sm p-0 text-left text-[length:inherit] whitespace-normal [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
     defaultVariants: {

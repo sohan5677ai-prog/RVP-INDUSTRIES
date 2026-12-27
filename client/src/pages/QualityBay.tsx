@@ -1,3 +1,4 @@
+import { usePageTitle } from '@/lib/usePageTitle';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, ChevronRight, CircleAlert, ClipboardList, Loader2, RefreshCw, Truck } from 'lucide-react';
@@ -48,6 +49,7 @@ function readLang(): Lang {
 }
 
 export default function QualityBay() {
+  usePageTitle('Quality bay');
   const { key = '' } = useParams();
   const navigate = useNavigate();
   const [lang, setLang] = useState<Lang>(readLang);

@@ -10,6 +10,19 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Libraries change far less often than the app. In a file of their own
+        // the browser keeps them across updates and re-downloads only our code.
+        manualChunks(id) {
+          if (/node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run|@tanstack)[\\/]/.test(id)) {
+            return "vendor";
+          }
+        },
+      },
+    },
+  },
   server: {
     // This computer only. Set DEV_LAN=true to open it from a phone on the same
     // network (and on the server too, if you point the phone straight at it).

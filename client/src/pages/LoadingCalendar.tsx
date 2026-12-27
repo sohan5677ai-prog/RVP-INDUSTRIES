@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -16,7 +16,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -401,13 +401,13 @@ export default function LoadingCalendarPage() {
                 sheet carries its own range. */}
             {view === 'calendar' && (
               <>
-                <Button variant="outline" size="sm" onClick={() => setAnchor(addDays(anchor, -7))}>
+                <Button aria-label="Previous week" variant="outline" size="sm" onClick={() => setAnchor(addDays(anchor, -7))}>
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => setAnchor(weekStart(new Date()))}>
                   This week
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setAnchor(addDays(anchor, 7))}>
+                <Button aria-label="Next week" variant="outline" size="sm" onClick={() => setAnchor(addDays(anchor, 7))}>
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </>
@@ -486,14 +486,14 @@ export default function LoadingCalendarPage() {
                   <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                     <div className="h-full rounded-full bg-primary/70" style={{ width: `${pct}%` }} />
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
+                  <div className="mt-1.5 flex items-center justify-between text-xs text-muted-foreground">
                     <span>{t(o.plannedKg)} planned</span>
                     <span className={cn(!done && 'font-semibold text-foreground')}>
                       {done ? 'all planned' : `${t(o.unplannedKg)} left`}
                     </span>
                   </div>
                   {o.reminderDate && (
-                    <p className="mt-1 text-[11px] text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Due {new Date(o.reminderDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
                     </p>
                   )}
@@ -580,19 +580,19 @@ export default function LoadingCalendarPage() {
                         className="group rounded-xl border bg-card p-2.5 text-xs shadow-sm transition hover:border-primary/40"
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono text-[11px] font-semibold text-muted-foreground">{slot.code}</span>
-                          <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold', st.chip)}>
+                          <span className="font-mono text-xs font-semibold text-muted-foreground">{slot.code}</span>
+                          <span className={cn('rounded-full px-1.5 py-0.5 text-xs font-semibold', st.chip)}>
                             {st.label}
                           </span>
                         </div>
                         <p className="mt-1 font-semibold leading-tight">{t(slot.vehicleClassKg)} · {slot.saleOrder.destination || '-'}</p>
                         <p className="truncate text-muted-foreground">{slot.saleOrder.buyerName}</p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {t(slot.plannedKg)} · {slot.loadingPoint}
                           {slot.transport ? ` · ${slot.transport.name}` : ' · no transporter'}
                         </p>
                         {slot.lorryNumber && (
-                          <p className="mt-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                          <p className="mt-1 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                             {slot.lorryNumber}
                           </p>
                         )}
@@ -635,7 +635,7 @@ export default function LoadingCalendarPage() {
 
                 {daySlots.length > 0 && (
                   <div className="mt-2 border-t pt-2">
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {daySlots.length} {daySlots.length === 1 ? 'lorry' : 'lorries'} · {t(dayKg)}
                     </p>
                     {transportIds.map((id) => {
@@ -645,7 +645,7 @@ export default function LoadingCalendarPage() {
                           key={id}
                           variant="outline"
                           size="sm"
-                          className="mt-1.5 h-7 w-full justify-start gap-1.5 text-[11px]"
+                          className="mt-1.5 h-7 w-full justify-start gap-1.5 text-xs"
                           onClick={() => setIndent({ date: key, transportId: id })}
                         >
                           <WhatsAppIcon className="h-3 w-3" />
@@ -728,6 +728,7 @@ function PlanDialog(props: {
   onClose: () => void;
   onSave: (lorries: { vehicleClassKg: number; plannedKg: number }[]) => void;
 }) {
+  const fieldId = useId();
   const { draft, backlog, transports, saving, onChange } = props;
   const order = backlog.find((o) => o.id === draft.saleOrderId);
   const roomKg = order?.unplannedKg ?? 0;
@@ -757,12 +758,12 @@ function PlanDialog(props: {
 
         <div className="space-y-4">
           <div>
-            <Label>Order</Label>
+            <Label htmlFor={`${fieldId}-order`}>Order</Label>
             <Select
               value={draft.saleOrderId}
               onValueChange={(v) => onChange({ ...draft, saleOrderId: v })}
             >
-              <SelectTrigger><SelectValue placeholder="Choose the order" /></SelectTrigger>
+              <SelectTrigger id={`${fieldId}-order`}><SelectValue placeholder="Choose the order" /></SelectTrigger>
               <SelectContent>
                 {backlog.map((o) => (
                   <SelectItem key={o.id} value={o.id}>
@@ -782,12 +783,12 @@ function PlanDialog(props: {
               />
             </div>
             <div>
-              <Label>Transporter</Label>
+              <Label htmlFor={`${fieldId}-transporter`}>Transporter</Label>
               <Select
                 value={draft.transportId || 'none'}
                 onValueChange={(v) => onChange({ ...draft, transportId: v === 'none' ? '' : v })}
               >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id={`${fieldId}-transporter`}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Not decided yet</SelectItem>
                   {transports.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
@@ -797,7 +798,7 @@ function PlanDialog(props: {
           </div>
 
           <div>
-            <Label>How many of each</Label>
+            <FieldCaption>How many of each</FieldCaption>
             <div className="mt-1 divide-y rounded-md border">
               {VEHICLE_CLASSES.map((cls) => {
                 const n = draft.counts[cls] ?? 0;
@@ -865,13 +866,13 @@ function PlanDialog(props: {
             <p className="text-xs text-muted-foreground">
               Loading at <span className="font-medium text-foreground">{draft.loadingPoint}</span>
               {LOADING_POINTS.filter((pt) => pt !== draft.loadingPoint).map((pt) => (
-                <button
+                <Button
                   key={pt} type="button"
-                  className="ml-2 underline underline-offset-2 hover:text-foreground"
+                  variant="link" size="inline" className="ml-2 hover:text-foreground"
                   onClick={() => onChange({ ...draft, loadingPoint: pt })}
                 >
                   load at {pt} instead
-                </button>
+                </Button>
               ))}
             </p>
           </div>
@@ -930,9 +931,9 @@ function EditSlotDialog(props: {
 
         <div className="space-y-4">
           <div>
-            <Label>Order</Label>
+            <Label htmlFor="loading-calendar-order-2">Order</Label>
             <Select value={draft.saleOrderId} onValueChange={(v) => onChange({ ...draft, saleOrderId: v })}>
-              <SelectTrigger><SelectValue placeholder="Choose the order" /></SelectTrigger>
+              <SelectTrigger id="loading-calendar-order-2"><SelectValue placeholder="Choose the order" /></SelectTrigger>
               <SelectContent>
                 {backlog.map((o) => (
                   <SelectItem key={o.id} value={o.id}>
@@ -952,9 +953,9 @@ function EditSlotDialog(props: {
               />
             </div>
             <div>
-              <Label>Loading point</Label>
+              <Label htmlFor="loading-calendar-loading-point">Loading point</Label>
               <Select value={draft.loadingPoint} onValueChange={(v) => onChange({ ...draft, loadingPoint: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="loading-calendar-loading-point"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {LOADING_POINTS.map((pt) => <SelectItem key={pt} value={pt}>{pt}</SelectItem>)}
                 </SelectContent>
@@ -963,8 +964,8 @@ function EditSlotDialog(props: {
           </div>
 
           <div>
-            <Label>Lorry size</Label>
-            <div className="mt-1 flex flex-wrap gap-2">
+            <FieldCaption id="loading-calendar-lorry-size">Lorry size</FieldCaption>
+            <div role="group" aria-labelledby="loading-calendar-lorry-size" className="mt-1 flex flex-wrap gap-2">
               {VEHICLE_CLASSES.map((c) => (
                 <Button
                   key={c}
@@ -1030,12 +1031,12 @@ function EditSlotDialog(props: {
           </div>
 
           <div>
-            <Label>Transporter</Label>
+            <Label htmlFor="loading-calendar-transporter-2">Transporter</Label>
             <Select
               value={draft.transportId || 'none'}
               onValueChange={(v) => onChange({ ...draft, transportId: v === 'none' ? '' : v })}
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="loading-calendar-transporter-2"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Not decided yet</SelectItem>
                 {transports.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}

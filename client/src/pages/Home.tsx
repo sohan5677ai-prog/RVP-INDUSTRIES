@@ -1,7 +1,8 @@
-import { useState, useMemo, useRef } from 'react';
+import { useId, useState, useMemo, useRef } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import {
+import { Home as HomeIcon,
   Search,
   ClipboardList,
   ShoppingCart,
@@ -60,10 +61,11 @@ export default function Home() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold">Welcome{user?.name ? `, ${user.name.split(' ')[0]}` : ''}</h1>
-        <p className="text-muted-foreground">RVP Industries - Tamarind Processing ERP</p>
-      </div>
+      <PageHeader
+        icon={HomeIcon}
+        title={`Welcome${user?.name ? `, ${user.name.split(' ')[0]}` : ''}`}
+        description="RVP Industries - Tamarind Processing ERP"
+      />
 
       {/* Search bars */}
       <div className="grid gap-4 sm:grid-cols-2">
@@ -83,7 +85,7 @@ export default function Home() {
             <>
               <div className="flex items-center gap-2 min-w-0">
                 <span className="font-medium truncate">{p.name}</span>
-                <Badge variant="outline" className="text-[9px] py-0 px-1.5 h-4 shrink-0">{p.type}</Badge>
+                <Badge variant="outline" className="text-xs py-0 px-1.5 h-5 shrink-0">{p.type}</Badge>
               </div>
               <span className="text-xs text-muted-foreground shrink-0">{[p.phone, p.phone2].filter(Boolean).join(' / ') || '-'}</span>
             </>
@@ -108,7 +110,7 @@ export default function Home() {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-xs text-muted-foreground">{kg(po.tonnageKg)}</span>
-                <Badge variant="outline" className="text-[9px] py-0 px-1.5 h-4">{po.status}</Badge>
+                <Badge variant="outline" className="text-xs py-0 px-1.5 h-5">{po.status}</Badge>
               </div>
             </>
           )}
@@ -142,11 +144,11 @@ export default function Home() {
             <>
               <div className="flex items-center gap-2 min-w-0">
                 <span className="font-medium truncate">{s.buyer?.name ?? 'Unknown buyer'}</span>
-                <Badge variant="outline" className="text-[9px] py-0 px-1.5 h-4 shrink-0">{s.product}</Badge>
+                <Badge variant="outline" className="text-xs py-0 px-1.5 h-5 shrink-0">{s.product}</Badge>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-xs text-muted-foreground">{kg(s.tonnageKg)}</span>
-                <Badge variant="outline" className="text-[9px] py-0 px-1.5 h-4">{s.status}</Badge>
+                <Badge variant="outline" className="text-xs py-0 px-1.5 h-5">{s.status}</Badge>
               </div>
             </>
           )}
@@ -221,6 +223,7 @@ interface SearchBoxProps<T> {
 }
 
 function SearchBox<T>({ label, placeholder, items, filter, getKey, render, to }: SearchBoxProps<T>) {
+  const fieldId = useId();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
@@ -236,10 +239,10 @@ function SearchBox<T>({ label, placeholder, items, filter, getKey, render, to }:
 
   return (
     <div className="relative">
-      <label className="block text-xs font-medium text-muted-foreground mb-1.5">{label}</label>
+      <label htmlFor={fieldId} className="block text-xs font-medium text-muted-foreground mb-1.5">{label}</label>
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input
+        <Input id={fieldId}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => {

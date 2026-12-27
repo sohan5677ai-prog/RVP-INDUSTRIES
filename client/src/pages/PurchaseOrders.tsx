@@ -65,6 +65,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { useCloseOrder } from '@/components/OrderBalancePrompt';
 import { QualityHint } from '@/components/QualityHint';
+import { confirmDialog } from '@/lib/confirm';
 
 const statusVariant: Record<POStatus, 'soft' | 'success' | 'warning' | 'outline' | 'destructive'> = {
   PENDING: 'warning',
@@ -409,13 +410,13 @@ export default function PurchaseOrders() {
                       <div className="flex items-center gap-2">
                         {party}
                         {ordered[0].plannedLocation === 'STOCK' && (
-                          <Badge variant="outline" className="text-[10px] font-normal" title="Held out of the Order Planner until stocked in">Stock</Badge>
+                          <Badge variant="outline" className="text-xs font-normal" title="Held out of the Order Planner until stocked in">Stock</Badge>
                         )}
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
                       {rupees(ordered[0].pricePerKg)}
-                      <span className="block text-[10px] font-normal text-muted-foreground">{ordered[0].priceType === 'BASE' ? 'Base price' : 'Delivery price'}</span>
+                      <span className="block text-xs font-normal text-muted-foreground">{ordered[0].priceType === 'BASE' ? 'Base price' : 'Delivery price'}</span>
                     </TableCell>
                     <TableCell className="text-right font-medium">{order
                         ? `${order.arrivedLorries} / ${order.arrivedLorries + order.openSlots}`
@@ -424,7 +425,7 @@ export default function PurchaseOrders() {
                     <TableCell className="text-right">
                       {kg(totalTonnage)}
                       {order && order.arrivedLorries > 0 && (
-                        <span className="block text-[10px] font-normal text-muted-foreground">
+                        <span className="block text-xs font-normal text-muted-foreground">
                           Arrived {toTonnes(order.arrivedKg).toFixed(2)} t
                           {order.state === 'CLOSED'
                             ? ' · closed short'
@@ -447,10 +448,10 @@ export default function PurchaseOrders() {
                           className="h-8"
                           title="No more lorries are coming on this order"
                           disabled={closeOrderMutation.isPending}
-                          onClick={(e) => {
+                          onClick={async (e) => {
                             e.stopPropagation();
                             const left = order.state === 'FILLED' ? 'The order is filled.' : `${toTonnes(order.balanceKg).toFixed(2)} t has not arrived.`;
-                            if (confirm(`${left} Close ${label}? Its ${order.openSlots} pending PO(s) will no longer be expected.`)) {
+                            if (await confirmDialog(`${left} Close ${label}? Its ${order.openSlots} pending PO(s) will no longer be expected.`)) {
                               closeOrderMutation.mutate(ordered[0].id);
                             }
                           }}
@@ -465,9 +466,9 @@ export default function PurchaseOrders() {
                           className="h-8 text-amber-700 hover:text-amber-800 hover:bg-amber-50"
                           title="More lorries are coming after all"
                           disabled={unvoidMutation.isPending}
-                          onClick={(e) => {
+                          onClick={async (e) => {
                             e.stopPropagation();
-                            if (confirm(`Reopen ${label}? Its balance will be pending again.`)) {
+                            if (await confirmDialog(`Reopen ${label}? Its balance will be pending again.`)) {
                               // One is enough: the server brings back as many as the balance needs.
                               unvoidMutation.mutate(ordered.find((p) => p.closedReason === 'ORDER_CLOSED')!.id);
                             }
@@ -484,13 +485,13 @@ export default function PurchaseOrders() {
                             className="h-8 text-amber-700 hover:text-amber-800 hover:bg-amber-50"
                             title="Undo cancellation (restore to Pending)"
                             disabled={unvoidMutation.isPending}
-                            onClick={(e) => {
+                            onClick={async (e) => {
                               e.stopPropagation();
                               const cancelledPos = live.filter((p) => p.status === 'CANCELLED');
                               const msg = cancelledPos.length === 1
                                 ? `Restore purchase order ${cancelledPos[0].poNumber} back to Pending?`
                                 : `Restore ${cancelledPos.length} cancelled purchase order(s) for ${label} back to Pending?`;
-                              if (confirm(msg)) {
+                              if (await confirmDialog(msg)) {
                                 unvoidMutation.mutate(cancelledPos.map((p) => p.id));
                               }
                             }}
@@ -523,7 +524,7 @@ export default function PurchaseOrders() {
                                     ? <Badge variant="success">Arrived</Badge>
                                     : <Badge variant="outline">Awaiting</Badge>}
                                   {po.plannedLocation === 'STOCK' && (
-                                    <Badge variant="outline" className="text-[10px] font-normal" title="Held out of the Order Planner until stocked in">Stock</Badge>
+                                    <Badge variant="outline" className="text-xs font-normal" title="Held out of the Order Planner until stocked in">Stock</Badge>
                                   )}
                                 </PanelTitle>
                                 <PanelMeta>
@@ -550,9 +551,9 @@ export default function PurchaseOrders() {
                                     variant="outline"
                                     className="border-amber-200 text-amber-700 hover:bg-amber-50"
                                     title="Void (cancel) this PO"
-                                    onClick={(e) => {
+                                    onClick={async (e) => {
                                       e.stopPropagation();
-                                      if (confirm('Void this purchase order? It will be marked as Cancelled.')) voidMutation.mutate(po.id);
+                                      if (await confirmDialog('Void this purchase order? It will be marked as Cancelled.')) voidMutation.mutate(po.id);
                                     }}
                                   >
                                     <Ban className="h-3.5 w-3.5" /> Void
@@ -561,9 +562,9 @@ export default function PurchaseOrders() {
                                     size="sm"
                                     variant="ghost"
                                     className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                                    onClick={(e) => {
+                                    onClick={async (e) => {
                                       e.stopPropagation();
-                                      if (confirm('Delete this purchase order?')) deleteMutation.mutate(po.id);
+                                      if (await confirmDialog('Delete this purchase order?')) deleteMutation.mutate(po.id);
                                     }}
                                   >
                                     <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -577,9 +578,9 @@ export default function PurchaseOrders() {
                                     className="border-amber-200 text-amber-700 hover:bg-amber-50"
                                     title="Restore this PO back to Pending"
                                     disabled={unvoidMutation.isPending}
-                                    onClick={(e) => {
+                                    onClick={async (e) => {
                                       e.stopPropagation();
-                                      if (confirm(`Restore purchase order ${po.poNumber} back to Pending?`)) {
+                                      if (await confirmDialog(`Restore purchase order ${po.poNumber} back to Pending?`)) {
                                         unvoidMutation.mutate(po.id);
                                       }
                                     }}
@@ -590,9 +591,9 @@ export default function PurchaseOrders() {
                                     size="sm"
                                     variant="ghost"
                                     className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                                    onClick={(e) => {
+                                    onClick={async (e) => {
                                       e.stopPropagation();
-                                      if (confirm('Delete this purchase order?')) deleteMutation.mutate(po.id);
+                                      if (await confirmDialog('Delete this purchase order?')) deleteMutation.mutate(po.id);
                                     }}
                                   >
                                     <Trash2 className="h-3.5 w-3.5" /> Delete

@@ -1,4 +1,5 @@
-import { useEffect, useState, lazy, Suspense } from 'react';
+import { useRowKeys } from '@/lib/useRowKeys';
+import { useId, useEffect, useState, lazy, Suspense } from 'react';
 import { useSearchParams, Navigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -9,12 +10,17 @@ import type { FreightRate, CompanyProfile, ProductTaxInfo, SaleProduct, HamaliRa
 import { WISH_CATEGORY_LABELS } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/lib/auth';
+import { confirmDialog } from '@/lib/confirm';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 
 const Subscription = lazy(() => import('@/pages/Subscription'));
 const ArchiveManager = lazy(() => import('@/pages/ArchiveManager'));
@@ -215,16 +221,16 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
   const set = (k: keyof CompanyProfile) => (e: { target: { value: string } }) => setForm((p) => ({ ...p, [k]: e.target.value }));
   const field = (label: string, k: keyof CompanyProfile, placeholder = '') => (
     <div className="space-y-1.5">
-      <Label className="text-xs">{label}</Label>
-      <Input value={(form[k] as string) ?? ''} onChange={set(k)} placeholder={placeholder} />
+      <Label htmlFor={`settings-${k}`} className="text-xs">{label}</Label>
+      <Input id={`settings-${k}`} value={(form[k] as string) ?? ''} onChange={set(k)} placeholder={placeholder} />
     </div>
   );
 
   /** Same as `field`, for the whole-number settings. */
   const numField = (label: string, k: keyof CompanyProfile, placeholder = '') => (
     <div className="space-y-1.5">
-      <Label className="text-xs">{label}</Label>
-      <Input
+      <Label htmlFor={`settings-2-${k}`} className="text-xs">{label}</Label>
+      <Input id={`settings-2-${k}`}
         type="number"
         min={1}
         value={(form[k] as number | undefined) ?? ''}
@@ -257,7 +263,7 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
               {field('Gate contact for arriving drivers (name)', 'driverContactName', 'e.g. Suresh')}
               {field('Gate contact for arriving drivers (mobile)', 'driverContactPhone', '9876543210')}
             </div>
-            <p className="-mt-2 text-[10px] text-muted-foreground">
+            <p className="-mt-2 text-xs text-muted-foreground">
               Sent to the driver of every arriving purchase lorry, along with the factory pin and the hamali team's
               number. Keep it the yard, not accounts &mdash; "Contact" above is the number printed on invoices.
             </p>
@@ -265,7 +271,7 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
               {numField('Tell the team at (km out)', 'inboundApproachRingKm', '10')}
               {numField('Kata ready at (km out)', 'inboundGateRingKm', '2')}
               <div className="space-y-1.5">
-                <Label className="text-xs">Approach alerts</Label>
+                <FieldCaption className="text-xs">Approach alerts</FieldCaption>
                 <label className="flex h-10 items-center gap-2 rounded-md border border-input px-3 text-sm">
                   <input
                     type="checkbox"
@@ -277,20 +283,20 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
                 </label>
               </div>
             </div>
-            <p className="-mt-2 text-[10px] text-muted-foreground">
+            <p className="-mt-2 text-xs text-muted-foreground">
               When a booked purchase lorry comes within the first distance, the internal alert list and the hamali team
               are messaged. At the second, the kata cabin raises its ticket with the lorry, supplier and driver already
               filled in &mdash; no WhatsApp, because three km is four minutes. Tune these to the road: the Upcoming
               Vehicles tab records the distance each ring actually fired at.
             </p>
             <div className="space-y-1.5">
-              <Label className="text-xs">Address (printed as-is, multi-line)</Label>
-              <textarea
+              <Label htmlFor="settings-address-printed-as-is-multi" className="text-xs">Address (printed as-is, multi-line)</Label>
+              <Textarea id="settings-address-printed-as-is-multi"
                 value={form.address ?? ''}
                 onChange={set('address')}
                 rows={4}
                 placeholder={'#3-86 Survey No …\nNew Bypass Road, …\nDistrict, State - PIN'}
-                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="w-full"
               />
             </div>
             <KnmVehiclesEditor
@@ -298,22 +304,22 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
               onChange={(companyVehicles) => setForm(p => ({ ...p, companyVehicles }))}
             />
             <div className="space-y-1.5 max-w-xs">
-              <Label className="text-xs">Sale freight retention (₹ held per trip)</Label>
-              <Input
+              <Label htmlFor="settings-sale-freight-retention-held" className="text-xs">Sale freight retention (₹ held per trip)</Label>
+              <Input id="settings-sale-freight-retention-held"
                 type="number"
                 step="0.01"
                 value={String(form.freightRetentionPerTrip ?? 3000)}
                 onChange={(e) => setForm((p) => ({ ...p, freightRetentionPerTrip: e.target.value }))}
                 placeholder="3000"
               />
-              <p className="text-[10px] text-muted-foreground">Held back from each sale lorry freight until the kata slip arrives, then paid to Surya Roadlines. The rest (less unloading hamali &amp; kata) goes to the lorry owner.</p>
+              <p className="text-xs text-muted-foreground">Held back from each sale lorry freight until the kata slip arrives, then paid to Surya Roadlines. The rest (less unloading hamali &amp; kata) goes to the lorry owner.</p>
             </div>
             <div className="space-y-2">
-              <Label className="text-xs">Sale order close tolerance (% of ordered weight)</Label>
+              <FieldCaption className="text-xs">Sale order close tolerance (% of ordered weight)</FieldCaption>
               <div className="grid gap-4 md:grid-cols-2 max-w-lg">
                 <div className="space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground">Pappu</Label>
-                  <Input
+                  <Label htmlFor="settings-pappu" className="text-xs text-muted-foreground">Pappu</Label>
+                  <Input id="settings-pappu"
                     type="number"
                     step="0.1"
                     min="0"
@@ -324,8 +330,8 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground">Husk &amp; other byproducts</Label>
-                  <Input
+                  <Label htmlFor="settings-husk-other-byproducts" className="text-xs text-muted-foreground">Husk &amp; other byproducts</Label>
+                  <Input id="settings-husk-other-byproducts"
                     type="number"
                     step="0.1"
                     min="0"
@@ -336,11 +342,11 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
                   />
                 </div>
               </div>
-              <p className="text-[10px] text-muted-foreground">A lorry never weighs exactly what was booked. When the final lorry lands within this much of the ordered tonnage the order is treated as complete instead of holding a few hundred kg of balance open — e.g. 24.87 t against a 25 t husk order. Wider shortfalls need a deliberate <span className="font-medium">Close short</span> on the order.</p>
+              <p className="text-xs text-muted-foreground">A lorry never weighs exactly what was booked. When the final lorry lands within this much of the ordered tonnage the order is treated as complete instead of holding a few hundred kg of balance open — e.g. 24.87 t against a 25 t husk order. Wider shortfalls need a deliberate <span className="font-medium">Close short</span> on the order.</p>
             </div>
             <div className="space-y-1.5 max-w-xs">
-              <Label className="text-xs">Purchase order arrival reminder (days)</Label>
-              <Input
+              <Label htmlFor="settings-purchase-order-arrival-remin" className="text-xs">Purchase order arrival reminder (days)</Label>
+              <Input id="settings-purchase-order-arrival-remin"
                 type="number"
                 step="1"
                 min="0"
@@ -349,7 +355,7 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
                 onChange={(e) => setForm((p) => ({ ...p, poReminderDays: e.target.value }))}
                 placeholder="3"
               />
-              <p className="text-[10px] text-muted-foreground">A PO still awaiting its lorry this many days after the order date pops up on login, with a jump to Stock In. Set <span className="font-medium">0</span> to switch the popup off.</p>
+              <p className="text-xs text-muted-foreground">A PO still awaiting its lorry this many days after the order date pops up on login, with a jump to Stock In. Set <span className="font-medium">0</span> to switch the popup off.</p>
             </div>
             <div className="grid gap-4 md:grid-cols-4">
               {field('GSTIN/UIN', 'gstin', '37ABJFR4630H1Z1')}
@@ -358,8 +364,8 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
               {field('Pincode', 'pincode', '517247')}
             </div>
             <div className="space-y-1.5 max-w-xs">
-              <Label className="text-xs">Opening ITC Balance (₹ brought forward)</Label>
-              <Input
+              <Label htmlFor="settings-opening-itc-balance-brought" className="text-xs">Opening ITC Balance (₹ brought forward)</Label>
+              <Input id="settings-opening-itc-balance-brought"
                 type="number"
                 step="0.01"
                 min="0"
@@ -367,7 +373,7 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
                 onChange={(e) => setForm((p) => ({ ...p, openingItc: e.target.value }))}
                 placeholder="1101878"
               />
-              <p className="text-[10px] text-muted-foreground">Initial opening Input Tax Credit before ERP start date. Carried forward dynamically across GST statutory reports.</p>
+              <p className="text-xs text-muted-foreground">Initial opening Input Tax Credit before ERP start date. Carried forward dynamically across GST statutory reports.</p>
             </div>
 
             <div className="flex items-center gap-2 pt-2 border-t">
@@ -387,24 +393,24 @@ function CompanySection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
             </div>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <Label className="text-xs">Signature Ink Height (px)</Label>
-                <Input
+                <Label htmlFor="settings-signature-ink-height-px" className="text-xs">Signature Ink Height (px)</Label>
+                <Input id="settings-signature-ink-height-px"
                   type="number"
                   value={String(form.signatureHeight ?? 55)}
                   onChange={(e) => setForm((p) => ({ ...p, signatureHeight: Number(e.target.value) || 55 }))}
                   placeholder="55"
                 />
-                <p className="text-[10px] text-muted-foreground">Height of the scanned signature image overlay. Default is 55px.</p>
+                <p className="text-xs text-muted-foreground">Height of the scanned signature image overlay. Default is 55px.</p>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Company Seal / Stamp Size (px)</Label>
-                <Input
+                <Label htmlFor="settings-company-seal-stamp-size-px" className="text-xs">Company Seal / Stamp Size (px)</Label>
+                <Input id="settings-company-seal-stamp-size-px"
                   type="number"
                   value={String(form.stampSize ?? 95)}
                   onChange={(e) => setForm((p) => ({ ...p, stampSize: Number(e.target.value) || 95 }))}
                   placeholder="95"
                 />
-                <p className="text-[10px] text-muted-foreground">Diameter/height of the round company seal. Default is 95px.</p>
+                <p className="text-xs text-muted-foreground">Diameter/height of the round company seal. Default is 95px.</p>
               </div>
             </div>
 
@@ -476,6 +482,7 @@ const cleanCell = (s: string) => s.replace(/[|\n\r]/g, '');
 
 function KnmVehiclesEditor({ value, onChange }: { value?: string | null; onChange: (v: string) => void }) {
   const rows = toVehicleRows(value);
+  const rowKeys = useRowKeys(rows.length);
   const update = (idx: number, patch: Partial<VehicleRow>) => {
     const next = rows.map((r, i) => (i === idx ? { ...r, ...patch } : r));
     onChange(fromVehicleRows(next));
@@ -484,7 +491,7 @@ function KnmVehiclesEditor({ value, onChange }: { value?: string | null; onChang
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <Label className="text-xs">KNM Vehicles (Exempt from Kata &amp; Hamali lorry-share)</Label>
+        <FieldCaption className="text-xs">KNM Vehicles (Exempt from Kata &amp; Hamali lorry-share)</FieldCaption>
         <Button
           type="button"
           variant="outline"
@@ -496,7 +503,7 @@ function KnmVehiclesEditor({ value, onChange }: { value?: string | null; onChang
         </Button>
       </div>
       {rows.length > 0 && (
-        <div className="grid grid-cols-[1fr_1fr_1fr_130px_2rem] gap-2 px-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="grid grid-cols-[1fr_1fr_1fr_130px_2rem] gap-2 px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <span>Vehicle No.</span>
           <span>Driver Name</span>
           <span>Driver Phone</span>
@@ -506,7 +513,7 @@ function KnmVehiclesEditor({ value, onChange }: { value?: string | null; onChang
       )}
       <div className="space-y-2">
         {rows.map((r, idx) => (
-          <div key={idx} className="grid grid-cols-[1fr_1fr_1fr_130px_2rem] items-center gap-2">
+          <div key={rowKeys.keys[idx]} className="grid grid-cols-[1fr_1fr_1fr_130px_2rem] items-center gap-2">
             <Input
               value={r.number}
               onChange={(e) => update(idx, { number: cleanCell(e.target.value) })}
@@ -542,19 +549,22 @@ function KnmVehiclesEditor({ value, onChange }: { value?: string | null; onChang
                 ))}
               </SelectContent>
             </Select>
-            <Button
+            <Button aria-label="Remove"
               type="button"
               variant="ghost"
               size="icon"
               className="h-8 w-8 text-destructive"
-              onClick={() => onChange(fromVehicleRows(rows.filter((_, i) => i !== idx)))}
+              onClick={() => {
+                rowKeys.remove(idx);
+                onChange(fromVehicleRows(rows.filter((_, i) => i !== idx)));
+              }}
             >
               <Trash2 className="h-4 w-4" />
             </Button>
           </div>
         ))}
       </div>
-      <p className="text-[10px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         List vehicle numbers. These will automatically have ₹0 kata fee and ₹0 lorry-share hamali (100% borne by company).
         The driver name &amp; phone are optional and pre-fill themselves when the lorry is entered on a sale dispatch, and community is used for festival greetings under Wishes.
       </p>
@@ -641,49 +651,49 @@ function InvoiceTaxSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-semibold text-foreground">Invoice Numbering &amp; Sequences</h4>
-              <p className="text-[11px] text-muted-foreground">Configure prefix and sequence counters per series. Change the sequence forward anytime an invoice number is cancelled on the GST portal.</p>
+              <p className="text-xs text-muted-foreground">Configure prefix and sequence counters per series. Change the sequence forward anytime an invoice number is cancelled on the GST portal.</p>
             </div>
             <span className="text-xs text-muted-foreground font-mono bg-muted/60 px-2 py-0.5 rounded">Financial Year: {company?.currentFy || '2026-27'}</span>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Invoice Number Prefix</Label>
-              <Input
+              <Label htmlFor="settings-invoice-number-prefix" className="text-xs font-medium">Invoice Number Prefix</Label>
+              <Input id="settings-invoice-number-prefix"
                 value={prefix}
                 onChange={(e) => setPrefix(e.target.value.toUpperCase())}
                 placeholder="RVP"
               />
-              <p className="text-[11px] text-muted-foreground">Series prefix (e.g. <span className="font-mono">RVP</span>, <span className="font-mono">RVP26</span>).</p>
+              <p className="text-xs text-muted-foreground">Series prefix (e.g. <span className="font-mono">RVP</span>, <span className="font-mono">RVP26</span>).</p>
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Next Sequence (Registered)</Label>
-              <Input
+              <Label htmlFor="settings-next-sequence-registered" className="text-xs font-medium">Next Sequence (Registered)</Label>
+              <Input id="settings-next-sequence-registered"
                 type="number"
                 min="1"
                 value={nextSeq}
                 onChange={(e) => setNextSeq(e.target.value)}
                 placeholder={String(company?.currentNextRvpSeq || 1)}
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Next: <span className="font-semibold font-mono text-foreground">{rvpPreviewNum}</span>
-                {company?.maxExistingRvpSeq ? <span className="block text-[10px] text-muted-foreground">Highest raised: #{company.maxExistingRvpSeq}</span> : null}
+                {company?.maxExistingRvpSeq ? <span className="block text-xs text-muted-foreground">Highest raised: #{company.maxExistingRvpSeq}</span> : null}
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Next Sequence (Unregistered / URS)</Label>
-              <Input
+              <Label htmlFor="settings-next-sequence-unregistered-u" className="text-xs font-medium">Next Sequence (Unregistered / URS)</Label>
+              <Input id="settings-next-sequence-unregistered-u"
                 type="number"
                 min="1"
                 value={nextUrsSeq}
                 onChange={(e) => setNextUrsSeq(e.target.value)}
                 placeholder={String(company?.currentNextUrsSeq || 1)}
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Next: <span className="font-semibold font-mono text-foreground">{ursPreviewNum}</span>
-                {company?.maxExistingUrsSeq ? <span className="block text-[10px] text-muted-foreground">Highest raised: #{company.maxExistingUrsSeq}</span> : null}
+                {company?.maxExistingUrsSeq ? <span className="block text-xs text-muted-foreground">Highest raised: #{company.maxExistingUrsSeq}</span> : null}
               </p>
             </div>
           </div>
@@ -692,27 +702,27 @@ function InvoiceTaxSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
             <div className="rounded-md border border-dashed bg-background/60 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h5 className="text-xs font-semibold text-foreground">Cancelled numbers (kept nil)</h5>
-                <span className="text-[10px] text-muted-foreground">{voided.length} number{voided.length > 1 ? 's' : ''} · never reissued</span>
+                <span className="text-xs text-muted-foreground">{voided.length} number{voided.length > 1 ? 's' : ''} · never reissued</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {voided.map((v) => (
                   <span
                     key={`${v.invoiceSeries}-${v.invoiceSeq}`}
                     title={[v.buyerName, v.reason].filter(Boolean).join(' · ') || 'Withdrawn'}
-                    className="font-mono text-[11px] rounded bg-muted px-1.5 py-0.5 text-muted-foreground line-through"
+                    className="font-mono text-xs rounded bg-muted px-1.5 py-0.5 text-muted-foreground line-through"
                   >
                     {v.invoiceNumber}
                   </span>
                 ))}
               </div>
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 These were raised and then withdrawn. GST does not allow a document number to be used twice, so the sequence skips them automatically.
               </p>
             </div>
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-            <p className="text-[11px] text-amber-700 dark:text-amber-400 max-w-xl">
+            <p className="text-xs text-amber-700 dark:text-amber-400 max-w-xl">
               💡 <strong>GST Error 2278 fix:</strong> Undoing a dispatch now burns its invoice number automatically, so the next invoice always moves forward. For a number cancelled outside the ERP, push the sequence above past it and click Save Numbering.
             </p>
             <Button
@@ -727,7 +737,7 @@ function InvoiceTaxSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
         </div>
 
         <div className="space-y-3">
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">HSN / SAC &amp; description per commodity</Label>
+          <FieldCaption className="text-xs uppercase tracking-wider text-muted-foreground">HSN / SAC &amp; description per commodity</FieldCaption>
           {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
             <>
               <div className="grid grid-cols-[150px_110px_110px_90px_1fr] gap-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -736,10 +746,10 @@ function InvoiceTaxSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
               {rows.map((r, i) => (
                 <div key={r.product} className="grid grid-cols-[150px_110px_110px_90px_1fr] gap-3 items-center">
                   <span className="text-sm">{PRODUCT_LABELS[r.product]}</span>
-                  <Input value={r.hsn ?? ''} onChange={(e) => setRow(i, { hsn: e.target.value })} placeholder="1207" />
-                  <Input value={r.hsnExempt ?? ''} onChange={(e) => setRow(i, { hsnExempt: e.target.value })} placeholder="optional" />
-                  <Input type="number" step="0.01" min="0" max="100" value={r.gstRate ?? ''} onChange={(e) => setRow(i, { gstRate: e.target.value })} placeholder="5" />
-                  <Input value={r.description ?? ''} onChange={(e) => setRow(i, { description: e.target.value })} placeholder="Tamarind Seed Kernel" />
+                  <Input aria-label={`${PRODUCT_LABELS[r.product]} HSN with GST`} value={r.hsn ?? ''} onChange={(e) => setRow(i, { hsn: e.target.value })} placeholder="1207" />
+                  <Input aria-label={`${PRODUCT_LABELS[r.product]} HSN without GST`} value={r.hsnExempt ?? ''} onChange={(e) => setRow(i, { hsnExempt: e.target.value })} placeholder="optional" />
+                  <Input aria-label={`${PRODUCT_LABELS[r.product]} GST percent`} type="number" step="0.01" min="0" max="100" value={r.gstRate ?? ''} onChange={(e) => setRow(i, { gstRate: e.target.value })} placeholder="5" />
+                  <Input aria-label={`${PRODUCT_LABELS[r.product]} invoice description`} value={r.description ?? ''} onChange={(e) => setRow(i, { description: e.target.value })} placeholder="Tamarind Seed Kernel" />
                 </div>
               ))}
               <div className="flex justify-end">
@@ -783,9 +793,9 @@ function EwbDispatchSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
   const set = (k: keyof CompanyProfile) => (e: { target: { value: string } }) => setForm((p) => ({ ...p, [k]: e.target.value }));
   const field = (label: string, k: keyof CompanyProfile, placeholder: string, hint?: string) => (
     <div className="space-y-1.5">
-      <Label className="text-xs">{label}</Label>
-      <Input value={(form[k] as string) ?? ''} onChange={set(k)} placeholder={placeholder} />
-      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+      <Label htmlFor={`settings-3-${k}`} className="text-xs">{label}</Label>
+      <Input id={`settings-3-${k}`} value={(form[k] as string) ?? ''} onChange={set(k)} placeholder={placeholder} />
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 
@@ -798,7 +808,7 @@ function EwbDispatchSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
       <CardContent className="space-y-4">
         {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
           <>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Printed on every e-invoice and E-Way Bill as the goods' origin. Leave a field blank to fall back to the
               registered company address on the Company tab. The <b>place</b> is also what appears in the E-Way Bill's
               vehicle-details “From” column, and the <b>PIN code</b> is what the portal measures the distance from.
@@ -858,9 +868,9 @@ function FreightSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
     setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   }
   function addRow() { setRows((prev) => [...prev, { destination: '', ratePerTonne: '0' }]); }
-  function removeRow(i: number) {
+  async function removeRow(i: number) {
     const row = rows[i];
-    if (row.id) { if (confirm(`Remove ${row.destination}?`)) deleteMutation.mutate(row.id); }
+    if (row.id) { if (await confirmDialog(`Remove ${row.destination}?`)) deleteMutation.mutate(row.id); }
     else { setRows((prev) => prev.filter((_, idx) => idx !== i)); }
   }
 
@@ -880,15 +890,15 @@ function FreightSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
         ) : (
           <div className="space-y-3">
             <div className="grid grid-cols-[1fr_180px_40px] gap-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <Label>Destination</Label>
-              <Label>Rate (₹/tonne)</Label>
+              <FieldCaption>Destination</FieldCaption>
+              <FieldCaption>Rate (₹/tonne)</FieldCaption>
               <span />
             </div>
             {rows.map((r, i) => (
               <div key={r.id ?? `new-${i}`} className="grid grid-cols-[1fr_180px_40px] gap-3 items-center">
                 <Input value={r.destination} onChange={(e) => setRow(i, { destination: e.target.value })} placeholder="Destination name" disabled={!!r.id} />
                 <Input type="number" step="0.01" value={r.ratePerTonne} onChange={(e) => setRow(i, { ratePerTonne: e.target.value })} />
-                <Button variant="ghost" size="icon" onClick={() => removeRow(i)}>
+                <Button aria-label="Remove" variant="ghost" size="icon" onClick={() => removeRow(i)}>
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </div>
@@ -991,11 +1001,11 @@ function HamaliRatesSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
         ) : (
           <div className="space-y-3">
             <div className="grid grid-cols-[1fr_repeat(4,110px)_32px] gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <Label>Operation</Label>
-              <Label className="text-right">Lorry Share</Label>
-              <Label className="text-right">Company Share</Label>
-              <Label className="text-right">Company P/L</Label>
-              <Label className="text-right">Total</Label>
+              <FieldCaption>Operation</FieldCaption>
+              <FieldCaption className="text-right">Lorry Share</FieldCaption>
+              <FieldCaption className="text-right">Company Share</FieldCaption>
+              <FieldCaption className="text-right">Company P/L</FieldCaption>
+              <FieldCaption className="text-right">Total</FieldCaption>
               <span />
             </div>
             {rows.map((r, i) => (
@@ -1079,7 +1089,9 @@ function WhatsAppSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
     setMembers((prev) => [...prev, { name: '', phone: '' }]);
   };
 
+  const memberKeys = useRowKeys(members.length);
   const removeMember = (index: number) => {
+    memberKeys.remove(index);
     setMembers((prev) => {
       const next = prev.filter((_, j) => j !== index);
       return next.length > 0 ? next : [{ name: '', phone: '' }];
@@ -1107,48 +1119,39 @@ function WhatsAppSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
                     : 'OFF - messages are sent to the actual parties (using the phone number in their Parties record).'}
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={testMode}
-                onClick={() => setForm((p) => ({ ...p, whatsappTestMode: !testMode }))}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${testMode ? 'bg-amber-500' : 'bg-green-600'}`}
-              >
-                <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${testMode ? 'translate-x-0.5' : 'translate-x-[22px]'}`} />
-              </button>
+              <Switch
+                checked={testMode}
+                onCheckedChange={() => setForm((p) => ({ ...p, whatsappTestMode: !testMode }))}
+                className="data-[state=checked]:bg-warning"
+               />
             </div>
 
             <div className="space-y-1.5 max-w-xs">
-              <Label className="text-xs">Test number (test mode target)</Label>
-              <Input
+              <Label htmlFor="settings-test-number-test-mode-target" className="text-xs">Test number (test mode target)</Label>
+              <Input id="settings-test-number-test-mode-target"
                 value={form.whatsappTestNumber ?? ''}
                 onChange={(e) => setForm((p) => ({ ...p, whatsappTestNumber: e.target.value }))}
                 placeholder="918019965187"
                 disabled={!testMode}
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 10-digit Indian mobile (or 91XXXXXXXXXX). Used only while test mode is ON; falls back to the owner WhatsApp number if left blank.
               </p>
             </div>
 
             <div className={`flex items-center justify-between rounded-lg border p-4 ${selfMode ? 'border-indigo-300 bg-indigo-50 dark:bg-indigo-950/30' : 'border-border'}`}>
               <div className="space-y-0.5">
-                <div className="text-sm font-semibold">Self mode <span className="text-[10px] font-normal text-muted-foreground">(also on the top bar)</span></div>
+                <div className="text-sm font-semibold">Self mode <span className="text-xs font-normal text-muted-foreground">(also on the top bar)</span></div>
                 <p className="text-xs text-muted-foreground max-w-md">
                   {selfMode
                     ? 'ON - messages to parties, brokers, drivers, hamali teams and transporters are redirected to the owner number. Owner / internal alerts still reach their real recipients.'
                     : 'OFF - external recipients are messaged normally. (Test mode, if ON, still overrides everything to the test number.)'}
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={selfMode}
-                onClick={() => setForm((p) => ({ ...p, whatsappSelfMode: !selfMode }))}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${selfMode ? 'bg-indigo-500' : 'bg-muted-foreground/40'}`}
-              >
-                <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${selfMode ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-              </button>
+              <Switch
+                checked={selfMode}
+                onCheckedChange={() => setForm((p) => ({ ...p, whatsappSelfMode: !selfMode }))}
+               />
             </div>
 
             <div className="space-y-3 rounded-lg border p-4">
@@ -1160,7 +1163,7 @@ function WhatsAppSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
               </div>
               <div className="space-y-2">
                 {members.map((m, i) => (
-                  <div key={i} className="flex items-center gap-2">
+                  <div key={memberKeys.keys[i]} className="flex items-center gap-2">
                     <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
                       <Input
                         value={m.name}
@@ -1196,7 +1199,7 @@ function WhatsAppSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
                   <Plus className="h-4 w-4 mr-1.5" /> Add recipient
                 </Button>
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 10-digit Indian mobile (or 91XXXXXXXXXX) per member. Leave blank or remove to skip. While test mode is ON these also reroute to the test number.
               </p>
             </div>
@@ -1271,6 +1274,7 @@ function ScheduleEditor({
   onCancel: () => void;
   onSave: (hour: number, minute: number, days: number[]) => void;
 }) {
+  const fieldId = useId();
   const initial = parseCron(job.cron);
   const [time, setTime] = useState(`${String(initial.hour).padStart(2, '0')}:${String(initial.minute).padStart(2, '0')}`);
   const [days, setDays] = useState<number[]>(initial.days);
@@ -1293,27 +1297,25 @@ function ScheduleEditor({
     <div className="mt-2 space-y-3 rounded-md border bg-muted/30 p-3 sm:col-span-2">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2">
-          <Label className="text-xs">Time (IST)</Label>
-          <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="h-8 w-28" />
+          <Label htmlFor={`${fieldId}-time-ist`} className="text-xs">Time (IST)</Label>
+          <Input id={`${fieldId}-time-ist`} type="time" value={time} onChange={(e) => setTime(e.target.value)} className="h-8 w-28" />
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <Label className="text-xs mr-1">Days</Label>
-          <button
-            type="button"
+          <FieldCaption className="text-xs mr-1">Days</FieldCaption>
+          <ToggleChip
             onClick={() => setDays([])}
-            className={`rounded px-2 py-1 text-xs font-medium ${everyDay ? 'bg-green-600 text-white' : 'bg-muted text-muted-foreground hover:bg-muted-foreground/20'}`}
+            active={everyDay}
           >
             Every day
-          </button>
+          </ToggleChip>
           {DOW_OPTIONS.map((d) => (
-            <button
+            <ToggleChip
               key={d.value}
-              type="button"
               onClick={() => toggleDay(d.value)}
-              className={`rounded px-2 py-1 text-xs font-medium ${!everyDay && days.includes(d.value) ? 'bg-green-600 text-white' : 'bg-muted text-muted-foreground hover:bg-muted-foreground/20'}`}
+              active={!everyDay && days.includes(d.value)}
             >
               {d.label}
-            </button>
+            </ToggleChip>
           ))}
         </div>
       </div>
@@ -1405,7 +1407,7 @@ function OwnerDigestsSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) 
                     <div className="space-y-0.5">
                       <div className="text-sm font-semibold">{job.label}</div>
                       <p className="text-xs text-muted-foreground">{job.schedule}</p>
-                      <p className="text-[11px] text-muted-foreground">Last sent: {fmtLastSent(job.lastSentAt)}</p>
+                      <p className="text-xs text-muted-foreground">Last sent: {fmtLastSent(job.lastSentAt)}</p>
                     </div>
                     <div className="flex items-center gap-3">
                       <Button
@@ -1424,19 +1426,12 @@ function OwnerDigestsSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) 
                       >
                         <WhatsAppIcon className="h-3.5 w-3.5" /> {sendingThis ? 'Sending…' : 'Send Now'}
                       </Button>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={job.enabled}
+                      <Switch
+                        checked={job.enabled}
                         aria-label={`${job.enabled ? 'Disable' : 'Enable'} ${job.label}`}
                         disabled={toggle.isPending || !company}
-                        onClick={() => toggle.mutate(job)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${job.enabled ? 'bg-green-600' : 'bg-muted-foreground/30'}`}
-                      >
-                        <span
-                          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${job.enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`}
-                        />
-                      </button>
+                        onCheckedChange={() => toggle.mutate(job)}
+                       />
                     </div>
                   </div>
                   {isEditing && (
@@ -1484,31 +1479,31 @@ function TaxproGspSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
             </p>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <Label className="text-xs">ASP ID (aspid)</Label>
-                <Input value={form.taxproGspId ?? ''} onChange={set('taxproGspId')} placeholder="e.g. 1806883726" />
-                <p className="text-[11px] text-muted-foreground">From your TaxPro ASP registration (crm.gstefiling.co.in).</p>
+                <Label htmlFor="settings-asp-id-aspid" className="text-xs">ASP ID (aspid)</Label>
+                <Input id="settings-asp-id-aspid" value={form.taxproGspId ?? ''} onChange={set('taxproGspId')} placeholder="e.g. 1806883726" />
+                <p className="text-xs text-muted-foreground">From your TaxPro ASP registration (crm.gstefiling.co.in).</p>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">ASP Password</Label>
-                <Input type="password" value={form.taxproGspSecret ?? ''} onChange={set('taxproGspSecret')} placeholder="ASP registration password" />
-                <p className="text-[11px] text-muted-foreground">The password you set for that ASP registration.</p>
+                <Label htmlFor="settings-asp-password" className="text-xs">ASP Password</Label>
+                <Input id="settings-asp-password" type="password" value={form.taxproGspSecret ?? ''} onChange={set('taxproGspSecret')} placeholder="ASP registration password" />
+                <p className="text-xs text-muted-foreground">The password you set for that ASP registration.</p>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">E-Invoice Username</Label>
-                <Input value={form.taxproGstUser ?? ''} onChange={set('taxproGstUser')} placeholder="e.g. API_rvpindustries10" />
-                <p className="text-[11px] text-muted-foreground">API user created on the e-invoice portal for your GSTIN.</p>
+                <Label htmlFor="settings-e-invoice-username" className="text-xs">E-Invoice Username</Label>
+                <Input id="settings-e-invoice-username" value={form.taxproGstUser ?? ''} onChange={set('taxproGstUser')} placeholder="e.g. API_rvpindustries10" />
+                <p className="text-xs text-muted-foreground">API user created on the e-invoice portal for your GSTIN.</p>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">E-Invoice Password</Label>
-                <Input type="password" value={form.taxproGstPass ?? ''} onChange={set('taxproGstPass')} placeholder="E-invoice API user password" />
-                <p className="text-[11px] text-muted-foreground">Password for the e-invoice API user above.</p>
+                <Label htmlFor="settings-e-invoice-password" className="text-xs">E-Invoice Password</Label>
+                <Input id="settings-e-invoice-password" type="password" value={form.taxproGstPass ?? ''} onChange={set('taxproGstPass')} placeholder="E-invoice API user password" />
+                <p className="text-xs text-muted-foreground">Password for the e-invoice API user above.</p>
               </div>
             </div>
 
             <div className="rounded-lg border border-dashed p-4 space-y-4">
               <div>
                 <p className="text-sm font-medium">E-Way Bill API user (optional)</p>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                <p className="text-xs text-muted-foreground leading-relaxed">
                   A <strong>separate</strong> API user created on ewaybillgst.gov.in (Registration &rarr; For GSP &rarr; TaxPro / Chartered Information Systems).
                   NIC treats it as a different user from the e-invoice one above, which is why cancelling an E-Way Bill with only the
                   e-invoice credentials is refused with &ldquo;312 - this eway bill is either not generated by you or cancelled&rdquo;.
@@ -1517,14 +1512,14 @@ function TaxproGspSection({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
               </div>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">E-Way Bill Username</Label>
-                  <Input value={form.taxproEwbUser ?? ''} onChange={set('taxproEwbUser')} placeholder="EWB portal API username" />
-                  <p className="text-[11px] text-muted-foreground">Leave blank to reuse the e-invoice username above.</p>
+                  <Label htmlFor="settings-e-way-bill-username" className="text-xs">E-Way Bill Username</Label>
+                  <Input id="settings-e-way-bill-username" value={form.taxproEwbUser ?? ''} onChange={set('taxproEwbUser')} placeholder="EWB portal API username" />
+                  <p className="text-xs text-muted-foreground">Leave blank to reuse the e-invoice username above.</p>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">E-Way Bill Password (ewbpwd)</Label>
-                  <Input type="password" value={form.taxproEwbPass ?? ''} onChange={set('taxproEwbPass')} placeholder="EWB API user password" />
-                  <p className="text-[11px] text-muted-foreground">Setting this switches cancel / Part-B / extend calls to the E-Way Bill API.</p>
+                  <Label htmlFor="settings-e-way-bill-password-ewbpwd" className="text-xs">E-Way Bill Password (ewbpwd)</Label>
+                  <Input id="settings-e-way-bill-password-ewbpwd" type="password" value={form.taxproEwbPass ?? ''} onChange={set('taxproEwbPass')} placeholder="EWB API user password" />
+                  <p className="text-xs text-muted-foreground">Setting this switches cancel / Part-B / extend calls to the E-Way Bill API.</p>
                 </div>
               </div>
             </div>
@@ -1605,7 +1600,7 @@ function DeliveryFailuresSection() {
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
         <div>
           <CardTitle className="text-base">Messages that didn&rsquo;t land</CardTitle>
-          <p className="text-[11px] text-muted-foreground mt-1">
+          <p className="text-xs text-muted-foreground mt-1">
             Messages Fast2SMS refused, plus the ones WhatsApp accepted and then failed to deliver.
           </p>
         </div>
@@ -1628,7 +1623,7 @@ function DeliveryFailuresSection() {
         ) : (
           <>
             {!receiptsWired && (
-              <p className="text-[11px] rounded-md border border-amber-300 bg-amber-50 text-amber-900 px-3 py-2 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+              <p className="text-xs rounded-md border border-amber-300 bg-amber-50 text-amber-900 px-3 py-2 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
                 No delivery receipts have arrived in this window, so undelivered messages cannot be
                 detected &mdash; only outright send errors are listed below. Turn on the{' '}
                 <span className="font-medium">status_update</span> webhook for this number in the
@@ -1644,23 +1639,23 @@ function DeliveryFailuresSection() {
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b text-left text-muted-foreground">
-                      <th className="py-1.5 pr-3 font-medium">When</th>
-                      <th className="py-1.5 pr-3 font-medium">To</th>
-                      <th className="py-1.5 pr-3 font-medium">Message</th>
-                      <th className="py-1.5 pr-3 font-medium">Stage</th>
-                      <th className="py-1.5 font-medium">Reason</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table className="w-full text-xs">
+                  <TableHeader>
+                    <TableRow className="border-b text-left text-muted-foreground">
+                      <TableHead className="py-1.5 pr-3 font-medium">When</TableHead>
+                      <TableHead className="py-1.5 pr-3 font-medium">To</TableHead>
+                      <TableHead className="py-1.5 pr-3 font-medium">Message</TableHead>
+                      <TableHead className="py-1.5 pr-3 font-medium">Stage</TableHead>
+                      <TableHead className="py-1.5 font-medium">Reason</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {rows.map((r) => (
-                      <tr key={r.id} className="border-b last:border-0 align-top">
-                        <td className="py-1.5 pr-3 whitespace-nowrap">{fmtFailedAt(r.createdAt)}</td>
-                        <td className="py-1.5 pr-3 whitespace-nowrap">{r.phone ?? '—'}</td>
-                        <td className="py-1.5 pr-3">{r.template ?? '—'}</td>
-                        <td className="py-1.5 pr-3 whitespace-nowrap">
+                      <TableRow key={r.id} className="border-b last:border-0 align-top">
+                        <TableCell className="py-1.5 pr-3 whitespace-nowrap">{fmtFailedAt(r.createdAt)}</TableCell>
+                        <TableCell className="py-1.5 pr-3 whitespace-nowrap">{r.phone ?? '—'}</TableCell>
+                        <TableCell className="py-1.5 pr-3">{r.template ?? '—'}</TableCell>
+                        <TableCell className="py-1.5 pr-3 whitespace-nowrap">
                           <span
                             className={
                               r.stage === 'UNDELIVERED'
@@ -1670,17 +1665,17 @@ function DeliveryFailuresSection() {
                           >
                             {r.stage === 'UNDELIVERED' ? 'Not delivered' : 'Never sent'}
                           </span>
-                        </td>
-                        <td className="py-1.5 text-muted-foreground break-words">{r.reason}</td>
-                      </tr>
+                        </TableCell>
+                        <TableCell className="py-1.5 text-muted-foreground break-words">{r.reason}</TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             )}
 
             {receiptsWired && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {data?.receiptsSeen} of {data?.sentCount} message(s) in this window have a delivery
                 receipt. The rest are still waiting on one &mdash; WhatsApp does not always send it.
               </p>

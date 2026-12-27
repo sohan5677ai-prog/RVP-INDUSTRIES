@@ -23,7 +23,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import Paywall from '@/pages/Paywall';
+import { lazy } from 'react';
+
+// Rarely shown, so not part of what every visit downloads.
+const Paywall = lazy(() => import('@/pages/Paywall'));
 
 interface SubStatus {
   locked: boolean;
@@ -142,13 +145,13 @@ export default function SubscriptionBoundary() {
               <CreditCard className="mr-2 h-4 w-4" />
               Renew Now
             </Button>
-            <button
+            <Button
               type="button"
               onClick={dismissReminder}
-              className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground transition-colors cursor-pointer"
+              variant="link" size="inline" className="text-sm text-muted-foreground hover:text-foreground"
             >
               OK, I will pay later
-            </button>
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

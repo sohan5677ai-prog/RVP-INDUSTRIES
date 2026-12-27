@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { activateOnKey } from '@/lib/a11y';
+import { useId, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -32,6 +33,7 @@ import {
   ArrowRight,
   Navigation,
   Target,
+  QrCode,
 } from 'lucide-react';
 import { SERVER_ORIGIN } from '@/lib/apiBase';
 import { KataClock } from '@/components/kata/KataClock';
@@ -39,6 +41,7 @@ import { SegmentedToggle } from '@/components/kata/SegmentedToggle';
 import { KataActivityTimer } from '@/components/kata/KataActivityTimer';
 import { WeightReadout } from '@/components/kata/WeightReadout';
 import { OriginalWeightPanel } from '@/components/kata/OriginalWeightPanel';
+import { EwbScanDialog } from '@/components/kata/EwbScanDialog';
 import { parseTargetNet, projectTargetNet } from '@/lib/kataTarget';
 import { api, ApiError, getErrorMessage, getScaleApiUrl } from '@/lib/api';
 import { useCameraPreview } from '@/lib/useCameraPreview';
@@ -52,7 +55,7 @@ import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Combobox } from '@/components/ui/combobox';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import {
   Dialog,
@@ -77,6 +80,7 @@ import WeighbridgeSlipModal, { triggerDirectPrint, formatTicketNo, captureKataSl
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
 import './WeighbridgeScreen.css';
+import { confirmDialog } from '@/lib/confirm';
 
 export const KATA_WHATSAPP_LANGUAGES: { key: WaLanguage; label: string; native: string; badge: string }[] = [
   { key: 'TE', label: 'Telugu', native: 'తెలుగు', badge: 'AP / TS' },
@@ -85,6 +89,29 @@ export const KATA_WHATSAPP_LANGUAGES: { key: WaLanguage; label: string; native: 
   { key: 'HI', label: 'Hindi', native: 'हिंदी', badge: 'North / Hamali' },
   { key: 'EN', label: 'English', native: 'English', badge: 'General' },
 ];
+
+interface InwardEwbMatch {
+  id: string;
+  ewbNo: string;
+  ewbDate: string | null;
+  partyId: string | null;
+  partyName: string | null;
+  knownParty: boolean;
+  supplierName: string | null;
+  supplierGstin: string | null;
+  docNo: string | null;
+  quantityText: string | null;
+  productName: string | null;
+  totalValue: number | null;
+  validUpto: string | null;
+}
+
+interface ScannedEwb extends InwardEwbMatch {
+  source: 'EWB' | 'EINVOICE';
+  vehicleNumber: string | null;
+  usedByTicketNo: number | null;
+  warning: string | null;
+}
 
 export function detectDriverLanguage(vehicleNumber?: string | null): WaLanguage {
   const v = (vehicleNumber || '').trim().toUpperCase();
@@ -266,9 +293,9 @@ function CctvLiveBox({ paused = false, camNumber, cameraIp, label, refreshTrigge
 
   return (
     <div 
-      onClick={() => onExpand?.(camNumber)}
+      role="button" tabIndex={0} onKeyDown={activateOnKey} onClick={() => onExpand?.(camNumber)}
       title="Click to open Full Live View"
-      className="kata-camera-frame relative flex h-48 cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-stone-950 group"
+      className="on-dark kata-camera-frame relative flex h-48 cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-stone-950 group"
     >
       <img
         src={frameUrl}
@@ -297,8 +324,8 @@ function CctvLiveBox({ paused = false, camNumber, cameraIp, label, refreshTrigge
         <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-center bg-stone-950/80 backdrop-blur-xs text-stone-400">
           <Video className="h-6 w-6 text-rose-500/70 mb-1.5 animate-pulse" />
           <span className="font-semibold text-xs text-stone-200">{label}</span>
-          <span className="text-[10px] text-stone-400 font-mono mt-0.5">{cameraIp}</span>
-          <span className="text-[10px] text-amber-400 font-mono mt-1">
+          <span className="text-xs text-stone-400 font-mono mt-0.5">{cameraIp}</span>
+          <span className="text-xs text-amber-400 font-mono mt-1">
             {relayStatus?.lastSeen == null ? 'Cabin relay has not sent a frame' : 'Reconnecting to camera relay...'}
           </span>
         </div>
@@ -307,7 +334,7 @@ function CctvLiveBox({ paused = false, camNumber, cameraIp, label, refreshTrigge
       {/* Elegant OSD Overlay */}
       <div className="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none z-10">
         <div className="flex items-center gap-1.5">
-          <span className="bg-stone-900/80 backdrop-blur-xs text-[10px] font-mono font-bold text-amber-400 px-2 py-0.5 rounded-md border border-stone-700/60 shadow-xs">
+          <span className="bg-stone-900/80 backdrop-blur-xs text-xs font-mono font-bold text-amber-400 px-2 py-0.5 rounded-md border border-stone-700/60 shadow-xs">
             {label}
           </span>
           {/* Where this frame came from. LAN means the cabin bridge served it
@@ -319,7 +346,7 @@ function CctvLiveBox({ paused = false, camNumber, cameraIp, label, refreshTrigge
                 : 'Frames are being pulled from the Render cloud relay - this uses billed bandwidth'
             }
             className={cn(
-              'backdrop-blur-xs text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md border shadow-xs',
+              'backdrop-blur-xs text-xs font-mono font-bold px-1.5 py-0.5 rounded-md border shadow-xs',
               usingLocalBridge
                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
                 : 'bg-stone-900/80 text-stone-400 border-stone-700/60'
@@ -329,7 +356,7 @@ function CctvLiveBox({ paused = false, camNumber, cameraIp, label, refreshTrigge
           </span>
         </div>
         <div className="flex items-center gap-1.5 pointer-events-auto">
-          <span className="bg-stone-900/80 backdrop-blur-xs text-[10px] font-mono font-medium text-stone-200 px-2 py-0.5 rounded-md border border-stone-700/60 shadow-xs">
+          <span className="bg-stone-900/80 backdrop-blur-xs text-xs font-mono font-medium text-stone-200 px-2 py-0.5 rounded-md border border-stone-700/60 shadow-xs">
             <KataClock part="time" />
           </span>
         </div>
@@ -343,11 +370,11 @@ function CctvLiveBox({ paused = false, camNumber, cameraIp, label, refreshTrigge
 
       {/* Source & IP watermark pill */}
       <div className="absolute bottom-2 left-2 pointer-events-none flex items-center gap-1.5">
-        <span className="text-[9px] font-mono text-stone-300 bg-stone-900/80 px-1.5 py-0.5 rounded border border-stone-800">
+        <span className="text-xs font-mono text-stone-300 bg-stone-900/80 px-1.5 py-0.5 rounded border border-stone-800">
           {cameraIp}
         </span>
         <span className={cn(
-          "text-[8px] font-mono px-1 py-0.2 rounded border font-semibold",
+          "text-xs font-mono px-1 py-0.2 rounded border font-semibold",
           relayStatus?.online ? "bg-blue-950/80 text-blue-300 border-blue-800/60" : "bg-rose-950/80 text-rose-300 border-rose-800/60"
         )}>
           {relayStatus?.standby
@@ -400,7 +427,7 @@ function CctvFullViewDialog({ camNumber, onClose, onSelectCam }: CctvFullViewDia
 
   return (
     <Dialog open={camNumber !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl p-0 overflow-hidden bg-stone-950 border-stone-800 text-stone-100 shadow-2xl">
+      <DialogContent className="max-w-4xl p-0 overflow-hidden on-dark bg-stone-950 border-stone-800 text-stone-100 shadow-2xl">
         <DialogHeader className="p-4 pb-3 border-b border-stone-800/80 bg-stone-900/60">
           <div className="flex flex-wrap items-center justify-between gap-3 pr-6">
             <div className="flex items-center gap-2.5">
@@ -492,7 +519,7 @@ function CctvFullViewDialog({ camNumber, onClose, onSelectCam }: CctvFullViewDia
             <div className="flex items-center gap-2 bg-stone-950/80 backdrop-blur-md px-2.5 py-1 rounded-md border border-stone-700/60 shadow-md">
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-xs font-bold font-mono text-emerald-400 uppercase tracking-wider">LIVE FEED</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded border font-semibold text-blue-300 bg-blue-950/60 border-blue-700/40">
+              <span className="text-xs font-mono px-1.5 py-0.5 rounded border font-semibold text-blue-300 bg-blue-950/60 border-blue-700/40">
                 CLOUD RELAY
               </span>
             </div>
@@ -504,7 +531,7 @@ function CctvFullViewDialog({ camNumber, onClose, onSelectCam }: CctvFullViewDia
 
           {/* OSD Bottom Bar */}
           <div className="absolute bottom-3 left-3 pointer-events-none flex items-center gap-2">
-            <div className="bg-stone-950/85 backdrop-blur-md px-2.5 py-1 rounded-md border border-stone-700/60 text-[11px] font-mono text-stone-300 shadow-md">
+            <div className="bg-stone-950/85 backdrop-blur-md px-2.5 py-1 rounded-md border border-stone-700/60 text-xs font-mono text-stone-300 shadow-md">
               CP PLUS HD IP CAMERA • {cameraIp}:554
             </div>
           </div>
@@ -580,6 +607,7 @@ interface ArrivalsFeed {
 }
 
 export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: boolean }) {
+  const fieldId = useId();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const scale = useScale();
@@ -592,6 +620,11 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
   const [vehicleType, setVehicleType] = useState<string>('LORRY');
   const [tripType, setTripType] = useState<'FIRST' | 'SECOND' | 'SINGLE'>('FIRST');
   const [partyName, setPartyName] = useState<string>('');
+  // Inward e-way bill that filled the party (sent with the ticket so it is not reused).
+  const [inwardEwbId, setInwardEwbId] = useState<string | null>(null);
+  // E-way bill read off the driver's paper by the QR scanner.
+  const [scannedEwb, setScannedEwb] = useState<ScannedEwb | null>(null);
+  const [ewbScanOpen, setEwbScanOpen] = useState(false);
   const [isStorageTransfer, setIsStorageTransfer] = useState<boolean>(false);
   const [storageLocation, setStorageLocation] = useState<string>('');
   const [material, setMaterial] = useState<string>('TAMARIND SEED');
@@ -1139,6 +1172,8 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
     setVehicleType('LORRY');
     setTripType('FIRST');
     setPartyName('');
+    setInwardEwbId(null);
+    setScannedEwb(null);
     setIsStorageTransfer(false);
     setStorageLocation('');
     setMaterial('PAPPU');
@@ -1193,6 +1228,86 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
       handleSelectPendingTruck(hits[0]);
     }
   }, [vehicleNumber, pendingTickets, pendingTicketId, tripType, activeTab, handleSelectPendingTruck]);
+
+  /**
+   * Inward e-way bill autofill. Suppliers' EWBs are pulled from NIC the day
+   * after they are raised (NIC refuses today's list), so a lorry that took a
+   * day or more on the road is already known by its Part-B vehicle number.
+   * Typing the plate fills the party - only into an empty party box, so a name
+   * the operator typed is never overwritten. Two EWBs on one lorry: a choice.
+   */
+  const ewbPlate = vehicleNumber.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const ewbLookupOn =
+    activeTab === 'entry' && tripType === 'FIRST' && !pendingTicketId && !isStorageTransfer && loadType === 'LOAD' && ewbPlate.length >= 8;
+  const { data: ewbMatches = [] } = useQuery<InwardEwbMatch[]>({
+    queryKey: ['inward-ewb-match', ewbPlate],
+    queryFn: () => api<InwardEwbMatch[]>(`/weighbridge/inward-ewb/match?vehicle=${encodeURIComponent(ewbPlate)}`),
+    enabled: ewbLookupOn,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const ewbScanCtx = activeTab === 'entry' && tripType === 'FIRST' && !pendingTicketId && !isStorageTransfer && loadType === 'LOAD';
+  const activeEwbMatches = useMemo(() => {
+    const scanned = ewbScanCtx && scannedEwb?.id && !scannedEwb.usedByTicketNo ? [scannedEwb] : [];
+    const byPlate = ewbLookupOn ? ewbMatches.filter((m) => m.id !== scannedEwb?.id) : [];
+    return [...scanned, ...byPlate];
+  }, [ewbScanCtx, scannedEwb, ewbLookupOn, ewbMatches]);
+  const selectedEwb = activeEwbMatches.find((m) => m.id === inwardEwbId) ?? null;
+
+  const applyEwb = useCallback((m: InwardEwbMatch, announce: boolean) => {
+    setInwardEwbId(m.id);
+    if (m.partyName) setPartyName(m.partyName);
+    if (announce) {
+      toast.success(`Party filled from e-way bill ${m.ewbNo}${m.partyName ? `: ${m.partyName}` : ''}`);
+    }
+  }, []);
+
+  const ewbAutoRef = useRef<string>('');
+  useEffect(() => {
+    if (!ewbLookupOn || activeEwbMatches.length !== 1) return;
+    const m = activeEwbMatches[0];
+    if (ewbAutoRef.current === `${ewbPlate}:${m.id}`) return;
+    ewbAutoRef.current = `${ewbPlate}:${m.id}`;
+    if (partyName.trim() && partyName.trim().toUpperCase() !== (m.partyName ?? '').toUpperCase()) {
+      // Operator already typed a different party: link nothing, show the hint.
+      return;
+    }
+    applyEwb(m, true);
+  }, [ewbLookupOn, activeEwbMatches, ewbPlate, partyName, applyEwb]);
+
+  /**
+   * QR scanned off the driver's e-way bill: fill party, lorry (if the box is
+   * empty) and put the EWB / invoice number into remarks so it prints on the
+   * slip. A plate the operator already typed is never overwritten.
+   */
+  const scanMutation = useMutation({
+    mutationFn: (code: string) => api<ScannedEwb>('/weighbridge/inward-ewb/scan', { method: 'POST', body: JSON.stringify({ code }) }),
+    onSuccess: (r) => {
+      setEwbScanOpen(false);
+      setScannedEwb(r);
+      if (r.partyName) setPartyName(r.partyName);
+      if (r.source === 'EWB' && r.id && !r.usedByTicketNo) setInwardEwbId(r.id);
+      if (r.vehicleNumber) {
+        const typed = vehicleNumber.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!typed) setVehicleNumber(r.vehicleNumber);
+        else if (typed !== r.vehicleNumber) toast.warning(`Lorry on the e-way bill is ${r.vehicleNumber}, but ${typed} is typed. Check the lorry.`);
+      }
+      const tag = [r.ewbNo && `EWB ${r.ewbNo}`, r.docNo && `Inv ${r.docNo}`].filter(Boolean).join(' / ');
+      if (tag) setRemarks((prev) => (prev.includes(tag) ? prev : prev.trim() ? `${prev.trim()} | ${tag}` : tag));
+      if (r.warning) toast.warning(r.warning, { duration: 8000 });
+      toast.success(
+        `Filled from ${r.source === 'EWB' ? `e-way bill ${r.ewbNo}` : 'e-invoice'}${r.partyName ? `: ${r.partyName}` : ''}${r.docNo ? ` · Inv ${r.docNo}` : ''}`,
+      );
+    },
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
+
+  // A different lorry or a manual change of party drops the link.
+  useEffect(() => {
+    if (!inwardEwbId) return;
+    const m = activeEwbMatches.find((x) => x.id === inwardEwbId);
+    if (!m || (m.partyName ?? '').toUpperCase() !== partyName.trim().toUpperCase()) setInwardEwbId(null);
+  }, [inwardEwbId, activeEwbMatches, partyName]);
 
   // Save ticket mutation
   const saveMutation = useMutation({
@@ -1299,6 +1414,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
             targetNetKg: tripType === 'SINGLE' ? undefined : (targetNetKg ?? ''),
             snapCam1: snap1Base64,
             snapCam2: snap2Base64,
+            inwardEwbId: !isStorageTransfer && tripType !== 'SECOND' ? inwardEwbId ?? undefined : undefined,
           }),
         });
         return {
@@ -1364,11 +1480,11 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
       // Reset form
       handleResetForm();
     },
-    onError: (err) => {
+    onError: async (err) => {
       // A reading on the wrong side of the first weight is a warning, not a
       // dead end: the load condition on the first ticket may simply be wrong.
       if (err instanceof ApiError && err.status === 409 && /^Weight direction:/.test(err.message)) {
-        const proceed = window.confirm(
+        const proceed = await confirmDialog(
           `${err.message.replace(/^Weight direction:\s*/, '')}\n\nThis usually means the wrong lorry or a wrong first ticket. Save anyway?`,
         );
         if (proceed) saveMutation.mutate({ forceDirection: true });
@@ -1804,7 +1920,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
             <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-amber-700 dark:text-amber-400">
               Arriving {arrivingNow.length > 1 && <span className="opacity-70">({arrivingNow.length})</span>}
             </h2>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               purchase lorries arriving, and empty ones coming to load
             </span>
           </div>
@@ -1821,7 +1937,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                   </span>
                   <span
                     className={cn(
-                      'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
+                      'shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
                       a.phase === 'AT_GATE' || a.distanceKm === null
                         ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                         : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
@@ -1835,12 +1951,12 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                   {a.counterparty}
                   {a.tonnageKg ? ` · ${(a.tonnageKg / 1000).toFixed(2)} MT` : ''}
                 </div>
-                <div className="truncate text-[11px] font-medium text-muted-foreground">
+                <div className="truncate text-xs font-medium text-muted-foreground">
                   {a.kind === 'LOADING'
                     ? `Empty · to load ${a.kataMaterial}${a.destination ? ` for ${a.destination}` : ''}`
                     : `Loaded · ${a.kataMaterial}`}
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-[11px] text-muted-foreground">
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground">
                   {a.requirementCode && <span className="font-mono">{a.requirementCode}</span>}
                   {a.driverPhone && (
                     <a href={`tel:${a.driverPhone}`} className="inline-flex items-center gap-1 font-mono hover:underline">
@@ -1923,7 +2039,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
           <Truck className="h-4 w-4" />
           <span>Pending 2nd Weight Trucks (F4)</span>
           {pendingTickets.length > 0 && (
-            <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400">
+            <span className="px-1.5 py-0.2 text-xs font-bold rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400">
               {pendingTickets.length}
             </span>
           )}
@@ -1942,7 +2058,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
           <Banknote className="h-4 w-4" />
           <span>Payment Verification</span>
           {pendingPaymentCount > 0 && (
-            <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-400">
+            <span className="px-1.5 py-0.2 text-xs font-bold rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-400">
               {pendingPaymentCount}
             </span>
           )}
@@ -2004,12 +2120,12 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                 {/* Vehicle Number */}
                 <div className="space-y-1.5 sm:col-span-2">
                   <div className="flex items-center justify-between gap-2">
-                    <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Label htmlFor={`${fieldId}-vehicle-number`} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                       <Truck className="h-3.5 w-3.5 text-primary" />
                       Vehicle Number *
                     </Label>
                   </div>
-                  <Combobox
+                  <Combobox id={`${fieldId}-vehicle-number`}
                     options={vehicleOptions}
                     value={vehicleNumber}
                     onChange={selectVehicle}
@@ -2091,7 +2207,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                       <Warehouse className="h-4 w-4 text-amber-600" />
                       Internal Storage Transfer
                     </span>
-                    <span className="mt-1 block text-[11px] leading-4 text-muted-foreground">
+                    <span className="mt-1 block text-xs leading-4 text-muted-foreground">
                       Use for tamarind seed coming to RVP or husk and tamarind by-products going to storage.
                     </span>
                   </span>
@@ -2099,14 +2215,14 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
 
                 {isStorageTransfer ? (
                   <div className="space-y-2 sm:col-span-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5">
-                    <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                    <Label htmlFor={`${fieldId}-storage-location-party-name`} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
                       <span className="flex items-center gap-1.5">
                         <Warehouse className="h-3.5 w-3.5 text-amber-600" />
                         Storage Location *
                       </span>
-                      <span className="text-[10px] font-normal text-amber-700 dark:text-amber-300">Party name not required</span>
+                      <span className="text-xs font-normal text-amber-700 dark:text-amber-300">Party name not required</span>
                     </Label>
-                    <Combobox
+                    <Combobox id={`${fieldId}-storage-location-party-name`}
                       options={STORAGE_LOCATIONS}
                       value={storageLocation}
                       onChange={setStorageLocation}
@@ -2119,7 +2235,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                       <span>{storageTransferDirection === 'STORAGE_TO_RVP' ? storageLocation || 'Storage' : 'RVP'}</span>
                       <ArrowRight className="h-3.5 w-3.5 text-amber-600" />
                       <span>{storageTransferDirection === 'STORAGE_TO_RVP' ? 'RVP' : storageLocation || 'Storage'}</span>
-                      <Badge variant="outline" className="ml-auto border-amber-500/40 text-[9px] text-amber-700 dark:text-amber-300">
+                      <Badge variant="outline" className="ml-auto border-amber-500/40 text-xs text-amber-700 dark:text-amber-300">
                         {storageTransferDirection === 'STORAGE_TO_RVP' ? 'INWARD' : 'OUTWARD'}
                       </Badge>
                     </div>
@@ -2127,35 +2243,85 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                 ) : (
                   /* Party Name (with autocomplete) */
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                    <Label htmlFor={`${fieldId}-customer-party-name`} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
                       <span className="flex items-center gap-1.5">
                         <User className="h-3.5 w-3.5 text-primary" />
                         Customer / Party Name
                       </span>
-                      <span className="text-[10px] font-normal text-muted-foreground">Supplier or Buyer name</span>
+                      {tripType !== 'SECOND' && !pendingTicketId ? (
+                        <Button type="button" variant="outline" size="sm" className="h-6 gap-1 px-2 text-xs normal-case tracking-normal"
+                          onClick={() => setEwbScanOpen(true)} title="Scan the QR on the driver's e-way bill">
+                          <QrCode className="h-3.5 w-3.5" /> Scan e-way bill
+                        </Button>
+                      ) : (
+                        <span className="text-xs font-normal text-muted-foreground">Supplier or Buyer name</span>
+                      )}
                     </Label>
-                    <Combobox options={partyOptions} value={partyName} onChange={selectParty}
+                    <Combobox id={`${fieldId}-customer-party-name`} options={partyOptions} value={partyName} onChange={selectParty}
                       placeholder="Select customer or party" searchPlaceholder="Search or enter party name…"
                       emptyText="No saved party found." allowCustomValue customValueLabel="Use party"
                       ariaLabel="Customer or party name" className="bg-background uppercase" />
+                    {scannedEwb && ewbScanCtx && (scannedEwb.source === 'EINVOICE' || scannedEwb.usedByTicketNo) && (
+                      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs leading-4 text-amber-800 dark:text-amber-300" role="status">
+                        <span className="font-semibold">{scannedEwb.source === 'EINVOICE' ? 'E-invoice scanned' : `EWB ${scannedEwb.ewbNo}`}</span>
+                        {scannedEwb.docNo && <span> · Inv {scannedEwb.docNo}</span>}
+                        {scannedEwb.warning && <span> · {scannedEwb.warning}</span>}
+                      </div>
+                    )}
+                    {activeEwbMatches.length > 0 && (
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs leading-4" role="status">
+                        <div className="flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
+                          <FileText className="h-3.5 w-3.5" />
+                          {activeEwbMatches.length === 1 ? 'E-way bill found for this lorry' : `${activeEwbMatches.length} e-way bills found for this lorry - pick one`}
+                        </div>
+                        <div className="mt-1.5 flex flex-col gap-1">
+                          {activeEwbMatches.map((m) => {
+                            const picked = selectedEwb?.id === m.id;
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => (picked ? setInwardEwbId(null) : applyEwb(m, false))}
+                                className={cn(
+                                  'flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border px-2 py-1 text-left transition-colors',
+                                  picked ? 'border-emerald-500/60 bg-emerald-500/15' : 'border-border bg-background hover:bg-muted/50',
+                                )}
+                              >
+                                <span className="font-semibold uppercase text-foreground">{m.partyName || m.supplierGstin || 'Unknown supplier'}</span>
+                                {!m.knownParty && (
+                                  <Badge variant="outline" className="border-amber-500/40 text-xs text-amber-700 dark:text-amber-300">Not in party list</Badge>
+                                )}
+                                <span className="font-mono text-muted-foreground">EWB {m.ewbNo}</span>
+                                {m.docNo && <span className="text-muted-foreground">Inv {m.docNo}</span>}
+                                {m.quantityText && <span className="text-muted-foreground">{m.quantityText}</span>}
+                                {m.ewbDate && (
+                                  <span className="text-muted-foreground">{new Date(m.ewbDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                                )}
+                                <span className="ml-auto text-xs font-semibold text-emerald-700 dark:text-emerald-300">{picked ? 'Linked · tap to unlink' : 'Use'}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {/* Material Selection */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <Label htmlFor={`${fieldId}-material-commodity`} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                     <Package className="h-3.5 w-3.5 text-primary" />
                     Material / Commodity
                   </Label>
-                  <Combobox options={(isStorageTransfer ? TRANSFER_MATERIALS : MATERIALS).map((m) => ({ value: m, label: m }))} value={material} onChange={setMaterial}
+                  <Combobox id={`${fieldId}-material-commodity`} options={(isStorageTransfer ? TRANSFER_MATERIALS : MATERIALS).map((m) => ({ value: m, label: m }))} value={material} onChange={setMaterial}
                     placeholder="Select material" searchPlaceholder="Search material…" ariaLabel="Material" className="bg-background font-medium" />
                 </div>
 
                 {/* Load condition */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <FieldCaption className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Lorry is
-                  </Label>
+                  </FieldCaption>
                   <SegmentedToggle
                     ariaLabel="Load condition"
                     value={loadType}
@@ -2179,7 +2345,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                           Target net weight
                           {targetNetRequired && <span className="ml-1 text-destructive">*</span>}
                         </Label>
-                        <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+                        <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
                           {tripType === 'SECOND'
                             ? 'The second weight is recorded so the net equals this. The real reading stays on screen.'
                             : "Buyer's exact figure. On the second weight the net is recorded as this."}
@@ -2213,10 +2379,10 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
 
                 {/* Payment type (the fee itself is shown in the charge card below) */}
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <FieldCaption className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                     <CreditCard className="h-3.5 w-3.5 text-primary" />
                     Payment
-                  </Label>
+                  </FieldCaption>
                   <SegmentedToggle
                     ariaLabel="Payment type"
                     value={billType}
@@ -2232,11 +2398,11 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
 
                 {/* Driver Mobile */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <Label htmlFor={`${fieldId}-driver-mobile-no`} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                     <Phone className="h-3.5 w-3.5 text-primary" />
                     Driver Mobile No
                   </Label>
-                  <Input
+                  <Input id={`${fieldId}-driver-mobile-no`}
                     type="tel"
                     value={driverMobile}
                     onChange={(e) => setDriverMobile(e.target.value)}
@@ -2250,17 +2416,17 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                 <details className="group sm:col-span-2 rounded-xl border border-border/70 bg-muted/20" open={remarks.trim() !== '' || vehicleType !== 'LORRY'}>
                   <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     <span>More details</span>
-                    <span className="text-[10px] font-normal normal-case">vehicle type · remarks</span>
+                    <span className="text-xs font-normal normal-case">vehicle type · remarks</span>
                   </summary>
                   <div className="grid grid-cols-1 gap-3 border-t border-border/60 p-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vehicle type</Label>
-                      <Combobox options={VEHICLE_TYPES} value={vehicleType} onChange={setVehicleType}
+                      <Label htmlFor={`${fieldId}-vehicle-type`} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vehicle type</Label>
+                      <Combobox id={`${fieldId}-vehicle-type`} options={VEHICLE_TYPES} value={vehicleType} onChange={setVehicleType}
                         placeholder="Select vehicle type" searchPlaceholder="Search vehicle type…" ariaLabel="Vehicle type" className="bg-background" />
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Remarks</Label>
-                      <Input
+                      <Label htmlFor={`${fieldId}-remarks`} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Remarks</Label>
+                      <Input id={`${fieldId}-remarks`}
                         value={remarks}
                         onChange={(e) => setRemarks(e.target.value)}
                         placeholder="e.g. Deliver to warehouse 2"
@@ -2440,7 +2606,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                       {bothCamerasOnline ? 'Relay healthy' : 'Relay attention'}
                     </span>
@@ -2503,7 +2669,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                     relayStatus={cctvStatus?.cam2}
                   />
                 </div>
-                <p className="text-[11px] text-muted-foreground text-center font-mono">
+                <p className="text-xs text-muted-foreground text-center font-mono">
                   Click either camera for full view · Every saved ticket uses the freshest relay frame and records its capture time
                 </p>
               </CardContent>
@@ -2601,14 +2767,14 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                         {ticketTransferRoute(t) || t.partyName || '-'}
                       </TableCell>
                       <TableCell className="text-xs">
-                        <Badge variant="outline" className="font-normal text-[10px]">
+                        <Badge variant="outline" className="font-normal text-xs">
                           {t.material || 'OTHERS'}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-xs">
                         <Badge
                           variant={t.loadType === 'LOAD' ? 'default' : 'secondary'}
-                          className="text-[10px]"
+                          className="text-xs"
                         >
                           {t.loadType}
                         </Badge>
@@ -2655,17 +2821,17 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <Card className="border-amber-500/20 bg-amber-500/5"><CardContent className="p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Awaiting collection</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Awaiting collection</p>
               <p className="mt-1 font-mono text-2xl font-black">₹{completedTickets.filter((t) => Number(t.amount || 0) > 0 && !t.paidAt).reduce((sum, t) => sum + Number(t.amount || 0), 0).toLocaleString('en-IN')}</p>
               <p className="text-xs text-muted-foreground">{pendingPaymentCount} ticket(s) pending</p>
             </CardContent></Card>
             <Card className="border-emerald-500/20 bg-emerald-500/5"><CardContent className="p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Collected today</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Collected today</p>
               <p className="mt-1 font-mono text-2xl font-black text-emerald-700">₹{completedTickets.filter((t) => t.paidAt && new Date(t.paidAt).toDateString() === new Date().toDateString()).reduce((sum, t) => sum + Number(t.paidAmount || 0), 0).toLocaleString('en-IN')}</p>
               <p className="text-xs text-muted-foreground">Verified counter receipts</p>
             </CardContent></Card>
             <Card className="border-sky-500/20 bg-sky-500/5"><CardContent className="p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Free / KNM vehicles</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Free / KNM vehicles</p>
               <p className="mt-1 font-mono text-2xl font-black text-sky-700">{completedTickets.filter((t) => Number(t.amount || 0) === 0).length}</p>
               <p className="text-xs text-muted-foreground">₹0 Kata charge</p>
             </CardContent></Card>
@@ -2870,7 +3036,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
             </div>
 
             <div className="mt-4 grid gap-3 border-t border-border/60 pt-4 sm:grid-cols-2 lg:grid-cols-6">
-              <label className="space-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <label className="space-y-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Ticket type
                 <select
                   value={historyMovement}
@@ -2882,7 +3048,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                   <option value="REGULAR">Regular weighments</option>
                 </select>
               </label>
-              <label className="space-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <label className="space-y-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Commodity
                 <select
                   value={historyMaterial}
@@ -2893,15 +3059,15 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                   {MATERIALS.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </label>
-              <label className="space-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <label className="space-y-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 From date
                 <Input type="date" value={historyFromDate} onChange={(e) => setHistoryFromDate(e.target.value)} className="h-9 text-xs font-normal normal-case tracking-normal" />
               </label>
-              <label className="space-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <label className="space-y-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 To date
                 <Input type="date" value={historyToDate} onChange={(e) => setHistoryToDate(e.target.value)} className="h-9 text-xs font-normal normal-case tracking-normal" />
               </label>
-              <label className="space-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <label className="space-y-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Sort by
                 <select
                   value={historySort}
@@ -2965,7 +3131,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {shortDate(t.secondWeighedAt || t.createdAt)}{' '}
-                      <span className="text-[10px]">
+                      <span className="text-xs">
                         {new Date(t.secondWeighedAt || t.createdAt).toLocaleTimeString('en-IN', {
                           timeZone: 'Asia/Kolkata',
                           hour: '2-digit',
@@ -2979,13 +3145,13 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                     <TableCell className="font-medium text-xs truncate max-w-[140px]">
                       {ticketTransferRoute(t) || t.partyName || '-'}
                       {t.isStorageTransfer && (
-                        <Badge variant="outline" className="ml-2 border-amber-500/40 text-[9px] text-amber-700 dark:text-amber-300">
+                        <Badge variant="outline" className="ml-2 border-amber-500/40 text-xs text-amber-700 dark:text-amber-300">
                           TRANSFER
                         </Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-xs">
-                      <Badge variant="outline" className="text-[10px] font-normal">
+                      <Badge variant="outline" className="text-xs font-normal">
                         {t.material || 'OTHERS'}
                       </Badge>
                     </TableCell>
@@ -3001,7 +3167,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                         : `${t.firstWeightKg?.toLocaleString('en-IN') || 0} Kg`}
                       {t.actualNetWeightKg != null && (
                         <div
-                          className="mt-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400"
+                          className="mt-0.5 text-xs font-medium text-amber-700 dark:text-amber-400"
                           title={`Target net applied. Real reading ${t.actualSecondWeightKg?.toLocaleString('en-IN')} kg, real net ${t.actualNetWeightKg.toLocaleString('en-IN')} kg`}
                         >
                           orig {t.actualNetWeightKg.toLocaleString('en-IN')}
@@ -3014,7 +3180,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                     <TableCell>
                       <Badge
                         variant={t.status === 'COMPLETED' ? 'default' : 'secondary'}
-                        className="text-[10px]"
+                        className="text-xs"
                       >
                         {t.status}
                       </Badge>
@@ -3076,8 +3242,8 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
             <div className="space-y-5 pt-2">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label>Vehicle number</Label>
-                  <Combobox options={vehicleOptions} value={editingTicket.vehicleNumber}
+                  <Label htmlFor={`${fieldId}-vehicle-number-2`}>Vehicle number</Label>
+                  <Combobox id={`${fieldId}-vehicle-number-2`} options={vehicleOptions} value={editingTicket.vehicleNumber}
                     onChange={(value) => {
                       const clean = value.toUpperCase();
                       const isEx = isKnmVehicle(clean, editingTicket.partyName);
@@ -3092,8 +3258,8 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                     searchPlaceholder="Search or enter vehicle…" allowCustomValue customValueLabel="Use vehicle" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Party name</Label>
-                  <Combobox options={partyOptions} value={editingTicket.partyName}
+                  <Label htmlFor={`${fieldId}-party-name`}>Party name</Label>
+                  <Combobox id={`${fieldId}-party-name`} options={partyOptions} value={editingTicket.partyName}
                     onChange={(value) => {
                       const isEx = isKnmVehicle(editingTicket.vehicleNumber, value);
                       setEditingTicket((d) => d ? {
@@ -3105,60 +3271,60 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                     searchPlaceholder="Search or enter party…" allowCustomValue customValueLabel="Use party" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>First weight (kg)</Label>
-                  <Input type="number" min="1" value={editingTicket.firstWeightKg}
+                  <Label htmlFor={`${fieldId}-first-weight-kg`}>First weight (kg)</Label>
+                  <Input id={`${fieldId}-first-weight-kg`} type="number" min="1" value={editingTicket.firstWeightKg}
                     onChange={(e) => setEditingTicket((d) => d ? { ...d, firstWeightKg: e.target.value } : d)} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Second weight (kg)</Label>
-                  <Input type="number" min="1" value={editingTicket.secondWeightKg}
+                  <Label htmlFor={`${fieldId}-second-weight-kg`}>Second weight (kg)</Label>
+                  <Input id={`${fieldId}-second-weight-kg`} type="number" min="1" value={editingTicket.secondWeightKg}
                     onChange={(e) => setEditingTicket((d) => d ? { ...d, secondWeightKg: e.target.value } : d)}
                     placeholder="Awaiting second weight" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Vehicle type</Label>
-                  <Combobox options={VEHICLE_TYPES} value={editingTicket.vehicleType}
+                  <Label htmlFor={`${fieldId}-vehicle-type-2`}>Vehicle type</Label>
+                  <Combobox id={`${fieldId}-vehicle-type-2`} options={VEHICLE_TYPES} value={editingTicket.vehicleType}
                     onChange={(value) => setEditingTicket((d) => d ? { ...d, vehicleType: value } : d)} searchPlaceholder="Search vehicle type…" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Trip type</Label>
-                  <Combobox options={TRIP_TYPE_OPTIONS} value={editingTicket.tripType}
+                  <Label htmlFor={`${fieldId}-trip-type`}>Trip type</Label>
+                  <Combobox id={`${fieldId}-trip-type`} options={TRIP_TYPE_OPTIONS} value={editingTicket.tripType}
                     onChange={(value) => setEditingTicket((d) => d ? { ...d, tripType: value } : d)} searchPlaceholder="Search trip type…" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Material</Label>
-                  <Combobox options={MATERIALS.map((m) => ({ value: m, label: m }))} value={editingTicket.material}
+                  <Label htmlFor={`${fieldId}-material`}>Material</Label>
+                  <Combobox id={`${fieldId}-material`} options={MATERIALS.map((m) => ({ value: m, label: m }))} value={editingTicket.material}
                     onChange={(value) => setEditingTicket((d) => d ? { ...d, material: value } : d)} searchPlaceholder="Search material…" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Load condition</Label>
-                  <Combobox options={LOAD_TYPE_OPTIONS} value={editingTicket.loadType}
+                  <Label htmlFor={`${fieldId}-load-condition`}>Load condition</Label>
+                  <Combobox id={`${fieldId}-load-condition`} options={LOAD_TYPE_OPTIONS} value={editingTicket.loadType}
                     onChange={(value) => setEditingTicket((d) => d ? { ...d, loadType: value } : d)} searchPlaceholder="Search load condition…" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Payment type</Label>
-                  <Combobox options={BILL_TYPE_OPTIONS} value={editingTicket.billType}
+                  <Label htmlFor={`${fieldId}-payment-type`}>Payment type</Label>
+                  <Combobox id={`${fieldId}-payment-type`} options={BILL_TYPE_OPTIONS} value={editingTicket.billType}
                     onChange={(value) => setEditingTicket((d) => d ? { ...d, billType: value } : d)} searchPlaceholder="Search payment type…" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Driver mobile</Label>
-                  <Input value={editingTicket.partyMobile} maxLength={10}
+                  <Label htmlFor={`${fieldId}-driver-mobile`}>Driver mobile</Label>
+                  <Input id={`${fieldId}-driver-mobile`} value={editingTicket.partyMobile} maxLength={10}
                     onChange={(e) => setEditingTicket((d) => d ? { ...d, partyMobile: e.target.value } : d)} />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label>Remarks</Label>
-                  <Input value={editingTicket.remarks}
+                  <Label htmlFor={`${fieldId}-remarks-2`}>Remarks</Label>
+                  <Input id={`${fieldId}-remarks-2`} value={editingTicket.remarks}
                     onChange={(e) => setEditingTicket((d) => d ? { ...d, remarks: e.target.value } : d)} />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Recalculated net weight</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Recalculated net weight</p>
                   <p className="mt-1 font-mono text-xl font-black">{editPreview.net == null ? 'Pending' : `${editPreview.net.toLocaleString('en-IN')} kg`}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {editPreview.isExempt
                       ? 'KNM Company Vehicle (Exempt)'
                       : editingTicket.billType === 'FREE'
@@ -3238,9 +3404,9 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                     <span className="text-muted-foreground">Vehicle</span>
                     <span className="font-mono font-bold flex items-center gap-1.5">
                       {paymentTarget?.vehicleNumber}
-                      {isTargetExempt && <Badge variant="outline" className="border-emerald-500/30 bg-emerald-50 text-emerald-700 text-[10px]">KNM</Badge>}
-                      {isTargetTransfer && <Badge variant="outline" className="border-sky-500/30 bg-sky-50 text-sky-700 text-[10px]">TRANSFER</Badge>}
-                      {isTargetSale && <Badge variant="outline" className="border-purple-500/30 bg-purple-50 text-purple-700 text-[10px]">SALE</Badge>}
+                      {isTargetExempt && <Badge variant="outline" className="border-emerald-500/30 bg-emerald-50 text-emerald-700 text-xs">KNM</Badge>}
+                      {isTargetTransfer && <Badge variant="outline" className="border-sky-500/30 bg-sky-50 text-sky-700 text-xs">TRANSFER</Badge>}
+                      {isTargetSale && <Badge variant="outline" className="border-purple-500/30 bg-purple-50 text-purple-700 text-xs">SALE</Badge>}
                     </span>
                   </div>
                   <div className="flex justify-between rounded-lg border bg-muted/40 p-3">
@@ -3256,8 +3422,8 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
 
                   {Number(paymentTarget?.amount || 0) > 0 && !isTargetExempt && !isTargetTransfer && (
                     <div className="space-y-1.5">
-                      <Label>Payment Mode / Reference</Label>
-                      <Input
+                      <Label htmlFor={`${fieldId}-payment-mode-reference`}>Payment Mode / Reference</Label>
+                      <Input id={`${fieldId}-payment-mode-reference`}
                         value={paymentReference}
                         onChange={(e) => setPaymentReference(e.target.value)}
                         placeholder="CASH / UPI / UTR"
@@ -3272,7 +3438,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                         <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                         KNM Company Vehicle (Exempt)
                       </div>
-                      <p className="mt-1 text-[11px] text-muted-foreground leading-relaxed">
+                      <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
                         This is an official KNM company vehicle. Kata charge is ₹0 and no WhatsApp message is dispatched.
                       </p>
                     </div>
@@ -3282,7 +3448,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                         <CheckCircle2 className="h-4 w-4 text-sky-600 shrink-0" />
                         Internal Storage Transfer (Exempt)
                       </div>
-                      <p className="mt-1 text-[11px] text-muted-foreground leading-relaxed">
+                      <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
                         Internal warehouse movement. Kata charge is ₹0 and no WhatsApp message is dispatched.
                       </p>
                     </div>
@@ -3292,7 +3458,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                         <CheckCircle2 className="h-4 w-4 text-purple-600 shrink-0" />
                         Outward Sale Movement
                       </div>
-                      <p className="mt-1 text-[11px] text-muted-foreground leading-relaxed">
+                      <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
                         Driver release slips on WhatsApp are reserved only for inward purchases. No driver message will be sent.
                       </p>
                     </div>
@@ -3302,23 +3468,23 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                       {/* Driver WhatsApp Mobile Number */}
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <Label className="flex items-center gap-1.5 text-xs font-semibold">
+                          <Label htmlFor={`${fieldId}-driver-whatsapp-mobile`} className="flex items-center gap-1.5 text-xs font-semibold">
                             <WhatsAppIcon className="h-3.5 w-3.5 text-emerald-600" />
                             Driver WhatsApp Mobile
                           </Label>
                           {paymentDriverMobile && paymentDriverMobile.length === 10 ? (
-                            <span className="text-[11px] text-emerald-700 font-mono font-medium flex items-center gap-1">
+                            <span className="text-xs text-emerald-700 font-mono font-medium flex items-center gap-1">
                               <CheckCircle2 className="h-3 w-3" /> Valid 10-digit
                             </span>
                           ) : (
-                            <span className="text-[11px] text-amber-600 font-medium">
+                            <span className="text-xs text-amber-600 font-medium">
                               Required for WhatsApp delivery
                             </span>
                           )}
                         </div>
                         <div className="relative">
                           <span className="absolute left-3 top-2.5 text-xs text-muted-foreground font-mono">+91</span>
-                          <Input
+                          <Input id={`${fieldId}-driver-whatsapp-mobile`}
                             value={paymentDriverMobile}
                             onChange={(e) => setPaymentDriverMobile(clean10DigitPhone(e.target.value))}
                             placeholder="10-digit mobile number"
@@ -3331,8 +3497,8 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                       {/* Language Selection Option */}
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <Label className="text-xs font-semibold">Driver WhatsApp Language</Label>
-                          <span className="text-[11px] text-muted-foreground">
+                          <FieldCaption className="text-xs font-semibold">Driver WhatsApp Language</FieldCaption>
+                          <span className="text-xs text-muted-foreground">
                             Template ID: {paymentLanguage === 'TE' ? '33505' : paymentLanguage === 'TA' ? '33508' : paymentLanguage === 'KN' ? '33507' : paymentLanguage === 'HI' ? '33506' : '33504'}
                           </span>
                         </div>
@@ -3352,7 +3518,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                                 )}
                               >
                                 <span className="text-xs font-bold leading-tight">{lang.native}</span>
-                                <span className="text-[10px] opacity-75">{lang.label}</span>
+                                <span className="text-xs opacity-75">{lang.label}</span>
                               </button>
                             );
                           })}
@@ -3365,7 +3531,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                           <WhatsAppIcon className="h-4 w-4 text-emerald-600 shrink-0" />
                           <div className="text-xs">
                             <span className="font-semibold text-foreground">Send Stamped Kata Certificate via WhatsApp</span>
-                            <p className="text-[11px] text-muted-foreground">Attaches certified Kata slip image with top-right RECEIVED stamp</p>
+                            <p className="text-xs text-muted-foreground">Attaches certified Kata slip image with top-right RECEIVED stamp</p>
                           </div>
                         </div>
                         <input
@@ -3446,21 +3612,21 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
             {/* Driver WhatsApp Mobile Field */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label className="flex items-center gap-1.5 text-xs font-semibold">
+                <Label htmlFor={`${fieldId}-driver-whatsapp-mobile-2`} className="flex items-center gap-1.5 text-xs font-semibold">
                   <WhatsAppIcon className="h-3.5 w-3.5 text-emerald-600" />
                   Driver WhatsApp Mobile
                 </Label>
                 {sendSlipMobile && sendSlipMobile.length === 10 ? (
-                  <span className="text-[11px] text-emerald-700 font-mono font-medium flex items-center gap-1">
+                  <span className="text-xs text-emerald-700 font-mono font-medium flex items-center gap-1">
                     <CheckCircle2 className="h-3 w-3" /> Valid 10-digit
                   </span>
                 ) : (
-                  <span className="text-[11px] text-rose-600 font-medium">10-digit number required</span>
+                  <span className="text-xs text-rose-600 font-medium">10-digit number required</span>
                 )}
               </div>
               <div className="relative">
                 <span className="absolute left-3 top-2.5 text-xs text-muted-foreground font-mono">+91</span>
-                <Input
+                <Input id={`${fieldId}-driver-whatsapp-mobile-2`}
                   value={sendSlipMobile}
                   onChange={(e) => setSendSlipMobile(clean10DigitPhone(e.target.value))}
                   placeholder="10-digit mobile number"
@@ -3473,8 +3639,8 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
             {/* Language Selection Option */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold">Driver WhatsApp Language</Label>
-                <span className="text-[11px] text-muted-foreground">
+                <FieldCaption className="text-xs font-semibold">Driver WhatsApp Language</FieldCaption>
+                <span className="text-xs text-muted-foreground">
                   Template ID: {sendSlipLanguage === 'TE' ? '33505' : sendSlipLanguage === 'TA' ? '33508' : sendSlipLanguage === 'KN' ? '33507' : sendSlipLanguage === 'HI' ? '33506' : '33504'}
                 </span>
               </div>
@@ -3494,7 +3660,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                       )}
                     >
                       <span className="text-xs font-bold leading-tight">{lang.native}</span>
-                      <span className="text-[10px] opacity-75">{lang.label}</span>
+                      <span className="text-xs opacity-75">{lang.label}</span>
                     </button>
                   );
                 })}
@@ -3523,6 +3689,8 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
           </div>
         </DialogContent>
       </Dialog>
+
+      <EwbScanDialog open={ewbScanOpen} onOpenChange={setEwbScanOpen} busy={scanMutation.isPending} onCode={(c) => scanMutation.mutate(c)} />
 
       {/* Official Printable Weighbridge Slip Modal */}
       <WeighbridgeSlipModal
@@ -3580,19 +3748,19 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                     <span className={cn('h-2 w-2 rounded-full', cctvStatus?.cam1.online ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500')} />
                     CAM 1: ENTRY (192.168.1.101)
                   </span>
-                  <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
+                  <Badge variant="outline" className="text-xs bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
                     {cctvStatus?.cam1.standby ? 'Standby - turns on when a lorry is on the scale' : cctvStatus?.cam1.online ? 'Cloud relay online' : 'Offline'}
                   </Badge>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-[11px] font-mono text-muted-foreground">RTSP Substream (Live Preview):</div>
-                  <div className="p-1.5 rounded bg-muted/70 text-[10px] font-mono select-all break-all">
+                  <div className="text-xs font-mono text-muted-foreground">RTSP Substream (Live Preview):</div>
+                  <div className="p-1.5 rounded bg-muted/70 text-xs font-mono select-all break-all">
                     Configured locally in the signed Kata Cabin bridge
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-[11px] font-mono text-muted-foreground">RTSP Mainstream (HD Ticket Photo):</div>
-                  <div className="p-1.5 rounded bg-muted/70 text-[10px] font-mono select-all break-all">
+                  <div className="text-xs font-mono text-muted-foreground">RTSP Mainstream (HD Ticket Photo):</div>
+                  <div className="p-1.5 rounded bg-muted/70 text-xs font-mono select-all break-all">
                     Access is restricted to the cabin LAN
                   </div>
                 </div>
@@ -3605,19 +3773,19 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
                     <span className={cn('h-2 w-2 rounded-full', cctvStatus?.cam2.online ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500')} />
                     CAM 2: EXIT (192.168.1.102)
                   </span>
-                  <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
+                  <Badge variant="outline" className="text-xs bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
                     {cctvStatus?.cam2.standby ? 'Standby - turns on when a lorry is on the scale' : cctvStatus?.cam2.online ? 'Cloud relay online' : 'Offline'}
                   </Badge>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-[11px] font-mono text-muted-foreground">RTSP Substream (Live Preview):</div>
-                  <div className="p-1.5 rounded bg-muted/70 text-[10px] font-mono select-all break-all">
+                  <div className="text-xs font-mono text-muted-foreground">RTSP Substream (Live Preview):</div>
+                  <div className="p-1.5 rounded bg-muted/70 text-xs font-mono select-all break-all">
                     Configured locally in the signed Kata Cabin bridge
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-[11px] font-mono text-muted-foreground">RTSP Mainstream (HD Ticket Photo):</div>
-                  <div className="p-1.5 rounded bg-muted/70 text-[10px] font-mono select-all break-all">
+                  <div className="text-xs font-mono text-muted-foreground">RTSP Mainstream (HD Ticket Photo):</div>
+                  <div className="p-1.5 rounded bg-muted/70 text-xs font-mono select-all break-all">
                     Access is restricted to the cabin LAN
                   </div>
                 </div>
@@ -3625,7 +3793,7 @@ export default function WeighbridgeScreen({ cabinMode = false }: { cabinMode?: b
             </div>
 
             <div className="flex items-center justify-between pt-2">
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 Auto-starts on Kata Cabin startup via Windows service.
               </span>
               <Button

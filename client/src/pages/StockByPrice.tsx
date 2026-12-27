@@ -25,6 +25,7 @@ import { ExpandPanel, PanelLabel, PanelStack, PanelCard, PanelTitle, PanelMeta, 
 import { useDebounce } from '@/lib/useDebounce';
 import { cn } from '@/lib/utils';
 import type { ExportColumn } from '@/lib/export';
+import { Button } from '@/components/ui/button';
 
 interface BlackSeedRow {
   purchaseId: string;
@@ -630,8 +631,8 @@ export default function StockByPrice() {
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">Freight</Label>
-              <Combobox
+              <Label htmlFor="stock-by-price-freight" className="text-xs text-muted-foreground">Freight</Label>
+              <Combobox id="stock-by-price-freight"
                 options={freightOptions}
                 value={freightId}
                 onChange={setFreightId}
@@ -703,7 +704,7 @@ export default function StockByPrice() {
                   />
                   <span className="text-muted-foreground">₹/kg</span>
                 </label>
-                <span className="text-[10px] text-amber-700 dark:text-amber-400 font-medium">
+                <span className="text-xs text-amber-700 dark:text-amber-400 font-medium">
                   adj. {seedCostAdj >= 0 ? '+' : ''}{rupees(seedCostAdj / PAPPU_OUTTURN)}/kg pappu
                 </span>
               </div>
@@ -749,12 +750,12 @@ export default function StockByPrice() {
               {/* Result tiles */}
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                 <div className="rounded-lg border p-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1" title={plannerBasis === 'COMMITTED' ? 'Committed Pappu = sellable pappu from arrived seed + still-coming (pending PO) seed, after existing sale commitments' : 'Available Pappu = sellable pappu from arrived seed only (what can be milled & shipped today)'}>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1" title={plannerBasis === 'COMMITTED' ? 'Committed Pappu = sellable pappu from arrived seed + still-coming (pending PO) seed, after existing sale commitments' : 'Available Pappu = sellable pappu from arrived seed only (what can be milled & shipped today)'}>
                     <Wheat className="h-3 w-3" /> {plannerBasis === 'COMMITTED' ? 'Committed Pappu' : 'Available Pappu'}
                   </div>
                   <div className="text-xl font-bold text-sky-600 mt-1">{toTonnes(plan.poolPappu).toFixed(2)} MT</div>
                   <div
-                    className="text-[10px] text-muted-foreground"
+                    className="text-xs text-muted-foreground"
                     title={plannerBasis === 'COMMITTED'
                       ? 'Arrived + pending seed left in the eligible bands after existing commitments are drawn off the dearest seed first (price-order). This can differ from the physical Black Seed Remaining, which is arrived-first.'
                       : 'Physical arrived seed left after commitments (arrived-first) - the same Black Seed Remaining shown below. Available Pappu = this seed × 0.6.'}
@@ -769,11 +770,11 @@ export default function StockByPrice() {
                 </div>
 
                 <div className="rounded-lg border p-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1" title="The tonnage (in Metric Tonnes) the customer is asking for">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1" title="The tonnage (in Metric Tonnes) the customer is asking for">
                     <Scale className="h-3 w-3" /> Asked
                   </div>
                   <div className="text-xl font-bold mt-1">{hasTonnage ? `${tonnage.toFixed(2)} MT` : '-'}</div>
-                  <div className="text-[10px] text-muted-foreground">{hasTonnage ? `needs ${toTonnes(plan.blackRequiredKg).toFixed(2)} MT seed` : 'enter tonnage'}</div>
+                  <div className="text-xs text-muted-foreground">{hasTonnage ? `needs ${toTonnes(plan.blackRequiredKg).toFixed(2)} MT seed` : 'enter tonnage'}</div>
                 </div>
 
                 {/* Min Qty to Profit / Break-Even Tonnage */}
@@ -783,7 +784,7 @@ export default function StockByPrice() {
                   hasPrice && plan.minProfitStatus === 'ACHIEVABLE' && hasTonnage && plan.askedPappuKg < (plan.minProfitablePappuKg ?? 0) && "border-amber-200 bg-amber-50/50 dark:bg-amber-950/20",
                   hasPrice && plan.minProfitStatus === 'NOT_ACHIEVABLE' && "border-rose-200 bg-rose-50/50 dark:bg-rose-950/20"
                 )}>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1" title="Minimum sellable pappu quantity (in MT) needed to break even or make profit after covering dearest stock costs">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1" title="Minimum sellable pappu quantity (in MT) needed to break even or make profit after covering dearest stock costs">
                     <Target className="h-3 w-3 text-primary" /> Min Qty to Profit
                   </div>
                   <div className={cn(
@@ -803,7 +804,7 @@ export default function StockByPrice() {
                       'Not Viable'
                     )}
                   </div>
-                  <div className="text-[10px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {!hasPrice ? (
                       'enter pappu price'
                     ) : plan.minProfitStatus === 'ANY_QUANTITY' ? (
@@ -820,51 +821,51 @@ export default function StockByPrice() {
                 {hasTonnage ? (
                   shortage > 0 ? (
                     <div className="rounded-lg border border-rose-200 bg-rose-50 p-3">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-rose-600 flex items-center gap-1" title="Shortage = how much pappu you're short of to fulfil the asked order from eligible stock">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-rose-600 flex items-center gap-1" title="Shortage = how much pappu you're short of to fulfil the asked order from eligible stock">
                         <AlertTriangle className="h-3 w-3" /> Shortage
                       </div>
                       <div className="text-xl font-bold text-rose-600 mt-1">{toTonnes(shortage).toFixed(2)} MT</div>
-                      <div className="text-[10px] text-rose-600/80">short of the {tonnage.toFixed(2)} MT order</div>
+                      <div className="text-xs text-rose-600/80">short of the {tonnage.toFixed(2)} MT order</div>
                     </div>
                   ) : (
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 flex items-center gap-1" title="Excess = spare pappu remaining after fulfilling the order">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600 flex items-center gap-1" title="Excess = spare pappu remaining after fulfilling the order">
                         <CheckCircle2 className="h-3 w-3" /> Excess
                       </div>
                       <div className="text-xl font-bold text-emerald-600 mt-1">{toTonnes(excess).toFixed(2)} MT</div>
-                      <div className="text-[10px] text-emerald-600/80">spare pappu after the order</div>
+                      <div className="text-xs text-emerald-600/80">spare pappu after the order</div>
                     </div>
                   )
                 ) : (
                   <div className="rounded-lg border p-3">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Shortage / Excess</div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Shortage / Excess</div>
                     <div className="text-xl font-bold mt-1 text-muted-foreground">-</div>
-                    <div className="text-[10px] text-muted-foreground">enter tonnage</div>
+                    <div className="text-xs text-muted-foreground">enter tonnage</div>
                   </div>
                 )}
 
                 {/* Black seed needed to cover a shortage */}
                 <div className={`rounded-lg border p-3 ${hasTonnage && shortage > 0 ? 'border-rose-200 bg-rose-50' : ''}`}>
-                  <div className={`text-[10px] font-semibold uppercase tracking-wider flex items-center gap-1 ${hasTonnage && shortage > 0 ? 'text-rose-600' : 'text-muted-foreground'}`} title="Extra black seed (in MT) you'd need to buy from outside if your current eligible stock can't cover the order">
+                  <div className={`text-xs font-semibold uppercase tracking-wider flex items-center gap-1 ${hasTonnage && shortage > 0 ? 'text-rose-600' : 'text-muted-foreground'}`} title="Extra black seed (in MT) you'd need to buy from outside if your current eligible stock can't cover the order">
                     <Factory className="h-3 w-3" /> Seed Needed
                   </div>
                   <div className={`text-xl font-bold mt-1 ${hasTonnage && shortage > 0 ? 'text-rose-600' : 'text-muted-foreground'}`}>
                     {hasTonnage ? (shortage > 0 ? `${toTonnes(plan.seedShortfallKg).toFixed(2)} MT` : '0.00 MT') : '-'}
                   </div>
-                  <div className={`text-[10px] ${hasTonnage && shortage > 0 ? 'text-rose-600/80' : 'text-muted-foreground'}`}>
+                  <div className={`text-xs ${hasTonnage && shortage > 0 ? 'text-rose-600/80' : 'text-muted-foreground'}`}>
                     {hasTonnage ? (shortage > 0 ? 'extra black seed to source' : 'order fully covered') : 'enter tonnage'}
                   </div>
                 </div>
 
                 {/* Margin */}
                 <div className="rounded-lg border p-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1" title="Margin per kg = Pappu sell price − pappu cost (costed dearest seed first). Positive = profit, Negative = loss">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1" title="Margin per kg = Pappu sell price − pappu cost (costed dearest seed first). Positive = profit, Negative = loss">
                     {plan.marginPerKg >= 0 ? <ArrowUpRight className="h-3 w-3 text-emerald-500" /> : <ArrowDownRight className="h-3 w-3 text-rose-500" />} Margin
                   </div>
                   <div className={`text-xl font-bold mt-1 ${plan.availableBlackKg === 0 ? 'text-muted-foreground' : plan.marginPerKg >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                     {plan.availableBlackKg === 0 ? '-' : `${plan.marginPerKg >= 0 ? '+' : ''}${rupees(plan.marginPerKg)}/kg`}
                   </div>
-                  <div className="text-[10px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {plan.availableBlackKg > 0 ? (
                       hasTonnage && plan.orderTotalProfit !== null ? (
                         <span className={cn("font-medium", plan.orderTotalProfit >= 0 ? "text-emerald-600" : "text-rose-600")}>
@@ -969,8 +970,8 @@ export default function StockByPrice() {
                       {/* Editable inputs */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl">
                         <div className="space-y-1">
-                          <Label className="text-[10px] text-muted-foreground">Processing Charge (₹/kg seed)</Label>
-                          <Input
+                          <Label htmlFor="stock-by-price-processing-charge-kg-seed" className="text-xs text-muted-foreground">Processing Charge (₹/kg seed)</Label>
+                          <Input id="stock-by-price-processing-charge-kg-seed"
                             type="number"
                             min="0"
                             step="0.5"
@@ -981,8 +982,8 @@ export default function StockByPrice() {
                           />
                         </div>
                         <div className="space-y-1">
-                          <Label className="text-[10px] text-muted-foreground">Husk Price (₹/kg)</Label>
-                          <Input
+                          <Label htmlFor="stock-by-price-husk-price-kg" className="text-xs text-muted-foreground">Husk Price (₹/kg)</Label>
+                          <Input id="stock-by-price-husk-price-kg"
                             type="number"
                             min="0"
                             step="0.5"
@@ -999,32 +1000,32 @@ export default function StockByPrice() {
                           {/* Metric tiles */}
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                             <div className="rounded-lg border bg-white dark:bg-card p-3">
-                              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                                 <Factory className="h-3 w-3" /> Seed Required
                               </div>
                               <div className="text-lg font-bold mt-1">{toTonnes(processingBreakdown.seedKg).toFixed(2)} MT</div>
-                              <div className="text-[10px] text-muted-foreground">for {tonnage.toFixed(2)} MT pappu @ 60% yield</div>
+                              <div className="text-xs text-muted-foreground">for {tonnage.toFixed(2)} MT pappu @ 60% yield</div>
                             </div>
                             <div className="rounded-lg border bg-white dark:bg-card p-3">
-                              <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                              <div className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1">
                                 <Leaf className="h-3 w-3" /> Husk Output
                               </div>
                               <div className="text-lg font-bold text-amber-700 dark:text-amber-300 mt-1">{toTonnes(processingBreakdown.huskKg).toFixed(2)} MT</div>
-                              <div className="text-[10px] text-muted-foreground">@ 25% of seed</div>
+                              <div className="text-xs text-muted-foreground">@ 25% of seed</div>
                             </div>
                             <div className="rounded-lg border bg-white dark:bg-card p-3">
-                              <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                              <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                                 <ArrowDownRight className="h-3 w-3" /> Husk Value
                               </div>
                               <div className="text-lg font-bold text-emerald-600 mt-1">{rupees(processingBreakdown.huskValue)}</div>
-                              <div className="text-[10px] text-muted-foreground">@ {rupees(huskPricePerKg)}/kg recovery</div>
+                              <div className="text-xs text-muted-foreground">@ {rupees(huskPricePerKg)}/kg recovery</div>
                             </div>
                             <div className="rounded-lg border bg-white dark:bg-card p-3">
-                              <div className="text-[10px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400 flex items-center gap-1">
+                              <div className="text-xs font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400 flex items-center gap-1">
                                 <ArrowUpRight className="h-3 w-3" /> Processing Cost
                               </div>
                               <div className="text-lg font-bold text-rose-600 mt-1">{rupees(processingBreakdown.processingCost)}</div>
-                              <div className="text-[10px] text-muted-foreground">@ {rupees(processingChargePerKg)}/kg seed</div>
+                              <div className="text-xs text-muted-foreground">@ {rupees(processingChargePerKg)}/kg seed</div>
                             </div>
                           </div>
 
@@ -1096,11 +1097,11 @@ export default function StockByPrice() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-primary">{rupees(displayedWacBlack)}/kg</div>
-            <p className="text-[10px] text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Implies {rupees(displayedWacPappu)}/kg pappu cost
             </p>
             {(processingChargePerKg > 0 || huskPricePerKg > 0) && (
-              <p className="text-[10px] text-amber-700 dark:text-amber-400 font-medium mt-0.5" title="Pappu cost adjusted for processing charge and husk recovery: (seed WAC + processing − husk credit) ÷ 0.60">
+              <p className="text-xs text-amber-700 dark:text-amber-400 font-medium mt-0.5" title="Pappu cost adjusted for processing charge and husk recovery: (seed WAC + processing − husk credit) ÷ 0.60">
                 {rupees(adjustedWacPappu)}/kg with processing &amp; husk
               </p>
             )}
@@ -1113,7 +1114,7 @@ export default function StockByPrice() {
           </CardHeader>
           <CardContent>
             <div className={`text-2xl font-bold ${totalBlackKg < 0 ? 'text-rose-600' : 'text-amber-600'}`}>{toTonnes(totalBlackKg).toFixed(2)} MT</div>
-            <p className="text-[10px] text-muted-foreground mt-1">physical (arrived-first), net of commitments · {toTonnes(totalReceivedKg).toFixed(2)} MT arrived</p>
+            <p className="text-xs text-muted-foreground mt-1">physical (arrived-first), net of commitments · {toTonnes(totalReceivedKg).toFixed(2)} MT arrived</p>
           </CardContent>
         </Card>
 
@@ -1124,7 +1125,7 @@ export default function StockByPrice() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-orange-600">{toTonnes(committedBlackKg).toFixed(2)} MT</div>
-            <p className="text-[10px] text-muted-foreground mt-1">{toTonnes(totalBlackKg).toFixed(2)} MT on-hand + {toTonnes(totalPendingConsumableBlackKg).toFixed(2)} MT pending PO</p>
+            <p className="text-xs text-muted-foreground mt-1">{toTonnes(totalBlackKg).toFixed(2)} MT on-hand + {toTonnes(totalPendingConsumableBlackKg).toFixed(2)} MT pending PO</p>
           </CardContent>
         </Card>
 
@@ -1135,7 +1136,7 @@ export default function StockByPrice() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-rose-600">{toTonnes(totalAllocatedPappuKg).toFixed(2)} MT</div>
-            <p className="text-[10px] text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Pappu promised to sale orders
               {totalDeficitPappuKg > 0 && <span className="block text-rose-600 font-medium">⚠ {toTonnes(totalDeficitPappuKg).toFixed(2)} MT deficit (over-committed)</span>}
             </p>
@@ -1157,13 +1158,13 @@ export default function StockByPrice() {
           </div>
         </div>
         {search && (
-          <button
+          <Button
             type="button"
             onClick={() => setSearch('')}
-            className="text-xs text-muted-foreground underline-offset-2 hover:underline pb-2.5"
+            variant="link" size="inline" className="text-xs text-muted-foreground pb-2.5"
           >
             Clear
-          </button>
+          </Button>
         )}
       </div>
 
@@ -1212,11 +1213,11 @@ export default function StockByPrice() {
                       </Badge>
                       {hasPrice && (
                         isBandProfitable ? (
-                          <Badge variant="outline" className="ml-2 text-[9px] h-4 px-1.5 bg-emerald-50 text-emerald-700 border-emerald-200 font-medium rounded-sm shadow-none" title={`Band cost ${rupees(b.impliedPappuPrice)}/kg vs net sell price ${rupees(pappuPrice)}/kg`}>
+                          <Badge variant="outline" className="ml-2 text-xs h-5 px-1.5 bg-emerald-50 text-emerald-700 border-emerald-200 font-medium rounded-sm shadow-none" title={`Band cost ${rupees(b.impliedPappuPrice)}/kg vs net sell price ${rupees(pappuPrice)}/kg`}>
                             +₹{(pappuPrice - b.impliedPappuPrice).toFixed(2)}/kg
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="ml-2 text-[9px] h-4 px-1.5 bg-rose-50 text-rose-700 border-rose-200 font-medium rounded-sm shadow-none" title={`Band cost ${rupees(b.impliedPappuPrice)}/kg vs net sell price ${rupees(pappuPrice)}/kg`}>
+                          <Badge variant="outline" className="ml-2 text-xs h-5 px-1.5 bg-rose-50 text-rose-700 border-rose-200 font-medium rounded-sm shadow-none" title={`Band cost ${rupees(b.impliedPappuPrice)}/kg vs net sell price ${rupees(pappuPrice)}/kg`}>
                             −₹{(b.impliedPappuPrice - pappuPrice).toFixed(2)}/kg
                           </Badge>
                         )
@@ -1225,7 +1226,7 @@ export default function StockByPrice() {
                     <TableCell className="font-semibold text-foreground">
                       <div>{rupees(b.impliedPappuPrice)}/kg</div>
                       {(processingChargePerKg > 0 || huskPricePerKg > 0) && (
-                        <div className="text-[10px] font-medium text-amber-700 dark:text-amber-400" title="Adjusted: (seed + processing − husk credit) ÷ 0.60">
+                        <div className="text-xs font-medium text-amber-700 dark:text-amber-400" title="Adjusted: (seed + processing − husk credit) ÷ 0.60">
                           {rupees((b.blackPricePerKg + processingChargePerKg - (HUSK_YIELD * huskPricePerKg)) / PAPPU_OUTTURN)}/kg adj.
                         </div>
                       )}
@@ -1237,17 +1238,17 @@ export default function StockByPrice() {
                           {toTonnes(b.arrivedRemainingKg).toFixed(2)} MT
                         </span>
                         {b.arrivedRemainingKg < 0 && (
-                          <Badge variant="outline" className="text-[9px] h-4 px-1.5 bg-rose-50 text-rose-600 border-rose-200 font-medium rounded-sm shadow-none">
+                          <Badge variant="outline" className="text-xs h-5 px-1.5 bg-rose-50 text-rose-600 border-rose-200 font-medium rounded-sm shadow-none">
                             deficit
                           </Badge>
                         )}
                         {b.shortfallBlackKg > 0 && (
-                          <Badge variant="outline" className="text-[9px] h-4 px-1.5 bg-rose-50 text-rose-600 border-rose-200 font-medium rounded-sm shadow-none">
+                          <Badge variant="outline" className="text-xs h-5 px-1.5 bg-rose-50 text-rose-600 border-rose-200 font-medium rounded-sm shadow-none">
                             − {toTonnes(b.shortfallBlackKg).toFixed(2)} MT short
                           </Badge>
                         )}
                         {b.pendingBlackKg > 0 && (
-                          <Badge variant="outline" className="text-[9px] h-4 px-1.5 bg-amber-50 text-amber-700 border-amber-200 font-medium rounded-sm shadow-none">
+                          <Badge variant="outline" className="text-xs h-5 px-1.5 bg-amber-50 text-amber-700 border-amber-200 font-medium rounded-sm shadow-none">
                             + {toTonnes(b.pendingBlackKg).toFixed(2)} MT pending POs
                           </Badge>
                         )}
@@ -1262,12 +1263,12 @@ export default function StockByPrice() {
                           {toTonnes(b.availablePappuKg).toFixed(2)} MT
                         </span>
                         {b.shortfallPappuKg > 0 && (
-                          <Badge variant="outline" className="text-[9px] h-4 px-1.5 bg-rose-50 text-rose-600 border-rose-200 font-medium rounded-sm shadow-none">
+                          <Badge variant="outline" className="text-xs h-5 px-1.5 bg-rose-50 text-rose-600 border-rose-200 font-medium rounded-sm shadow-none">
                             − {toTonnes(b.shortfallPappuKg).toFixed(2)} MT deficit
                           </Badge>
                         )}
                         {plannerBasis === 'COMMITTED' && b.pendingBlackKg > 0 && (
-                          <Badge variant="outline" className="text-[9px] h-4 px-1.5 bg-amber-50 text-amber-700 border-amber-200 font-medium rounded-sm shadow-none">
+                          <Badge variant="outline" className="text-xs h-5 px-1.5 bg-amber-50 text-amber-700 border-amber-200 font-medium rounded-sm shadow-none">
                             + {toTonnes(b.committedPappuKg - b.availablePappuKg).toFixed(2)} MT pending
                           </Badge>
                         )}
@@ -1367,9 +1368,9 @@ export default function StockByPrice() {
                                       <>
                                         {l.kind === 'SHORTFALL' ? <span className="text-rose-600">−{kg(l.receivedKg)}</span> : kg(netRemainingSeed)}
                                         {l.kind === 'SHORTFALL' ? (
-                                          <span className="block text-[9px] font-normal normal-case text-muted-foreground">of {kg(l.orderedKg)} ordered</span>
+                                          <span className="block text-xs font-normal normal-case text-muted-foreground">of {kg(l.orderedKg)} ordered</span>
                                         ) : l.kind === 'PENDING' && bufferBlack > 0 ? (
-                                          <span className="block text-[9px] font-normal normal-case text-muted-foreground">+{kg(bufferBlack)} seed buffer</span>
+                                          <span className="block text-xs font-normal normal-case text-muted-foreground">+{kg(bufferBlack)} seed buffer</span>
                                         ) : null}
                                       </>
                                     }
@@ -1381,7 +1382,7 @@ export default function StockByPrice() {
                                       <>
                                         {l.soldKg > 0 ? kg(netSoldSeed) : '-'}
                                         {l.kind === 'PENDING' && l.soldKg > 0 && (
-                                          <span className="block text-[9px] font-normal normal-case text-amber-600">
+                                          <span className="block text-xs font-normal normal-case text-amber-600">
                                             −{kg(Math.round(l.soldKg * SEED_TO_CONSUMABLE))} pappu consumed
                                           </span>
                                         )}
@@ -1389,17 +1390,17 @@ export default function StockByPrice() {
                                            <div className="mt-1.5 flex flex-col gap-1 text-left">
                                              {l.consumedBy.slice(0, 6).map((c, i) => (
                                                <div
-                                                 key={i}
-                                                 className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200/70 bg-sky-50/80 px-2 py-1 text-[10px] font-medium text-sky-950 shadow-xs dark:border-sky-900/50 dark:bg-sky-950/50 dark:text-sky-200"
+                                                 key={`${c.saleDate}-${c.buyer}-${i}`}
+                                                 className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200/70 bg-sky-50/80 px-2 py-1 text-xs font-medium text-sky-950 shadow-xs dark:border-sky-900/50 dark:bg-sky-950/50 dark:text-sky-200"
                                                >
                                                  <span className="font-mono font-bold text-sky-700 dark:text-sky-400">{kg(c.seedKg)}</span>
                                                  <span className="text-sky-400 dark:text-sky-600">→</span>
                                                  <span className="font-semibold text-foreground">{c.buyer}</span>
-                                                 <span className="text-[9px] text-muted-foreground">· {shortDate(c.saleDate)}</span>
+                                                 <span className="text-xs text-muted-foreground">· {shortDate(c.saleDate)}</span>
                                                </div>
                                              ))}
                                              {l.consumedBy.length > 6 && (
-                                               <span className="inline-flex items-center self-start rounded-md bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                               <span className="inline-flex items-center self-start rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                                                  +{l.consumedBy.length - 6} more order(s)
                                                </span>
                                              )}
@@ -1417,7 +1418,7 @@ export default function StockByPrice() {
                                         <>
                                           <span className={l.kind === 'PENDING' ? 'text-amber-600' : 'text-sky-600'}>{kg(consumable)}</span>
                                           {l.kind === 'PENDING' && bufferPappu > 0 && (
-                                            <span className="block text-[9px] font-normal normal-case text-muted-foreground">+{kg(bufferPappu)} pappu buffer</span>
+                                            <span className="block text-xs font-normal normal-case text-muted-foreground">+{kg(bufferPappu)} pappu buffer</span>
                                           )}
                                         </>
                                       )

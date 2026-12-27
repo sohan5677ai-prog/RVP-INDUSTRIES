@@ -10,6 +10,9 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Explainer } from './GstHubTabs';
+import { confirmDialog } from '@/lib/confirm';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 
 const rupees = (v: number | string | null | undefined) => rupeesRaw(Math.round(Number(v) || 0));
 type Heads = { igst: number; cgst: number; sgst: number };
@@ -29,9 +32,9 @@ export function FySelect({ id, fy, setFy }: { id: string; fy: string; setFy: (v:
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="text-sm font-medium">Financial year</label>
-      <select id={id} value={fy} onChange={(e) => setFy(e.target.value)} className="block h-9 rounded-md border bg-background px-3 text-sm">
+      <NativeSelect id={id} value={fy} onChange={(e) => setFy(e.target.value)} className="block h-9">
         {fyOptions().map((f) => <option key={f} value={f}>{f}</option>)}
-      </select>
+      </NativeSelect>
     </div>
   );
 }
@@ -111,9 +114,9 @@ export function CalendarTab() {
   if (isError || !data) return <div className="rounded-2xl border border-dashed bg-card/50 p-8 text-center text-sm">{getErrorMessage(error)}</div>;
 
   const open = data.months.flatMap((m) => (['GSTR1', 'GSTR3B'] as const).filter((rt) => m[rt === 'GSTR1' ? 'gstr1' : 'gstr3b'].state === 'UNCONFIRMED').map((rt) => ({ returnType: rt, period: m.period })));
-  const markAllOnTime = () => {
+  const markAllOnTime = async () => {
     if (!open.length) return;
-    const ok = window.confirm(
+    const ok = await confirmDialog(
       `Mark ${open.length} return(s) as filed on or before their due date?\n\nOnly do this if they really were filed on time; a return filed late should be marked with its real date (click it in the calendar).`,
     );
     if (ok) bulk.mutate(open);
@@ -305,7 +308,7 @@ function RisksCard({ risks }: { risks: Risk[] }) {
           {shown.map((r) => (
             <div key={r.key} className={`rounded-lg border p-3 ${SEVERITY_TONE[r.severity]}`}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold">{r.form}</span>
+                <span className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-xs font-semibold">{r.form}</span>
                 <span className="font-medium">{r.title}</span>
               </div>
               <div className="mt-1 text-sm text-muted-foreground">{r.detail}</div>
@@ -387,7 +390,7 @@ function NoticesCard({ notices, onAdd }: { notices: Notice[]; onAdd: () => void 
                         size="sm"
                         variant="ghost"
                         aria-label="Delete notice"
-                        onClick={() => window.confirm(`Delete the ${n.formType} notice from the register?`) && remove.mutate(n.id)}
+                        onClick={async () => await confirmDialog(`Delete the ${n.formType} notice from the register?`) && remove.mutate(n.id)}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -426,9 +429,9 @@ function NoticeDialog({ onClose }: { onClose: () => void }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label htmlFor="n-form" className="text-sm font-medium">Form</label>
-            <select id="n-form" value={form.formType} onChange={set('formType')} className="block h-9 w-full rounded-md border bg-background px-3 text-sm">
+            <NativeSelect id="n-form" value={form.formType} onChange={set('formType')} className="block h-9 w-full">
               {NOTICE_FORMS.map((f) => <option key={f} value={f}>{f === 'OTHER' ? 'Other' : f}</option>)}
-            </select>
+            </NativeSelect>
           </div>
           <div className="space-y-1.5">
             <label htmlFor="n-ref" className="text-sm font-medium">Reference number</label>
@@ -452,7 +455,7 @@ function NoticeDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <label htmlFor="n-desc" className="text-sm font-medium">What it is about</label>
-            <textarea id="n-desc" value={form.description} onChange={set('description')} rows={3} className="block w-full rounded-md border bg-background px-3 py-2 text-sm" />
+            <Textarea id="n-desc" value={form.description} onChange={set('description')} rows={3} className="block w-full" />
           </div>
         </div>
         <DialogFooter>
@@ -521,7 +524,7 @@ export function LedgersTab({ sessionActive, goSettings }: { sessionActive: boole
         </Button>
         {!sessionActive && (
           <span className="text-sm text-muted-foreground">
-            Needs a portal login: <button className="text-primary hover:underline" onClick={goSettings}>Login & Settings</button>.
+            Needs a portal login: <Button variant="link" size="inline" onClick={goSettings}>Login & Settings</Button>.
           </span>
         )}
       </div>

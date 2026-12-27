@@ -162,7 +162,7 @@ function CumulativeProfit({ points, previous, prevLabel }: { points: ProfitLossS
               dot={false} activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }}
               label={({ x, y, index }: { x: number; y: number; index: number }) =>
                 index === data.length - 1 && last ? (
-                  <text x={x + 6} y={y} dy={4} fontSize={11} fill="currentColor" className="fill-foreground font-medium">{axisRupees(last.cur)}</text>
+                  <text x={x + 6} y={y} dy={4} fontSize={12} fill="currentColor" className="fill-foreground font-medium">{axisRupees(last.cur)}</text>
                 ) : <g />}
             />
           </ComposedChart>
@@ -231,7 +231,7 @@ function Waterfall({ data }: { data: ProfitLossReport }) {
         <ResponsiveContainer>
           <BarChart data={rows} margin={{ top: 12, right: 12, left: 4, bottom: 0 }}>
             <CartesianGrid stroke="var(--grid)" vertical={false} />
-            <XAxis dataKey="name" {...axisProps} interval={0} angle={-30} textAnchor="end" height={78} tick={{ fill: 'var(--muted)', fontSize: 10.5 }} />
+            <XAxis dataKey="name" {...axisProps} interval={0} angle={-30} textAnchor="end" height={78} tick={{ fill: 'var(--muted)', fontSize: 12.5 }} />
             <YAxis tickFormatter={axisRupees} width={60} {...axisProps} axisLine={false} />
             <ReferenceLine y={0} stroke="var(--axis)" />
             <Tooltip

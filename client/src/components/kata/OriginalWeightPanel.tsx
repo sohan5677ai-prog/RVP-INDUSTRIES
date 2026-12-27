@@ -31,9 +31,9 @@ export function OriginalWeightPanel({
       <header className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-3">
         <div>
           <h3 className="text-sm font-semibold text-foreground">Original weighment</h3>
-          <p className="text-[11px] text-muted-foreground">Real scale reading behind the target</p>
+          <p className="text-xs text-muted-foreground">Real scale reading behind the target</p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           <EyeOff className="h-3 w-3" /> Screen only · not printed
         </span>
       </header>
@@ -69,7 +69,7 @@ export function OriginalWeightPanel({
                   {short ? <ArrowUp className="h-4 w-4" /> : over ? <ArrowDown className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
                 </span>
                 <div>
-                  <div className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                  <div className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                     {short ? 'Top up on platform scale' : over ? 'Over target - unload' : 'On target'}
                   </div>
                   <div className="font-mono text-2xl font-semibold tabular-nums text-foreground">
@@ -96,7 +96,7 @@ export function OriginalWeightPanel({
 function Figure({ label, value, strong, tone }: { label: string; value: number | null; strong?: boolean; tone?: 'amber' }) {
   return (
     <div className="px-5 py-3.5">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</div>
       <div
         className={cn(
           'mt-1 whitespace-nowrap font-mono tabular-nums',

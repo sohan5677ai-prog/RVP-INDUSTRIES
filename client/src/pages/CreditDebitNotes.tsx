@@ -1,8 +1,9 @@
+import { activateOnKey } from '@/lib/a11y';
 import { useMemo, useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Plus, Mail, FileText, FileMinus2, ReceiptText, Trash2, QrCode, Ban } from 'lucide-react';
-import { api, getErrorMessage, getToken } from '@/lib/api';
+import { api, getErrorMessage, authFetch } from '@/lib/api';
 import { usePagedRows } from '@/lib/usePagedRows';
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { PageHeader } from '@/components/PageHeader';
@@ -19,17 +20,14 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Combobox } from '@/components/ui/combobox';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
+import { confirmDialog } from '@/lib/confirm';
 
 type NoteKind = 'CREDIT' | 'DEBIT';
 
 /** Fetch a note PDF with the auth header and open it in a new tab (window.open
  * with a raw path would miss the Authorization header this API requires). */
 async function openNotePdf(kind: NoteKind, id: string) {
-  const base = import.meta.env.VITE_API_URL ?? '/api';
-  const token = getToken();
-  const res = await fetch(`${base}/${kind === 'CREDIT' ? 'credit-notes' : 'debit-notes'}/${id}/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const res = await authFetch(`/${kind === 'CREDIT' ? 'credit-notes' : 'debit-notes'}/${id}/pdf`);
   if (!res.ok) { toast.error('Failed to load PDF'); return; }
   const blob = await res.blob();
   window.open(URL.createObjectURL(blob), '_blank');
@@ -103,11 +101,14 @@ function NotesTable({
               <TableCell>
                 {n.irnStatus === 'GENERATED' ? (
                   <div className="flex flex-col items-start gap-0.5">
-                    <Badge variant="success" className="gap-1 text-[11px] font-normal py-0">
+                    <Badge variant="success" className="gap-1 text-xs font-normal py-0">
                       <QrCode className="h-3 w-3" /> IRN Active
                     </Badge>
                     <span
-                      className="font-mono text-[10px] text-muted-foreground cursor-pointer hover:text-foreground hover:underline"
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={activateOnKey}
+                      className="font-mono text-xs text-muted-foreground cursor-pointer hover:text-foreground hover:underline"
                       title={`Ack No: ${n.irnAckNo ?? '-'}\nAck Date: ${n.irnAckDate ? shortDate(n.irnAckDate) : '-'}\nClick to copy IRN:\n${n.irn}`}
                       onClick={() => {
                         if (n.irn) {
@@ -120,13 +121,13 @@ function NotesTable({
                     </span>
                   </div>
                 ) : n.irnStatus === 'CANCELLED' ? (
-                  <Badge variant="destructive" className="gap-1 text-[11px] font-normal py-0">
+                  <Badge variant="destructive" className="gap-1 text-xs font-normal py-0">
                     <Ban className="h-3 w-3" /> Cancelled
                   </Badge>
                 ) : n.party?.gstin ? (
                   <span className="text-xs text-muted-foreground">Pending</span>
                 ) : (
-                  <span className="text-[11px] text-muted-foreground italic" title="Party has no GSTIN on file">
+                  <span className="text-xs text-muted-foreground italic" title="Party has no GSTIN on file">
                     Unregistered
                   </span>
                 )}
@@ -202,8 +203,8 @@ function NotesTable({
                       ? 'Cancel the active e-Invoice IRN before deleting'
                       : undefined
                   }
-                  onClick={() => {
-                    if (window.confirm(`Are you sure you want to delete ${kind === 'CREDIT' ? 'credit' : 'debit'} note ${n.noteNumber}?`)) {
+                  onClick={async () => {
+                    if (await confirmDialog(`Are you sure you want to delete ${kind === 'CREDIT' ? 'credit' : 'debit'} note ${n.noteNumber}?`)) {
                       onDelete(n.id, n.noteNumber);
                     }
                   }}
@@ -262,7 +263,7 @@ function PendingShortagesCard({
               <TableCell className="text-muted-foreground">
                 {item.shortageKg ? `${item.shortageKg} kg` : '-'}
                 {item.shortageKgDerived && item.shortageKg ? (
-                  <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400" title="No buyer kata slip on this shipment - quantity worked back from the shortage amount at the sale rate. Verify before sending.">
+                  <span className="ml-1 text-xs text-amber-600 dark:text-amber-400" title="No buyer kata slip on this shipment - quantity worked back from the shortage amount at the sale rate. Verify before sending.">
                     approx
                   </span>
                 ) : null}
@@ -270,13 +271,13 @@ function PendingShortagesCard({
               <TableCell className="text-right font-mono tabular-nums">{rupees(item.taxableValue)}</TableCell>
               <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
                 {rupees(item.gstAmount)}
-                <span className="ml-1 text-[10px]">({item.gstRate}%)</span>
+                <span className="ml-1 text-xs">({item.gstRate}%)</span>
               </TableCell>
               <TableCell className="text-right font-semibold">
                 {rupees(item.totalAmount)}
                 {item.ledgerAmount != null && Math.abs(item.ledgerAmount - item.totalAmount) > 1 ? (
                   <div
-                    className="text-[10px] font-normal text-amber-600 dark:text-amber-400"
+                    className="text-xs font-normal text-amber-600 dark:text-amber-400"
                     title={`The party ledger was deducted ${rupees(item.ledgerAmount)} for this shortage, but at the sale rate excluding GST it works out to ${rupees(item.totalAmount)}. The stored deduction is likely wrong - check it before sending this note.`}
                   >
                     ledger {rupees(item.ledgerAmount)}
@@ -574,9 +575,9 @@ export default function CreditDebitNotes() {
               <div className="font-mono break-all"><span className="text-muted-foreground">IRN:</span> {cancelTarget?.note.irn}</div>
             </div>
             <div className="space-y-2">
-              <Label>Cancellation Reason</Label>
+              <Label htmlFor="credit-debit-notes-cancellation-reason">Cancellation Reason</Label>
               <Select value={cancelReason} onValueChange={setCancelReason}>
-                <SelectTrigger>
+                <SelectTrigger id="credit-debit-notes-cancellation-reason">
                   <SelectValue placeholder="Select reason" />
                 </SelectTrigger>
                 <SelectContent>
@@ -588,8 +589,8 @@ export default function CreditDebitNotes() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Remarks</Label>
-              <Input
+              <Label htmlFor="credit-debit-notes-remarks">Remarks</Label>
+              <Input id="credit-debit-notes-remarks"
                 placeholder="Reason for cancellation"
                 value={cancelRemarks}
                 onChange={(e) => setCancelRemarks(e.target.value)}
@@ -618,8 +619,8 @@ export default function CreditDebitNotes() {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Party</Label>
-              <Combobox
+              <Label htmlFor="credit-debit-notes-party">Party</Label>
+              <Combobox id="credit-debit-notes-party"
                 options={buyers.map(p => ({ value: p.id, label: p.name }))}
                 value={partyId}
                 onChange={(v) => { setPartyId(v); setSaleDispatchId(''); }}
@@ -629,9 +630,9 @@ export default function CreditDebitNotes() {
 
             {dispatchOptions.length > 0 && (
               <div className="space-y-2">
-                <Label>Reference Invoice (optional)</Label>
+                <Label htmlFor="credit-debit-notes-reference-invoice-optional">Reference Invoice (optional)</Label>
                 <Select value={saleDispatchId} onValueChange={setSaleDispatchId}>
-                  <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                  <SelectTrigger id="credit-debit-notes-reference-invoice-optional"><SelectValue placeholder="None" /></SelectTrigger>
                   <SelectContent>
                     {dispatchOptions.map((d) => (
                       <SelectItem key={d.id} value={d.id}>{d.label}</SelectItem>

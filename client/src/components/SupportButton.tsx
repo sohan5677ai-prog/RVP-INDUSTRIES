@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { toPng } from 'html-to-image';
 import { LifeBuoy, Loader2, Camera, CameraOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { api } from '@/lib/api';
 import { formatCapturedErrors } from '@/lib/errorLog';
 import { cn } from '@/lib/utils';
+import { Textarea } from '@/components/ui/textarea';
 
 interface Props {
   /** Friendly name of the current page, from the sidebar nav ("Purchase Orders"). */
@@ -111,20 +111,14 @@ export default function SupportButton({ pageLabel, className }: Props) {
     try {
       // cacheBust defeats html-to-image's cross-render image cache, which
       // otherwise reuses a stale copy of the page on a second report.
+      const { toPng } = await import('html-to-image');
       const capture = toPng(document.body, {
         cacheBust: true,
         pixelRatio: 1, // full DPI would push a 4K screen past the 10MB upload cap
         backgroundColor: document.documentElement.classList.contains('dark') ? '#0b1220' : '#ffffff',
-        // Fonts are NOT embedded, deliberately. html-to-image inlines every
-        // stylesheet it can see, and the app loads the Anek/Noto families from
-        // fonts.googleapis.com - a cross-origin sheet whose cssRules the browser
-        // refuses to read. It then falls back to re-fetching that sheet over the
-        // network, which measured 4x slower (2.0s vs 0.5s), threw two console
-        // errors into the very error buffer this ticket attaches, and stalled
-        // for tens of seconds on a slow connection. The cost is that one
-        // decorative display heading renders in a fallback face; body text,
-        // tables, figures and layout - everything a bug report is actually
-        // about - are unaffected.
+        // Fonts are NOT embedded, deliberately: html-to-image would inline every
+        // font file into the picture, which is slow on a poor connection. The
+        // report renders in a fallback face; text, tables and layout are intact.
         skipFonts: true,
         // Never photograph the reporting UI itself.
         filter: (node) => !(node instanceof HTMLElement && node.dataset.supportExclude === 'true'),
@@ -228,7 +222,7 @@ export default function SupportButton({ pageLabel, className }: Props) {
 
           <div className="space-y-1.5">
             <Label htmlFor="support-note">What went wrong?</Label>
-            <textarea
+            <Textarea
               id="support-note"
               ref={textareaRef}
               value={note}
@@ -236,7 +230,7 @@ export default function SupportButton({ pageLabel, className }: Props) {
               rows={4}
               maxLength={2000}
               placeholder="e.g. The total on this page shows 0 even though there are 4 lorries listed."
-              className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="w-full"
             />
           </div>
 

@@ -47,7 +47,7 @@ export function QualityAiPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-sm font-semibold">
           <Sparkles className="h-4 w-4 text-violet-600" /> AI check
-          {assessment && <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${CONF_CLS[assessment.confidence]}`}>{assessment.confidence} confidence</span>}
+          {assessment && <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${CONF_CLS[assessment.confidence]}`}>{assessment.confidence} confidence</span>}
           {when && <span className="text-xs font-normal text-muted-foreground">· {when} · {assessment?.photosUsed ?? 0} photos</span>}
         </h3>
         <Button size="sm" variant="outline" disabled={rerunning || !canRun} onClick={onRerun}>
@@ -93,7 +93,7 @@ export function QualityAiPanel({
                   </span>
                   <span className="min-w-0 flex-1 text-xs text-muted-foreground">{r.reason}</span>
                   {r.rating !== null && r.rating !== current && !locked && (
-                    <button type="button" className="text-xs font-medium text-violet-700 underline dark:text-violet-400" onClick={() => onUse(r.key, r.rating!)}>Use {r.rating}%</button>
+                    <Button type="button" variant="link" size="inline" className="text-xs font-medium text-violet-700 dark:text-violet-400" onClick={() => onUse(r.key, r.rating!)}>Use {r.rating}%</Button>
                   )}
                 </div>
               );
@@ -110,7 +110,7 @@ export function QualityAiPanel({
               {assessment.issues.map((i, k) => <li key={k}>{i}</li>)}
             </ul>
           )}
-          <p className="text-[11px] text-muted-foreground">Suggestions only - ratings change only when you save or approve.</p>
+          <p className="text-xs text-muted-foreground">Suggestions only - ratings change only when you save or approve.</p>
         </>
       )}
     </section>

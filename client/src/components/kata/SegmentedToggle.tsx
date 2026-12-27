@@ -55,7 +55,7 @@ export function SegmentedToggle<T extends string>({
             aria-checked={selected}
             onClick={() => onChange(opt.value)}
             className={cn(
-              'flex h-9 items-center justify-center gap-1.5 rounded-lg px-1.5 text-[11px] font-bold uppercase tracking-normal transition-colors',
+              'flex h-9 items-center justify-center gap-1.5 rounded-lg px-1.5 text-xs font-bold uppercase tracking-normal transition-colors',
               selected ? TONES[opt.tone ?? 'primary'] : 'text-muted-foreground hover:bg-background hover:text-foreground',
             )}
           >

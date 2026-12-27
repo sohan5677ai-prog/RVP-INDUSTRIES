@@ -1,9 +1,10 @@
+import { rupees } from '@/lib/format';
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import type { CompanyProfile } from '@/lib/types';
@@ -274,29 +275,29 @@ function LorryPaymentShareDialogInner({
           {/* Quick Stats Banner */}
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
             <div>
-              <span className="text-muted-foreground block text-[10px]">Gross Freight</span>
-              <span className="font-semibold font-mono">₹{data.grossFreight?.toLocaleString('en-IN')}</span>
+              <span className="text-muted-foreground block text-xs">Gross Freight</span>
+              <span className="font-semibold font-mono">{rupees(data.grossFreight)}</span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[10px]">Net Payable</span>
-              <span className="font-semibold font-mono text-primary">₹{data.netPayable?.toLocaleString('en-IN')}</span>
+              <span className="text-muted-foreground block text-xs">Net Payable</span>
+              <span className="font-semibold font-mono text-primary">{rupees(data.netPayable)}</span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[10px]">Amount Paid</span>
-              <span className="font-semibold font-mono text-emerald-600 dark:text-emerald-400">₹{data.amountPaid?.toLocaleString('en-IN')}</span>
+              <span className="text-muted-foreground block text-xs">Amount Paid</span>
+              <span className="font-semibold font-mono text-emerald-600 dark:text-emerald-400">{rupees(data.amountPaid)}</span>
             </div>
             <div className="col-span-3 sm:col-span-1">
-              <span className="text-muted-foreground block text-[10px]">Balance Due</span>
+              <span className="text-muted-foreground block text-xs">Balance Due</span>
               <span className={`font-semibold font-mono ${data.balance > 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-emerald-600'}`}>
-                ₹{data.balance?.toLocaleString('en-IN')}
+                {rupees(data.balance)}
               </span>
             </div>
           </div>
 
           {/* Language Selector Tabs */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Select Language Template</Label>
-            <div className="grid grid-cols-4 gap-1.5 p-1 rounded-lg bg-muted/50 border">
+            <FieldCaption id="lorry-payment-share-dialog-select-language-template" className="text-xs font-semibold text-muted-foreground">Select Language Template</FieldCaption>
+            <div role="group" aria-labelledby="lorry-payment-share-dialog-select-language-template" className="grid grid-cols-4 gap-1.5 p-1 rounded-lg bg-muted/50 border">
               {LORRY_PAYMENT_LANGUAGES.map((lang) => {
                 const isActive = selectedLang === lang.key;
                 return (
@@ -311,7 +312,7 @@ function LorryPaymentShareDialogInner({
                     }`}
                   >
                     <span>{lang.native}</span>
-                    <span className="text-[10px] text-muted-foreground font-normal">{lang.label}</span>
+                    <span className="text-xs text-muted-foreground font-normal">{lang.label}</span>
                   </button>
                 );
               })}
@@ -321,7 +322,7 @@ function LorryPaymentShareDialogInner({
           {/* Message Preview */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label className="text-xs font-semibold text-muted-foreground">WhatsApp Message Preview</Label>
+              <FieldCaption className="text-xs font-semibold text-muted-foreground">WhatsApp Message Preview</FieldCaption>
               <Button
                 variant="ghost"
                 size="sm"
@@ -347,14 +348,14 @@ function LorryPaymentShareDialogInner({
                   ? 'Owner WhatsApp Mobile'
                   : 'Driver WhatsApp Mobile'}
                 {driverName && (
-                  <Badge variant="secondary" className="font-normal text-[10px] py-0 px-1.5">
+                  <Badge variant="secondary" className="font-normal text-xs py-0 px-1.5">
                     <UserCheck className="h-3 w-3 mr-1 text-emerald-600" />
                     {driverName}
                   </Badge>
                 )}
               </Label>
               {phone && (
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
                   {isKnm
                     ? 'Auto-filled for KNM Transport (Reddy 9440416639)'
                     : isOwnerPayee
@@ -386,7 +387,7 @@ function LorryPaymentShareDialogInner({
                   <span className="font-semibold text-emerald-900 dark:text-emerald-200">
                     Internal Copy (Shabari Only):
                   </span>{' '}
-                  <span className="text-muted-foreground text-[11px]">
+                  <span className="text-muted-foreground text-xs">
                     Automatic copy will be delivered only to Shabari {shabariRecipient?.phone ? `(${shabariRecipient.phone})` : ''} on WhatsApp. No other alert members are messaged.
                   </span>
                 </div>
@@ -394,7 +395,7 @@ function LorryPaymentShareDialogInner({
 
               {shabariRecipient?.phone && (
                 <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-emerald-500/15">
-                  <span className="text-[10px] font-medium text-emerald-800 dark:text-emerald-300">
+                  <span className="text-xs font-medium text-emerald-800 dark:text-emerald-300">
                     WhatsApp Web copy:
                   </span>
                   <Button
@@ -402,7 +403,7 @@ function LorryPaymentShareDialogInner({
                     variant="outline"
                     size="sm"
                     onClick={() => handleOpenWhatsAppWeb(shabariRecipient.phone)}
-                    className="h-5 px-1.5 text-[10px] gap-1 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                    className="h-5 px-1.5 text-xs gap-1 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                     title={`Send WhatsApp Web copy to Shabari (${shabariRecipient.phone})`}
                   >
                     <WhatsAppIcon className="h-2.5 w-2.5 fill-emerald-600" />

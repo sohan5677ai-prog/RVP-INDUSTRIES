@@ -76,10 +76,30 @@ function loadLocalConfig() {
 const LOCAL_CONFIG = loadLocalConfig();
 const setting = (name, fallback = '') => process.env[name] || LOCAL_CONFIG[name] || fallback;
 
+// The server's signing key, only needed to derive the two keys below when they
+// are not set directly. Never written in this file: anyone who can read the repo
+// could then sign in as any user. Looked for in the environment, in
+// cctv-bridge.config.json, and in server/.env on a PC that also has the server.
+function readServerSecret() {
+  const configured = setting('JWT_SECRET');
+  if (configured) return configured;
+  try {
+    const env = fs.readFileSync(path.join(SCRIPT_DIR, '..', 'server', '.env'), 'utf8');
+    return env.match(/^\s*JWT_SECRET\s*=\s*["']?([^"'\r\n]+)/m)?.[1]?.trim() || '';
+  } catch { return ''; }
+}
+
+function deriveKey(label, encoding, settingName) {
+  const secret = readServerSecret();
+  if (!secret) {
+    console.error(`[PRINT-AGENT] ${settingName} is not set. Add it to scripts/cctv-bridge.config.json and restart.`);
+    return '';
+  }
+  return crypto.createHmac('sha256', secret).update(label).digest(encoding);
+}
+
 function getDefaultBridgeKey() {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) return '';
-  return crypto.createHmac('sha256', secret).update('rvp-cctv-bridge-v1').digest('hex');
+  return deriveKey('rvp-cctv-bridge-v1', 'hex', 'CCTV_BRIDGE_KEY');
 }
 
 const CONFIG = {
@@ -107,12 +127,7 @@ if (!CONFIG.bridgeKey) {
 function getKataCabinAccessKey() {
   const configured = setting('KATA_CABIN_ACCESS_KEY');
   if (configured && configured.length >= 24) return configured;
-  // Without one the agent still works: the bridge key alone opens the print queue.
-  const secret = process.env.JWT_SECRET;
-  if (!secret) return '';
-  return crypto.createHmac('sha256', secret)
-    .update('rvp-kata-cabin-activation-v1')
-    .digest('base64url');
+  return deriveKey('rvp-kata-cabin-activation-v1', 'base64url', 'KATA_CABIN_ACCESS_KEY');
 }
 
 let cachedCabinToken = null;

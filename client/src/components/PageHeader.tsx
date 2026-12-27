@@ -26,7 +26,7 @@ export function PageHeader({ title, description, icon: Icon, actions, className 
           )}
         </div>
       </div>
-      {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+      {actions && <div className="flex max-w-full flex-wrap items-center gap-2 lg:shrink-0 [&>div]:flex-wrap">{actions}</div>}
     </div>
   );
 }

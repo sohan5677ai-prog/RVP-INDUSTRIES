@@ -35,19 +35,41 @@ declare global {
  * what bounds the damage of a revoked credential: the checks below run at most
  * every 30 seconds, but a revoked session cannot be refreshed at all, so it
  * dies within one token lifetime regardless.
+ *
+ * mustChangePassword is kept alongside so that a cached request is held to it
+ * just like one that read the database.
  */
-const lastSeenCache = new Map<string, number>();
+const lastSeenCache = new Map<string, { at: number; mustChangePassword: boolean }>();
 
-export function touchSession(sid: string, at: Date) {
+export function touchSession(sid: string, at: Date, mustChangePassword: boolean) {
   if (lastSeenCache.size > 500) {
     const cutoff = Date.now() - IDLE_TIMEOUT_MS;
-    for (const [key, ts] of lastSeenCache) if (ts < cutoff) lastSeenCache.delete(key);
+    for (const [key, seen] of lastSeenCache) if (seen.at < cutoff) lastSeenCache.delete(key);
   }
-  lastSeenCache.set(sid, at.getTime());
+  lastSeenCache.set(sid, { at: at.getTime(), mustChangePassword });
 }
 
 export function forgetSession(sid: string) {
   lastSeenCache.delete(sid);
+}
+
+/**
+ * All an account may do while its password is one somebody else chose: see who
+ * it is, change the password, or leave. Exact paths, so anything unexpected is
+ * refused rather than let through.
+ */
+const ALLOWED_BEFORE_PASSWORD_CHANGE = new Set([
+  '/api/auth/me',
+  '/api/auth/heartbeat',
+  '/api/auth/change-password',
+  '/api/auth/logout',
+  '/api/auth/logout-all',
+]);
+
+function assertPasswordChanged(req: Request, mustChangePassword: boolean): void {
+  if (!mustChangePassword) return;
+  if (ALLOWED_BEFORE_PASSWORD_CHANGE.has(req.originalUrl.split('?')[0])) return;
+  throw new HttpError(403, 'Choose your own password before using the ERP.');
 }
 
 /**
@@ -121,12 +143,13 @@ async function authenticate(req: Request): Promise<void> {
   }
 
   const now = Date.now();
-  const wroteAt = lastSeenCache.get(payload.sid);
-  if (wroteAt !== undefined && now - wroteAt < LAST_SEEN_WRITE_INTERVAL_MS) {
+  const seen = lastSeenCache.get(payload.sid);
+  if (seen && now - seen.at < LAST_SEEN_WRITE_INTERVAL_MS) {
     // Still set the context: without this, every request served from the
     // 30-second lastSeen cache would write anonymous audit rows - which is
     // most of them.
     setContextUser({ userId: payload.userId, role: payload.role });
+    assertPasswordChanged(req, seen.mustChangePassword);
     return;
   }
 
@@ -186,7 +209,8 @@ async function authenticate(req: Request): Promise<void> {
   setContextUser({ userId: payload.userId, role: session.user.role });
 
   await prisma.userSession.update({ where: { id: session.id }, data: { lastSeenAt: nowDate } });
-  touchSession(session.id, nowDate);
+  touchSession(session.id, nowDate, session.user.mustChangePassword);
+  assertPasswordChanged(req, session.user.mustChangePassword);
 }
 
 async function dropSession(sid: string): Promise<void> {

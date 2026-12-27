@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
+import { confirmDialog } from '@/lib/confirm';
 
 interface GunnySaleEntry {
   id: string;
@@ -199,7 +200,7 @@ export default function GunnySales() {
                 <TableCell className="text-muted-foreground">{r.note ?? '-'}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-1">
-                    <Button
+                    <Button aria-label="Edit"
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 text-muted-foreground"
@@ -207,12 +208,12 @@ export default function GunnySales() {
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button
+                    <Button aria-label="Delete"
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                      onClick={() => {
-                        if (confirm('Delete this gunny sale entry? The linked accounting receipt will also be removed.')) {
+                      onClick={async () => {
+                        if (await confirmDialog('Delete this gunny sale entry? The linked accounting receipt will also be removed.')) {
                           deleteMutation.mutate(r.id);
                         }
                       }}

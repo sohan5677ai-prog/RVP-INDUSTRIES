@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { requireAuth } from '../middleware/auth.js';
-import { loginLimiter, passwordResetLimiter } from '../middleware/rateLimit.js';
+import { currentPasswordLimiter, loginLimiter, passwordResetLimiter } from '../middleware/rateLimit.js';
 import {
   login,
   verifyMfa,
@@ -41,9 +41,9 @@ router.get('/me', requireAuth, asyncHandler(me));
 router.post('/heartbeat', requireAuth, asyncHandler(heartbeat));
 router.post('/logout', requireAuth, asyncHandler(logout));
 router.post('/logout-all', requireAuth, asyncHandler(logoutEverywhere));
-router.post('/change-password', requireAuth, asyncHandler(changePassword));
+router.post('/change-password', requireAuth, currentPasswordLimiter, asyncHandler(changePassword));
 router.post('/mfa/enrol', requireAuth, asyncHandler(beginMfaEnrolment));
 router.post('/mfa/enrol/confirm', requireAuth, asyncHandler(confirmMfaEnrolment));
-router.post('/mfa/disable', requireAuth, asyncHandler(disableMfa));
+router.post('/mfa/disable', requireAuth, currentPasswordLimiter, asyncHandler(disableMfa));
 
 export default router;

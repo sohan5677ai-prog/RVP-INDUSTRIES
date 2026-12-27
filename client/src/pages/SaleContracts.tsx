@@ -16,7 +16,7 @@ import { ExpandPanel, PanelCard, PanelEmpty, PanelLabel, PanelMeta, PanelStack, 
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Combobox } from '@/components/ui/combobox';
 import { Segmented } from '@/components/ui/segmented';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -25,6 +25,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TermsEditor, type ContractClause } from '@/components/ContractTermsEditor';
 import { cn } from '@/lib/utils';
+import { confirmDialog } from '@/lib/confirm';
+import { Textarea } from '@/components/ui/textarea';
 
 // ── Types (mirror saleContract.controller.ts → summarize) ──────────────────
 
@@ -181,7 +183,7 @@ const STATE_STYLE: Record<MonthState, { label: string; cls: string }> = {
 function Figure({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={cn('mt-0.5 font-mono text-sm tabular-nums', strong ? 'font-bold text-foreground' : 'font-medium')}>{value}</div>
     </div>
   );
@@ -465,7 +467,7 @@ export default function SaleContractsPage() {
                       <TableCell className="font-medium">{c.buyer.name}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">
                         ₹{c.ratePerKg.toFixed(2)}
-                        <div className="text-[10px] font-sans text-muted-foreground">{c.priceType === 'BASE' ? 'Ex-factory' : 'Delivered'}{c.gstExempt ? ' · no GST' : ''}</div>
+                        <div className="text-xs font-sans text-muted-foreground">{c.priceType === 'BASE' ? 'Ex-factory' : 'Delivered'}{c.gstExempt ? ' · no GST' : ''}</div>
                       </TableCell>
                       <TableCell className="text-right font-mono tabular-nums">
                         {tonnes(c.totalQtyKg)} / {tonnes(c.liftedKg)}
@@ -481,8 +483,8 @@ export default function SaleContractsPage() {
                           : c.current ? (
                             <>
                               {tonnes(c.current.liftedKg)} / {tonnes(c.current.targetKg)}
-                              {c.current.carriedInKg > 0 && <div className="text-[10px] text-destructive">incl. {tonnes(c.current.carriedInKg)} carried</div>}
-                              {c.current.carriedInKg < 0 && <div className="text-[10px] text-primary">{tonnes(-c.current.carriedInKg)} lifted ahead</div>}
+                              {c.current.carriedInKg > 0 && <div className="text-xs text-destructive">incl. {tonnes(c.current.carriedInKg)} carried</div>}
+                              {c.current.carriedInKg < 0 && <div className="text-xs text-primary">{tonnes(-c.current.carriedInKg)} lifted ahead</div>}
                             </>
                           ) : '-'}
                       </TableCell>
@@ -500,14 +502,14 @@ export default function SaleContractsPage() {
                           busy={bookMutation.isPending || reopenMutation.isPending || waMutation.isPending || confirmMutation.isPending || unlinkMutation.isPending}
                           onEdit={() => void openEdit(c)}
                           onTerms={() => void openEdit(c, 'terms')}
-                          onDelete={() => { if (window.confirm(`Delete ${c.contractNo}? Its empty monthly orders are deleted too.`)) deleteMutation.mutate(c.id); }}
+                          onDelete={async () => { if (await confirmDialog(`Delete ${c.contractNo}? Its empty monthly orders are deleted too.`)) deleteMutation.mutate(c.id); }}
                           onClose={() => { setCloseFor(c); setCloseOutcome('COMPLETED'); setCloseReason(''); }}
                           onReopen={() => reopenMutation.mutate(c.id)}
                           onBook={() => bookMutation.mutate(c.id)}
                           onWhatsapp={() => waMutation.mutate(c.id)}
                           onConfirmation={() => confirmMutation.mutate(c.id)}
                           onLink={() => { setLinkFor(c); setLinkSel(new Set()); }}
-                          onUnlink={(o) => { if (window.confirm(`Remove ${o.orderNumber ?? 'this order'} from ${c.contractNo}? The order itself stays.`)) unlinkMutation.mutate({ id: c.id, orderId: o.id }); }}
+                          onUnlink={async (o) => { if (await confirmDialog(`Remove ${o.orderNumber ?? 'this order'} from ${c.contractNo}? The order itself stays.`)) unlinkMutation.mutate({ id: c.id, orderId: o.id }); }}
                         />
                       </ExpandPanel>
                     )}
@@ -537,8 +539,8 @@ export default function SaleContractsPage() {
                 )}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="col-span-2 space-y-1.5">
-                    <Label>Buyer</Label>
-                    <Combobox
+                    <Label htmlFor="sale-contracts-buyer">Buyer</Label>
+                    <Combobox id="sale-contracts-buyer"
                       disabled={!!editing}
                       options={buyers.map((p) => ({ value: p.id, label: p.name }))}
                       value={form.buyerId}
@@ -547,9 +549,9 @@ export default function SaleContractsPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Product</Label>
+                    <Label htmlFor="sale-contracts-product">Product</Label>
                     <Select value={form.product} onValueChange={(v) => set('product', v)} disabled={lifted}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="sale-contracts-product"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {PRODUCTS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
                       </SelectContent>
@@ -574,7 +576,7 @@ export default function SaleContractsPage() {
                     <Input id="sc-start" type="month" value={form.startMonth} disabled={lifted} onChange={(e) => set('startMonth', e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Schedule</Label>
+                    <FieldCaption>Schedule</FieldCaption>
                     <div className="flex h-9 items-center text-sm">
                       {monthCount > 0 && /^\d{4}-\d{2}$/.test(form.startMonth) ? (
                         <span>{monthCount} month{monthCount === 1 ? '' : 's'} · {monthName(form.startMonth)} to {(() => {
@@ -584,7 +586,7 @@ export default function SaleContractsPage() {
                         })()}</span>
                       ) : <span className="text-muted-foreground">Enter the quantities</span>}
                     </div>
-                    {monthlyKg > totalKg && totalKg > 0 && <p className="text-[11px] text-destructive">Monthly cannot exceed the total.</p>}
+                    {monthlyKg > totalKg && totalKg > 0 && <p className="text-xs text-destructive">Monthly cannot exceed the total.</p>}
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="sc-rate">Fixed rate (₹/kg)</Label>
@@ -592,13 +594,13 @@ export default function SaleContractsPage() {
                       onChange={(e) => set('rate', e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Contract value</Label>
+                    <FieldCaption>Contract value</FieldCaption>
                     <div className="flex h-9 items-center font-mono text-sm tabular-nums">{rupees(totalKg * (Number(form.rate) || 0))}</div>
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Price basis</Label>
+                    <Label htmlFor="sale-contracts-price-basis">Price basis</Label>
                     <Select value={form.priceType} onValueChange={(v) => set('priceType', v as PriceBasis)} disabled={lifted}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="sale-contracts-price-basis"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="BASE">Ex-factory (buyer’s lorry)</SelectItem>
                         <SelectItem value="DELIVERY">Delivered (we pay freight)</SelectItem>
@@ -606,9 +608,9 @@ export default function SaleContractsPage() {
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label>GST</Label>
+                    <Label htmlFor="sale-contracts-gst">GST</Label>
                     <Select value={form.gstExempt ? 'NO' : 'YES'} onValueChange={(v) => set('gstExempt', v === 'NO')} disabled={lifted}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="sale-contracts-gst"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="YES">With GST</SelectItem>
                         <SelectItem value="NO">Without GST</SelectItem>
@@ -621,8 +623,8 @@ export default function SaleContractsPage() {
                       onChange={(e) => set('dueDays', e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Broker (optional)</Label>
-                    <Combobox
+                    <Label htmlFor="sale-contracts-broker-optional">Broker (optional)</Label>
+                    <Combobox id="sale-contracts-broker-optional"
                       options={[{ value: '', label: 'No broker' }, ...(brokers ?? []).map((b) => ({ value: b.id, label: b.name }))]}
                       value={form.brokerId}
                       onChange={(v) => set('brokerId', v)}
@@ -638,7 +640,7 @@ export default function SaleContractsPage() {
                   )}
                   <div className="col-span-2 space-y-1.5">
                     <Label htmlFor="sc-notes">Special conditions (printed on the contract)</Label>
-                    <textarea id="sc-notes" rows={3} className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                    <Textarea id="sc-notes" rows={3} className="w-full"
                       value={form.notes} onChange={(e) => set('notes', e.target.value)} />
                   </div>
                 </div>
@@ -795,37 +797,37 @@ function ContractDetail({
         <div>
           <PanelLabel>Monthly schedule</PanelLabel>
           <div className="overflow-x-auto rounded-xl border border-border/60">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2 text-left">Month</th>
-                  <th className="px-3 py-2 text-right">Quota</th>
-                  <th className="px-3 py-2 text-right">Carried</th>
-                  <th className="px-3 py-2 text-right">Due</th>
-                  <th className="px-3 py-2 text-right">Lifted</th>
-                  <th className="px-3 py-2 text-left">State</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="w-full text-sm">
+              <TableHeader className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
+                <TableRow>
+                  <TableHead className="px-3 py-2 text-left">Month</TableHead>
+                  <TableHead className="px-3 py-2 text-right">Quota</TableHead>
+                  <TableHead className="px-3 py-2 text-right">Carried</TableHead>
+                  <TableHead className="px-3 py-2 text-right">Due</TableHead>
+                  <TableHead className="px-3 py-2 text-right">Lifted</TableHead>
+                  <TableHead className="px-3 py-2 text-left">State</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {c.schedule.map((r) => {
                   const st = STATE_STYLE[r.state];
                   return (
-                    <tr key={r.month} className={cn('border-t border-border/50', r.state === 'CURRENT' && 'bg-warning/5')}>
-                      <td className="px-3 py-1.5 font-medium">{monthName(r.month)}</td>
-                      <td className="px-3 py-1.5 text-right font-mono tabular-nums">{r.quotaKg ? tonnes(r.quotaKg) : '-'}</td>
-                      <td className={cn('px-3 py-1.5 text-right font-mono tabular-nums', r.carriedInKg > 0 ? 'text-destructive' : r.carriedInKg < 0 ? 'text-primary' : 'text-muted-foreground')}>
+                    <TableRow key={r.month} className={cn('border-t border-border/50', r.state === 'CURRENT' && 'bg-warning/5')}>
+                      <TableCell className="px-3 py-1.5 font-medium">{monthName(r.month)}</TableCell>
+                      <TableCell className="px-3 py-1.5 text-right font-mono tabular-nums">{r.quotaKg ? tonnes(r.quotaKg) : '-'}</TableCell>
+                      <TableCell className={cn('px-3 py-1.5 text-right font-mono tabular-nums', r.carriedInKg > 0 ? 'text-destructive' : r.carriedInKg < 0 ? 'text-primary' : 'text-muted-foreground')}>
                         {r.carriedInKg === 0 ? '-' : r.carriedInKg > 0 ? `+${tonnes(r.carriedInKg)}` : `−${tonnes(-r.carriedInKg)}`}
-                      </td>
-                      <td className="px-3 py-1.5 text-right font-mono tabular-nums">{tonnes(r.targetKg)}</td>
-                      <td className="px-3 py-1.5 text-right font-mono tabular-nums">{r.state === 'UPCOMING' ? '-' : tonnes(r.liftedKg)}</td>
-                      <td className="px-3 py-1.5"><span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold', st.cls)}>{st.label}</span></td>
-                    </tr>
+                      </TableCell>
+                      <TableCell className="px-3 py-1.5 text-right font-mono tabular-nums">{tonnes(r.targetKg)}</TableCell>
+                      <TableCell className="px-3 py-1.5 text-right font-mono tabular-nums">{r.state === 'UPCOMING' ? '-' : tonnes(r.liftedKg)}</TableCell>
+                      <TableCell className="px-3 py-1.5"><span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', st.cls)}>{st.label}</span></TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">Carried: + shortfall brought in, − lifted ahead. Due = quota + carried.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Carried: + shortfall brought in, − lifted ahead. Due = quota + carried.</p>
         </div>
 
         <div>
@@ -854,17 +856,17 @@ function ContractDetail({
                     <Figure label="Ordered" value={`${tonnes(o.tonnageKg)} t`} />
                     <Figure label="Lifted" value={`${tonnes(o.dispatchedKg)} t`} strong />
                     {active && (
-                      <button type="button" aria-label="Remove from contract" title="Remove from contract"
-                        className="self-center text-muted-foreground hover:text-destructive" onClick={() => onUnlink(o)}>
+                      <Button type="button" aria-label="Remove from contract" title="Remove from contract"
+                        variant="ghost" size="icon-xs" className="text-muted-foreground self-center hover:text-destructive" onClick={() => onUnlink(o)}>
                         <X className="h-4 w-4" />
-                      </button>
+                      </Button>
                     )}
                   </>
                 }
               />
             ))}
           </PanelStack>
-          <p className="mt-2 text-[11px] text-muted-foreground">Dispatch lorries from Sale Orders as usual - the contract counts them here.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Dispatch lorries from Sale Orders as usual - the contract counts them here.</p>
         </div>
       </div>
 

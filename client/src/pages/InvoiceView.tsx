@@ -1,3 +1,4 @@
+import { usePageTitle } from '@/lib/usePageTitle';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -9,8 +10,11 @@ import {
   InvoiceDocument, InvoiceStyles, DEFAULT_LAYOUT, parseInvoiceLayout, type InvoiceLayout,
 } from '@/components/InvoiceDocument';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
 
 export default function InvoiceView() {
+  usePageTitle('Tax invoice');
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [showControls, setShowControls] = useState(true);
@@ -51,9 +55,9 @@ export default function InvoiceView() {
         <div className="inv-no-print border-b bg-background px-4 py-3 text-sm">
           <div className="flex flex-wrap items-end gap-4">
             <Ctl label="Paper">
-              <select className="h-8 rounded-md border bg-background px-2" value={layout.paperSize} onChange={(e) => setLayout((l) => ({ ...l, paperSize: e.target.value as InvoiceLayout['paperSize'] }))}>
+              <NativeSelect className="h-8" value={layout.paperSize} onChange={(e) => setLayout((l) => ({ ...l, paperSize: e.target.value as InvoiceLayout['paperSize'] }))}>
                 <option value="A4">A4</option><option value="A5">A5</option><option value="Letter">Letter</option>
-              </select>
+              </NativeSelect>
             </Ctl>
             <Num label="Margin (mm)" value={layout.marginMm} min={0} max={30} onChange={(v) => setLayout((l) => ({ ...l, marginMm: v }))} />
             <Num label="Font (px)" value={layout.fontPx} min={7} max={18} step={0.5} onChange={(v) => setLayout((l) => ({ ...l, fontPx: v }))} />
@@ -89,7 +93,7 @@ function Num({ label, value, onChange, min, max, step = 1, small }: { label: str
   return (
     <label className="flex flex-col gap-1">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <input type="number" value={value} min={min} max={max} step={step}
+      <Input type="number" value={value} min={min} max={max} step={step}
         onChange={(e) => onChange(Number(e.target.value))}
         className={`h-8 rounded-md border bg-background px-2 ${small ? 'w-14' : 'w-24'}`} />
     </label>

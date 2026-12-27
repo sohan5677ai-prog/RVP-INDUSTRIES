@@ -10,7 +10,6 @@ import { shortageGst, shortageWithGst, saleTds, round2, SALE_GST_RATE } from '@/
 import { productDescription } from '@/lib/productNames';
 import { invalidateReceiptQueries } from '@/lib/receiptCache';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,11 +22,13 @@ import { PaginationBar } from '@/components/ui/pagination-bar';
 import { SearchInput } from '@/components/ui/search-input';
 import { usePagedRows } from '@/lib/usePagedRows';
 import { ExportButtons } from '@/components/ExportButtons';
+import { StatCard } from '@/components/StatCard';
 import { PageHeader } from '@/components/PageHeader';
 import { SetOffDialog } from '@/components/SetOffDialog';
 import { ExpandPanel, PanelLabel, PanelStack, PanelCard, PanelTitle, Figure, PanelEmpty } from '@/components/ExpandPanel';
 import { cn } from '@/lib/utils';
 import type { ExportColumn, ExportTone } from '@/lib/export';
+import { confirmDialog } from '@/lib/confirm';
 
 // Byproducts share one tab group in the Sales nav; group them the same way here.
 const BYPRODUCT_PRODUCTS: SaleProduct[] = ['WASTE', 'SHELL', 'PRECLEANER_DUST', 'NALLA_POKKULU', 'NALLA_CHINTAPANDU'];
@@ -116,10 +117,10 @@ function SettleTile({
 }) {
   return (
     <div className="glass min-w-0 rounded-xl px-3.5 py-3">
-      <div className="truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={cn('mt-1 truncate font-mono text-base font-semibold tabular-nums', TILE_TONES[tone])}>{value}</div>
       {hint && (
-        <div className="mt-0.5 whitespace-normal break-words text-[10px] leading-tight text-muted-foreground">
+        <div className="mt-0.5 whitespace-normal break-words text-xs leading-tight text-muted-foreground">
           {hint}
         </div>
       )}
@@ -792,7 +793,7 @@ export default function SaleDuesPage() {
           containerClassName="w-full sm:w-80"
           className="h-9"
         />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Label htmlFor="bill-from" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
             Bill Date
           </Label>
@@ -835,55 +836,29 @@ export default function SaleDuesPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="bg-card/50 border shadow-sm">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Billed Sales</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{rupees(totalBillingAll)}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">Gross value across {visibleInvoices.length} invoices</div>
-              </CardContent>
-            </Card>
-            <Card className="bg-card/50 border shadow-sm">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Cash Received</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{rupees(totalReceiptsAll)}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">Directly cleared against invoices</div>
-              </CardContent>
-            </Card>
-            <Card className="bg-card/50 border shadow-sm">
-              <CardHeader className="pb-2 flex flex-row items-center justify-between">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Invoice Dues</CardTitle>
-                <TrendingUp className="h-4 w-4 text-emerald-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{rupees(totalOutstanding)}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">
-                  {inTransitOutstanding > 0 ? (
-                    <>incl. <span className="font-semibold text-sky-600 dark:text-sky-400">{rupees(inTransitOutstanding)}</span> in transit</>
-                  ) : (
-                    'Unsettled dispatch balance'
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="bg-card/50 border shadow-sm">
-              <CardHeader className="pb-2 flex flex-row items-center justify-between">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Reconciled Ledger Balance</CardTitle>
-                <IndianRupee className="h-4 w-4 text-indigo-500" />
-              </CardHeader>
-              <CardContent>
-                <div className={`text-2xl font-bold ${reconciledLedgerReceivable >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                  {rupees(Math.abs(reconciledLedgerReceivable))} {reconciledLedgerReceivable >= 0 ? 'DR' : 'CR'}
-                </div>
-                <div className="mt-1 text-[11px] text-muted-foreground truncate" title={`Matches Party Ledger: Invoices (${rupees(totalOutstanding)}) ${visibleOnAccountTotal > 0 ? `- Unapplied (${rupees(visibleOnAccountTotal)})` : ''} ${visibleOpeningTotal !== 0 ? `± Opening (${rupees(Math.abs(visibleOpeningTotal))} ${visibleOpeningTotal >= 0 ? 'DR' : 'CR'})` : ''}`}>
-                  Matches Party Ledger {visibleOnAccountTotal > 0 ? `· Less ${rupees(visibleOnAccountTotal)} unapplied` : ''}
-                </div>
-              </CardContent>
-            </Card>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <StatCard label="Total billed sales" value={rupees(totalBillingAll)} icon={ReceiptText} tone="amber" hint={`Gross value across ${visibleInvoices.length} invoices`} />
+            <StatCard label="Total cash received" value={rupees(totalReceiptsAll)} icon={IndianRupee} tone="forest" hint="Directly cleared against invoices" />
+            <StatCard
+              label="Invoice dues"
+              value={rupees(totalOutstanding)}
+              icon={TrendingUp}
+              tone="rose"
+              hint={inTransitOutstanding > 0
+                ? <>incl. <span className="font-semibold text-sky-600">{rupees(inTransitOutstanding)}</span> in transit</>
+                : 'Unsettled dispatch balance'}
+            />
+            <StatCard
+              label="Reconciled ledger balance"
+              value={`${rupees(Math.abs(reconciledLedgerReceivable))} ${reconciledLedgerReceivable >= 0 ? 'DR' : 'CR'}`}
+              icon={ArrowLeftRight}
+              tone="taupe"
+              hint={[
+                `Matches Party Ledger: invoices ${rupees(totalOutstanding)}`,
+                ...(visibleOnAccountTotal > 0 ? [`less ${rupees(visibleOnAccountTotal)} unapplied`] : []),
+                ...(visibleOpeningTotal !== 0 ? [`opening ${rupees(Math.abs(visibleOpeningTotal))} ${visibleOpeningTotal >= 0 ? 'DR' : 'CR'}`] : []),
+              ].join(' · ')}
+            />
           </div>
 
           {onAccountReceipts.parties.length > 0 && (
@@ -922,7 +897,7 @@ export default function SaleDuesPage() {
             </div>
           )}
 
-          <div className="rounded-lg border bg-card overflow-auto max-h-[70vh]">
+          <div className="rounded-lg border bg-card overflow-hidden">
             <div className="px-5 py-4 border-b font-semibold text-sm flex items-center gap-2">
               Sales Aging List
               {monthFilter !== ALL_MONTHS && (
@@ -984,7 +959,7 @@ export default function SaleDuesPage() {
                         <TableCell>
                           <div className="font-medium">{inv.partyName}</div>
                           {partyUnappliedMap.has(inv.partyId) && (
-                            <div className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                            <div className="text-xs text-amber-600 dark:text-amber-400 font-medium">
                               Unallocated: {rupees(partyUnappliedMap.get(inv.partyId)!)}
                             </div>
                           )}
@@ -1036,9 +1011,9 @@ export default function SaleDuesPage() {
                                 variant="ghost"
                                 className="text-rose-600 hover:text-rose-700 dark:text-rose-400"
                                 disabled={undoMutation.isPending}
-                                onClick={(e) => {
+                                onClick={async (e) => {
                                   e.stopPropagation();
-                                  if (window.confirm(`Undo receipt for ${inv.partyName}${inv.invoiceNumber ? ` (${inv.invoiceNumber})` : ''}? This deletes the receipt and its ledger entry.`)) {
+                                  if (await confirmDialog(`Undo receipt for ${inv.partyName}${inv.invoiceNumber ? ` (${inv.invoiceNumber})` : ''}? This deletes the receipt and its ledger entry.`)) {
                                     undoMutation.mutate(inv.deletableReceiptIds);
                                   }
                                 }}
@@ -1141,7 +1116,7 @@ export default function SaleDuesPage() {
                             <PanelStack>
                               {inv.appliedReceipts.map((ar, idx) => (
                                 <PanelCard
-                                  key={idx}
+                                  key={`${ar.date}-${ar.amount}-${idx}`}
                                   icon={IndianRupee}
                                   className="max-w-4xl"
                                   identity={

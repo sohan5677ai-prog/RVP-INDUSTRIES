@@ -180,12 +180,12 @@ export default function SalesDuesReminders() {
       {dueItems.map((item) => {
         const when = item.daysOverdue === 0 ? 'Due Today' : `${item.daysOverdue}d overdue`;
         return (
-          <div key={item.dispatchId} className="rounded-lg border bg-card p-3 flex items-center gap-3">
-            <div className="flex-1 min-w-0">
+          <div key={item.dispatchId} className="rounded-lg border bg-card p-3 flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1 basis-56">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-semibold truncate">{item.partyName}</span>
-                <Badge variant="outline" className="text-[10px]">{item.product}</Badge>
-                <Badge variant={item.daysOverdue === 0 ? 'warning' : 'destructive'} className="text-[10px]">
+                <Badge variant="outline" className="text-xs">{item.product}</Badge>
+                <Badge variant={item.daysOverdue === 0 ? 'warning' : 'destructive'} className="text-xs">
                   {when}
                 </Badge>
               </div>
@@ -196,7 +196,7 @@ export default function SalesDuesReminders() {
                 Net Due: {rupees(item.netAmount)} <span className="font-normal text-muted-foreground">(of {rupees(item.billAmount)})</span>
               </p>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
               <Button size="sm" onClick={() => collect(item)}>
                 <IndianRupee className="h-4 w-4" /> Collect
               </Button>

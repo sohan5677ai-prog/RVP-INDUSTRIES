@@ -24,7 +24,7 @@ import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -34,6 +34,7 @@ import { PaginationBar } from '@/components/ui/pagination-bar';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
 import { usePagedRows } from '@/lib/usePagedRows';
+import { confirmDialog } from '@/lib/confirm';
 
 const GST_RATE = 0.05;
 
@@ -342,8 +343,8 @@ export default function SaleOrders() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Status</Label>
-          <div className="flex gap-1">
+          <FieldCaption id="sale-orders-status" className="text-xs text-muted-foreground">Status</FieldCaption>
+          <div role="group" aria-labelledby="sale-orders-status" className="flex gap-1">
             {STATUS_FILTERS.map((s) => (
               <Button key={s} variant={statusFilter === s ? 'default' : 'outline'} size="sm" onClick={() => setStatusFilter(s)} className="h-9">
                 {s === 'ALL' ? 'All' : s.charAt(0) + s.slice(1).toLowerCase()}
@@ -352,8 +353,8 @@ export default function SaleOrders() {
           </div>
         </div>
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Payment</Label>
-          <div className="flex gap-1">
+          <FieldCaption id="sale-orders-payment" className="text-xs text-muted-foreground">Payment</FieldCaption>
+          <div role="group" aria-labelledby="sale-orders-payment" className="flex gap-1">
             {PAY_FILTERS.map((f) => (
               <Button key={f.value} variant={payFilter === f.value ? 'default' : 'outline'} size="sm" onClick={() => setPayFilter(f.value)} className="h-9">
                 {f.label}
@@ -362,9 +363,9 @@ export default function SaleOrders() {
           </div>
         </div>
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Commodity</Label>
+          <Label htmlFor="sale-orders-commodity" className="text-xs text-muted-foreground">Commodity</Label>
           <Select value={productFilter} onValueChange={(v: any) => setProductFilter(v)}>
-            <SelectTrigger className="w-36 bg-card h-9"><SelectValue placeholder="All" /></SelectTrigger>
+            <SelectTrigger id="sale-orders-commodity" className="w-36 bg-card h-9"><SelectValue placeholder="All" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">All commodities</SelectItem>
               {PRODUCTS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
@@ -372,8 +373,8 @@ export default function SaleOrders() {
           </Select>
         </div>
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Party (Buyer)</Label>
-          <Combobox
+          <Label htmlFor="sale-orders-party-buyer" className="text-xs text-muted-foreground">Party (Buyer)</Label>
+          <Combobox id="sale-orders-party-buyer"
             options={[{ value: 'ALL', label: 'All parties' }, ...(parties ?? []).filter((p) => p.type !== 'SUPPLIER' && p.type !== 'HAMALI_TEAM' && (productFilter === 'ALL' || p.commodities?.includes(PRODUCT_TO_COMMODITY[productFilter]))).map((p) => ({ value: p.id, label: p.name }))]}
             value={partyFilter}
             onChange={setPartyFilter}
@@ -384,8 +385,8 @@ export default function SaleOrders() {
           />
         </div>
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Broker</Label>
-          <Combobox
+          <Label htmlFor="sale-orders-broker" className="text-xs text-muted-foreground">Broker</Label>
+          <Combobox id="sale-orders-broker"
             options={[{ value: 'ALL', label: 'All brokers' }, { value: NO_BROKER, label: 'No broker' }, ...(brokers ?? []).map((b) => ({ value: b.id, label: b.name }))]}
             value={brokerFilter}
             onChange={setBrokerFilter}
@@ -404,13 +405,13 @@ export default function SaleOrders() {
           <Input id="to-date" type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className="w-36 h-9" />
         </div>
         {(statusFilter !== 'ALL' || payFilter !== 'ALL' || productFilter !== 'ALL' || partyFilter !== 'ALL' || brokerFilter !== 'ALL' || fromDate || toDate) && (
-          <button
+          <Button
             type="button"
             onClick={() => { setStatusFilter('ALL'); setPayFilter('ALL'); setProductFilter('ALL'); setPartyFilter('ALL'); setBrokerFilter('ALL'); setFromDate(''); setToDate(''); }}
-            className="text-xs text-muted-foreground underline-offset-2 hover:underline pb-2.5"
+            variant="link" size="inline" className="text-xs text-muted-foreground pb-2.5"
           >
             Clear
-          </button>
+          </Button>
         )}
       </div>
 
@@ -449,7 +450,7 @@ export default function SaleOrders() {
                     <Link
                       to="/sale-contracts"
                       onClick={(e) => e.stopPropagation()}
-                      className="mt-0.5 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/20"
+                      className="mt-0.5 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary hover:bg-primary/20"
                       title="Booked by a fixed-price sale contract"
                     >
                       Contract {o.saleContract.contractNo}{o.contractMonth ? ` · ${o.contractMonth}` : ''}
@@ -458,7 +459,7 @@ export default function SaleOrders() {
                   {o.poNumber && (
                     <div className="text-xs text-muted-foreground font-sans mt-0.5">
                       PO: <span className="font-semibold text-foreground">{o.poNumber}</span>
-                      {o.poDate && <span className="text-[11px] text-muted-foreground ml-1">({shortDate(o.poDate)})</span>}
+                      {o.poDate && <span className="text-xs text-muted-foreground ml-1">({shortDate(o.poDate)})</span>}
                     </div>
                   )}
                 </TableCell>
@@ -495,7 +496,7 @@ export default function SaleOrders() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => { if (confirm(`Send the order confirmation to ${o.buyer?.name ?? 'the buyer'} on WhatsApp?`)) confirmMutation.mutate(o.id); }}
+                      onClick={async () => { if (await confirmDialog(`Send the order confirmation to ${o.buyer?.name ?? 'the buyer'} on WhatsApp?`)) confirmMutation.mutate(o.id); }}
                       title="Send order confirmation on WhatsApp"
                       disabled={confirmMutation.isPending}
                     >
@@ -504,7 +505,7 @@ export default function SaleOrders() {
                     <Button 
                       variant="ghost" 
                       size="icon" 
-                      onClick={() => { if (confirm('Delete this sale order?')) deleteMutation.mutate(o.id); }}
+                      onClick={async () => { if (await confirmDialog('Delete this sale order?')) deleteMutation.mutate(o.id); }}
                       title={o.status !== 'PENDING' ? 'Cannot delete an order with dispatches' : 'Delete Order'}
                       disabled={o.status !== 'PENDING'}
                     >
@@ -637,7 +638,7 @@ export default function SaleOrders() {
                   <FormItem>
                     <FormLabel>Buyer PO Number (optional)</FormLabel>
                     <FormControl><Input placeholder="e.g. PO-2026-981" {...field} /></FormControl>
-                    <p className="text-[11px] text-muted-foreground">Printed as Buyer's Order No. on the tax invoice.</p>
+                    <p className="text-xs text-muted-foreground">Printed as Buyer's Order No. on the tax invoice.</p>
                     <FormMessage />
                   </FormItem>
                 )} />
@@ -645,7 +646,7 @@ export default function SaleOrders() {
                   <FormItem>
                     <FormLabel>Buyer PO Date (optional)</FormLabel>
                     <FormControl><Input type="date" {...field} /></FormControl>
-                    <p className="text-[11px] text-muted-foreground">Order date printed next to PO number on the invoice.</p>
+                    <p className="text-xs text-muted-foreground">Order date printed next to PO number on the invoice.</p>
                     <FormMessage />
                   </FormItem>
                 )} />
@@ -679,7 +680,7 @@ export default function SaleOrders() {
                 <FormItem>
                   <FormLabel>Due days (credit period)</FormLabel>
                   <FormControl><Input type="number" min="0" step="1" placeholder="e.g. 30" {...field} /></FormControl>
-                  <p className="text-[11px] text-muted-foreground">Counted from the delivered date (when the order is marked Delivered).</p>
+                  <p className="text-xs text-muted-foreground">Counted from the delivered date (when the order is marked Delivered).</p>
                   <FormMessage />
                 </FormItem>
               )} />
@@ -688,7 +689,7 @@ export default function SaleOrders() {
                 <FormItem>
                   <FormLabel>Reminder - dispatch date (optional)</FormLabel>
                   <FormControl><Input type="date" {...field} /></FormControl>
-                  <p className="text-[11px] text-muted-foreground">For advance orders. You'll be reminded to dispatch from 3 days before this date, every time you log in.</p>
+                  <p className="text-xs text-muted-foreground">For advance orders. You'll be reminded to dispatch from 3 days before this date, every time you log in.</p>
                   <FormMessage />
                 </FormItem>
               )} />
@@ -712,7 +713,7 @@ export default function SaleOrders() {
                     <SelectItem value="DELIVERY">Delivery price - rate includes freight, we pay the lorry</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {priceType === 'DELIVERY'
                     ? "Freight comes off the buyer's destination rate in Settings and is netted out of this commodity's income."
                     : 'No freight is booked against this order.'}

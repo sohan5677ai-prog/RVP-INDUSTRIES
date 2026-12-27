@@ -1,3 +1,4 @@
+import { useRowKeys } from '@/lib/useRowKeys';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -249,6 +250,8 @@ export default function DeliveryChallans() {
     }
   };
 
+  const itemKeys = useRowKeys(items.length);
+
   const handleAddItem = () => {
     setItems((prev) => [
       ...prev,
@@ -284,6 +287,7 @@ export default function DeliveryChallans() {
 
   const handleRemoveItem = (index: number) => {
     if (items.length <= 1) return;
+    itemKeys.remove(index);
     setItems((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -378,21 +382,21 @@ export default function DeliveryChallans() {
                 </TableCell>
                 <TableCell className="max-w-xs">
                   <div className="font-medium text-xs">{c.toName}</div>
-                  <div className="text-[11px] text-muted-foreground truncate">
+                  <div className="text-xs text-muted-foreground truncate">
                     {c.toPlace}, {c.toPincode} {c.toGstin && `(${c.toGstin})`}
                   </div>
                 </TableCell>
                 <TableCell className="text-right font-semibold text-xs">{rupees(c.totalValue)}</TableCell>
                 <TableCell className="text-xs">
                   <div>{c.vehicleNumber || '—'}</div>
-                  <div className="text-[11px] text-muted-foreground">{c.distanceKm ? `${c.distanceKm} km` : '—'}</div>
+                  <div className="text-xs text-muted-foreground">{c.distanceKm ? `${c.distanceKm} km` : '—'}</div>
                 </TableCell>
                 <TableCell>
                   {c.ewbNumber ? (
                     <div className="flex flex-col gap-0.5">
                       <Badge
                         variant={c.ewbStatus === 'CANCELLED' ? 'destructive' : 'default'}
-                        className={`text-[10px] py-0 px-1 font-mono w-fit ${
+                        className={`text-xs py-0 px-1 font-mono w-fit ${
                           c.ewbStatus === 'GENERATED' ? 'bg-emerald-600 text-white' : ''
                         }`}
                       >
@@ -401,13 +405,13 @@ export default function DeliveryChallans() {
                       {renderEwbCountdown(c.ewbValidUpto, c.ewbStatus === 'CANCELLED')}
                     </div>
                   ) : (
-                    <Badge variant="secondary" className="text-[10px] py-0 font-normal">
+                    <Badge variant="secondary" className="text-xs py-0 font-normal">
                       No EWB
                     </Badge>
                   )}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={c.status === 'CANCELLED' ? 'destructive' : 'secondary'} className="text-[11px]">
+                  <Badge variant={c.status === 'CANCELLED' ? 'destructive' : 'secondary'} className="text-xs">
                     {c.status}
                   </Badge>
                 </TableCell>
@@ -491,13 +495,13 @@ export default function DeliveryChallans() {
           <div className="space-y-4 py-2">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label>Challan Date</Label>
-                <Input type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
+                <Label htmlFor="delivery-challans-challan-date">Challan Date</Label>
+                <Input id="delivery-challans-challan-date" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
               </div>
               <div>
-                <Label>Movement Purpose / Type</Label>
+                <Label htmlFor="delivery-challans-movement-purpose-type">Movement Purpose / Type</Label>
                 <Select value={newType} onValueChange={setNewType}>
-                  <SelectTrigger>
+                  <SelectTrigger id="delivery-challans-movement-purpose-type">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -518,16 +522,16 @@ export default function DeliveryChallans() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label>Recipient Party / Godown Name</Label>
-                  <Input
+                  <Label htmlFor="delivery-challans-recipient-party-godown-name">Recipient Party / Godown Name</Label>
+                  <Input id="delivery-challans-recipient-party-godown-name"
                     placeholder="e.g. Shakthi Storage / Job Work Unit"
                     value={toName}
                     onChange={(e) => setToName(e.target.value)}
                   />
                 </div>
                 <div>
-                  <Label>Recipient GSTIN (or URP)</Label>
-                  <Input
+                  <Label htmlFor="delivery-challans-recipient-gstin-or-urp">Recipient GSTIN (or URP)</Label>
+                  <Input id="delivery-challans-recipient-gstin-or-urp"
                     placeholder="e.g. 37ABCDE1234F1Z5 or URP"
                     value={toGstin}
                     onChange={(e) => setToGstin(e.target.value.toUpperCase())}
@@ -535,8 +539,8 @@ export default function DeliveryChallans() {
                 </div>
               </div>
               <div>
-                <Label>Delivery Address</Label>
-                <Input
+                <Label htmlFor="delivery-challans-delivery-address">Delivery Address</Label>
+                <Input id="delivery-challans-delivery-address"
                   placeholder="Plot/Street address"
                   value={toAddress}
                   onChange={(e) => setToAddress(e.target.value)}
@@ -544,20 +548,20 @@ export default function DeliveryChallans() {
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <Label>Town / City</Label>
-                  <Input placeholder="e.g. Punganur, Surat" value={toPlace} onChange={(e) => setToPlace(e.target.value)} />
+                  <Label htmlFor="delivery-challans-town-city">Town / City</Label>
+                  <Input id="delivery-challans-town-city" placeholder="e.g. Punganur, Surat" value={toPlace} onChange={(e) => setToPlace(e.target.value)} />
                 </div>
                 <div>
-                  <Label>Pincode</Label>
-                  <Input
+                  <Label htmlFor="delivery-challans-pincode">Pincode</Label>
+                  <Input id="delivery-challans-pincode"
                     placeholder="e.g. 517247"
                     value={toPincode}
                     onChange={(e) => setToPincode(e.target.value)}
                   />
                 </div>
                 <div>
-                  <Label>State Code (AP=37, KA=29, GJ=24)</Label>
-                  <Input
+                  <Label htmlFor="delivery-challans-state-code-ap-37-ka-29-gj-24">State Code (AP=37, KA=29, GJ=24)</Label>
+                  <Input id="delivery-challans-state-code-ap-37-ka-29-gj-24"
                     type="number"
                     value={toStateCode}
                     onChange={(e) => setToStateCode(e.target.value)}
@@ -578,26 +582,26 @@ export default function DeliveryChallans() {
                 </Button>
               </div>
               {items.map((it, idx) => (
-                <div key={idx} className="grid grid-cols-6 gap-2 items-end border-b pb-2">
+                <div key={itemKeys.keys[idx]} className="grid grid-cols-6 gap-2 items-end border-b pb-2">
                   <div className="col-span-2">
-                    <Label className="text-[11px]">Product Description</Label>
-                    <Input
+                    <Label htmlFor={`delivery-challans-product-description-${idx}`} className="text-xs">Product Description</Label>
+                    <Input id={`delivery-challans-product-description-${idx}`}
                       className="h-8 text-xs"
                       value={it.productName}
                       onChange={(e) => handleUpdateItem(idx, { productName: e.target.value })}
                     />
                   </div>
                   <div>
-                    <Label className="text-[11px]">HSN Code</Label>
-                    <Input
+                    <Label htmlFor={`delivery-challans-hsn-code-${idx}`} className="text-xs">HSN Code</Label>
+                    <Input id={`delivery-challans-hsn-code-${idx}`}
                       className="h-8 text-xs"
                       value={it.hsnCode}
                       onChange={(e) => handleUpdateItem(idx, { hsnCode: e.target.value })}
                     />
                   </div>
                   <div>
-                    <Label className="text-[11px]">Quantity (KGS)</Label>
-                    <Input
+                    <Label htmlFor={`delivery-challans-quantity-kgs-${idx}`} className="text-xs">Quantity (KGS)</Label>
+                    <Input id={`delivery-challans-quantity-kgs-${idx}`}
                       type="number"
                       className="h-8 text-xs"
                       value={it.quantity}
@@ -605,8 +609,8 @@ export default function DeliveryChallans() {
                     />
                   </div>
                   <div>
-                    <Label className="text-[11px]">Taxable (₹)</Label>
-                    <Input
+                    <Label htmlFor={`delivery-challans-taxable-${idx}`} className="text-xs">Taxable (₹)</Label>
+                    <Input id={`delivery-challans-taxable-${idx}`}
                       type="number"
                       className="h-8 text-xs"
                       value={it.taxableAmount}
@@ -615,8 +619,8 @@ export default function DeliveryChallans() {
                   </div>
                   <div className="flex items-center gap-1">
                     <div className="flex-1">
-                      <Label className="text-[11px]">GST %</Label>
-                      <Input
+                      <Label htmlFor={`delivery-challans-gst-${idx}`} className="text-xs">GST %</Label>
+                      <Input id={`delivery-challans-gst-${idx}`}
                         type="number"
                         className="h-8 text-xs"
                         value={it.gstRate}
@@ -624,7 +628,7 @@ export default function DeliveryChallans() {
                       />
                     </div>
                     {items.length > 1 && (
-                      <Button
+                      <Button aria-label="Remove"
                         size="icon"
                         variant="ghost"
                         className="h-8 w-8 text-destructive"
@@ -641,8 +645,8 @@ export default function DeliveryChallans() {
             {/* Transport & Distance */}
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label>Vehicle Number</Label>
-                <Input
+                <Label htmlFor="delivery-challans-vehicle-number">Vehicle Number</Label>
+                <Input id="delivery-challans-vehicle-number"
                   placeholder="e.g. AP03TC1234"
                   value={vehicleNumber}
                   onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
@@ -650,12 +654,12 @@ export default function DeliveryChallans() {
               </div>
               <div>
                 <div className="flex items-center justify-between">
-                  <Label>Approx Distance (KM)</Label>
+                  <Label htmlFor="delivery-challans-approx-distance-km">Approx Distance (KM)</Label>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-5 text-[11px] gap-1 text-primary p-0"
+                    className="h-5 text-xs gap-1 text-primary p-0"
                     disabled={fetchingDistance || !toPincode}
                     onClick={() => handleAutoDistance(517247, toPincode)}
                   >
@@ -663,7 +667,7 @@ export default function DeliveryChallans() {
                     Official PIN-to-PIN Distance
                   </Button>
                 </div>
-                <Input
+                <Input id="delivery-challans-approx-distance-km"
                   type="number"
                   placeholder="e.g. 120"
                   value={distanceKm || ''}
@@ -673,8 +677,8 @@ export default function DeliveryChallans() {
             </div>
 
             <div>
-              <Label>Remarks</Label>
-              <Input
+              <Label htmlFor="delivery-challans-remarks">Remarks</Label>
+              <Input id="delivery-challans-remarks"
                 placeholder="Internal stock transfer for grading/processing"
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
@@ -718,8 +722,8 @@ export default function DeliveryChallans() {
             </div>
 
             <div>
-              <Label>Vehicle Number (Road Transport)</Label>
-              <Input
+              <Label htmlFor="delivery-challans-vehicle-number-road-transpor">Vehicle Number (Road Transport)</Label>
+              <Input id="delivery-challans-vehicle-number-road-transpor"
                 placeholder="e.g. AP03TC1234"
                 className="uppercase font-mono"
                 value={ewbVehicle}
@@ -729,13 +733,13 @@ export default function DeliveryChallans() {
 
             <div>
               <div className="flex items-center justify-between">
-                <Label>Distance (KM)</Label>
+                <Label htmlFor="delivery-challans-distance-km">Distance (KM)</Label>
                 {ewbModalChallan && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-5 text-[11px] gap-1 text-primary p-0"
+                    className="h-5 text-xs gap-1 text-primary p-0"
                     disabled={fetchingDistance}
                     onClick={() => handleAutoDistance(ewbModalChallan.fromPincode, ewbModalChallan.toPincode)}
                   >
@@ -744,7 +748,7 @@ export default function DeliveryChallans() {
                   </Button>
                 )}
               </div>
-              <Input
+              <Input id="delivery-challans-distance-km"
                 type="number"
                 value={ewbDistance || ''}
                 onChange={(e) => setEwbDistance(Number(e.target.value))}
@@ -753,16 +757,16 @@ export default function DeliveryChallans() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>Transporter GSTIN (Optional)</Label>
-                <Input
+                <Label htmlFor="delivery-challans-transporter-gstin-optional">Transporter GSTIN (Optional)</Label>
+                <Input id="delivery-challans-transporter-gstin-optional"
                   placeholder="15-digit GSTIN"
                   value={ewbTransporterId}
                   onChange={(e) => setEwbTransporterId(e.target.value.toUpperCase())}
                 />
               </div>
               <div>
-                <Label>Transporter Name (Optional)</Label>
-                <Input
+                <Label htmlFor="delivery-challans-transporter-name-optional">Transporter Name (Optional)</Label>
+                <Input id="delivery-challans-transporter-name-optional"
                   placeholder="Transport Company"
                   value={ewbTransporterName}
                   onChange={(e) => setEwbTransporterName(e.target.value)}
@@ -815,9 +819,9 @@ export default function DeliveryChallans() {
             </div>
 
             <div>
-              <Label>Cancellation Reason</Label>
+              <Label htmlFor="delivery-challans-cancellation-reason">Cancellation Reason</Label>
               <Select value={cancelReason} onValueChange={setCancelReason}>
-                <SelectTrigger>
+                <SelectTrigger id="delivery-challans-cancellation-reason">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -830,8 +834,8 @@ export default function DeliveryChallans() {
             </div>
 
             <div>
-              <Label>Remarks</Label>
-              <Input value={cancelRemarks} onChange={(e) => setCancelRemarks(e.target.value)} />
+              <Label htmlFor="delivery-challans-remarks-2">Remarks</Label>
+              <Input id="delivery-challans-remarks-2" value={cancelRemarks} onChange={(e) => setCancelRemarks(e.target.value)} />
             </div>
           </div>
           <DialogFooter>
@@ -877,8 +881,8 @@ export default function DeliveryChallans() {
             </div>
 
             <div className="space-y-2">
-              <Label>Vehicle Number</Label>
-              <Input
+              <Label htmlFor="delivery-challans-vehicle-number-2">Vehicle Number</Label>
+              <Input id="delivery-challans-vehicle-number-2"
                 value={extVehicleNo}
                 onChange={(e) => setExtVehicleNo(e.target.value.toUpperCase())}
                 placeholder="e.g. AP04TT1234"
@@ -887,16 +891,16 @@ export default function DeliveryChallans() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label>Current Location / Place</Label>
-                <Input
+                <Label htmlFor="delivery-challans-current-location-place">Current Location / Place</Label>
+                <Input id="delivery-challans-current-location-place"
                   value={extFromPlace}
                   onChange={(e) => setExtFromPlace(e.target.value)}
                   placeholder="Transit place"
                 />
               </div>
               <div className="space-y-2">
-                <Label>Current Pincode</Label>
-                <Input
+                <Label htmlFor="delivery-challans-current-pincode">Current Pincode</Label>
+                <Input id="delivery-challans-current-pincode"
                   type="number"
                   value={extFromPincode}
                   onChange={(e) => setExtFromPincode(Number(e.target.value))}
@@ -906,20 +910,20 @@ export default function DeliveryChallans() {
             </div>
 
             <div className="space-y-2">
-              <Label>Remaining Distance to Destination (KM)</Label>
-              <Input
+              <Label htmlFor="delivery-challans-remaining-distance-to-destin">Remaining Distance to Destination (KM)</Label>
+              <Input id="delivery-challans-remaining-distance-to-destin"
                 type="number"
                 value={extDistance}
                 onChange={(e) => setExtDistance(Number(e.target.value))}
                 placeholder="Remaining km"
               />
-              <span className="text-[11px] text-muted-foreground">Each 200 km extends validity by 1 additional day.</span>
+              <span className="text-xs text-muted-foreground">Each 200 km extends validity by 1 additional day.</span>
             </div>
 
             <div className="space-y-2">
-              <Label>Reason for Extension</Label>
+              <Label htmlFor="delivery-challans-reason-for-extension">Reason for Extension</Label>
               <Select value={extReason} onValueChange={setExtReason}>
-                <SelectTrigger>
+                <SelectTrigger id="delivery-challans-reason-for-extension">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -933,8 +937,8 @@ export default function DeliveryChallans() {
             </div>
 
             <div className="space-y-2">
-              <Label>Remarks</Label>
-              <Input
+              <Label htmlFor="delivery-challans-remarks-3">Remarks</Label>
+              <Input id="delivery-challans-remarks-3"
                 value={extRemarks}
                 onChange={(e) => setExtRemarks(e.target.value)}
                 placeholder="Brief reason for transit delay"

@@ -20,6 +20,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { SearchInput } from '@/components/ui/search-input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { confirmDialog, promptDialog } from '@/lib/confirm';
 
 // APMC Permit: the market committee's transit permit for a lorry of tamarind
 // seed coming in from outside Andhra Pradesh. This page queues the job; the
@@ -115,9 +116,9 @@ export default function ApmcPermits() {
         },
       }),
     onSuccess: () => { setFormOpen(false); refresh(); },
-    onError: (e) => {
+    onError: async (e) => {
       if (e instanceof ApiError && e.status === 428) {
-        if (window.confirm(e.message)) create.mutate(true);
+        if (await confirmDialog(e.message)) create.mutate(true);
       } else toast.error(getErrorMessage(e));
     },
   });
@@ -141,10 +142,15 @@ export default function ApmcPermits() {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
-  const whatsapp = (p: Permit) => {
-    const typed = window.prompt(`Send permit ${p.portalPermitId} on WhatsApp to:`, p.transporterMobile ?? '');
+  const whatsapp = async (p: Permit) => {
+    const typed = await promptDialog({
+      title: `Send permit ${p.portalPermitId} on WhatsApp`,
+      label: 'Mobile number',
+      defaultValue: p.transporterMobile ?? '',
+      confirmLabel: 'Send',
+      validate: (v) => (v.replace(/\D/g, '').length < 10 ? 'Enter a 10-digit mobile number' : null),
+    });
     if (typed === null) return;
-    if (typed.replace(/\D/g, '').length < 10) { toast.error('Enter a 10-digit mobile number'); return; }
     sendWa.mutate({ id: p.id, phone: typed });
   };
 
@@ -343,8 +349,8 @@ export default function ApmcPermits() {
           <DialogHeader><DialogTitle>New APMC permit</DialogTitle></DialogHeader>
           <form id="apmc-form" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); create.mutate(false); }}>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label>Purchase order</Label>
-              <Combobox options={orderOptions} value={form.purchaseOrderId} onChange={pickOrder} placeholder="Pick an order to fill the details, or type them below" ariaLabel="Purchase order" />
+              <Label htmlFor="apmc-permits-purchase-order">Purchase order</Label>
+              <Combobox id="apmc-permits-purchase-order" options={orderOptions} value={form.purchaseOrderId} onChange={pickOrder} placeholder="Pick an order to fill the details, or type them below" ariaLabel="Purchase order" />
               {picked?.state === 'Andhra Pradesh' && (
                 <p className="text-xs text-destructive">This supplier is inside Andhra Pradesh, where a market fee is due. Make that permit on the portal.</p>
               )}
@@ -358,16 +364,16 @@ export default function ApmcPermits() {
               <Input id="apmc-town" value={form.sourceTown} onChange={(e) => set('sourceTown', e.target.value)} placeholder="Challakere" required />
             </div>
             <div className="space-y-1.5">
-              <Label>State</Label>
-              <Combobox options={(sources?.states ?? []).map((s) => ({ value: s, label: s }))} value={form.sourceState} onChange={(v) => set('sourceState', v)} placeholder="Pick the state" ariaLabel="State" />
+              <Label htmlFor="apmc-permits-state">State</Label>
+              <Combobox id="apmc-permits-state" options={(sources?.states ?? []).map((s) => ({ value: s, label: s }))} value={form.sourceState} onChange={(v) => set('sourceState', v)} placeholder="Pick the state" ariaLabel="State" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="apmc-vehicle">Vehicle number</Label>
               <Input id="apmc-vehicle" value={form.vehicleNumber} onChange={(e) => set('vehicleNumber', e.target.value.toUpperCase())} placeholder="AP39UX9108" className="font-mono" required />
             </div>
             <div className="space-y-1.5">
-              <Label>Vehicle type</Label>
-              <Combobox options={(sources?.vehicleTypes ?? []).map((t) => ({ value: t.code, label: t.label }))} value={form.vehicleType} onChange={(v) => set('vehicleType', v)} ariaLabel="Vehicle type" />
+              <Label htmlFor="apmc-permits-vehicle-type">Vehicle type</Label>
+              <Combobox id="apmc-permits-vehicle-type" options={(sources?.vehicleTypes ?? []).map((t) => ({ value: t.code, label: t.label }))} value={form.vehicleType} onChange={(v) => set('vehicleType', v)} ariaLabel="Vehicle type" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="apmc-weight">Loaded weight (kg)</Label>
@@ -390,8 +396,8 @@ export default function ApmcPermits() {
               <Input id="apmc-mobile" type="tel" inputMode="tel" value={form.transporterMobile} onChange={(e) => set('transporterMobile', e.target.value)} required />
             </div>
             <div className="space-y-1.5">
-              <Label>Unloading at</Label>
-              <Combobox options={VILLAGES} value={form.destinationVillage} onChange={(v) => set('destinationVillage', v)} ariaLabel="Unloading at" />
+              <Label htmlFor="apmc-permits-unloading-at">Unloading at</Label>
+              <Combobox id="apmc-permits-unloading-at" options={VILLAGES} value={form.destinationVillage} onChange={(v) => set('destinationVillage', v)} ariaLabel="Unloading at" />
             </div>
           </form>
           <DialogFooter>

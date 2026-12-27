@@ -18,28 +18,29 @@
   --popover: #fffcf6;
   --popover-foreground: #251c12;
 
-  --primary: #ad4f0a;           /* tamarind amber */
+  --primary: #a0480a;           /* tamarind amber */
   --primary-foreground: #fdf6ea;
   --secondary: #ece2d1;         /* warm sand */
   --secondary-foreground: #3b2e1e;
   --muted: #ebe1d0;
-  --muted-foreground: #897a63;  /* warm taupe */
+  --muted-foreground: #665944;  /* warm taupe, 5:1 or better on every surface */
   --accent: #f2e6d1;            /* soft amber hover-tint */
   --accent-foreground: #8a430b;
 
   --forest: #1f5b41;            /* forest green */
   --forest-foreground: #f1f6f2;
 
-  --destructive: #b23a22;       /* warm brick */
+  --destructive: #a93520;       /* warm brick */
   --destructive-foreground: #fff5f1;
   --success: #1f5b41;
   --success-foreground: #f1f6f2;
-  --warning: #c07c12;
+  --warning: #8a5606;
   --warning-foreground: #fff8ec;
+  --chart-gold: #d99a2b;        /* fills only, too light for text */
 
   --border: #e5d9c2;            /* warm hairline */
-  --input: #ddd0b6;
-  --ring: #ad4f0a;
+  --input: #8f7c5c;             /* control outline, 3:1 against the page */
+  --ring: #a0480a;
 
   /* Obsidian-espresso sidebar - warm near-black with a brass-gold accent */
   --sidebar: #19140d;
@@ -54,6 +55,15 @@
   --shadow-sm: 0 1px 2px rgb(var(--shadow-color) / 0.05), 0 1px 1px rgb(var(--shadow-color) / 0.04);
   --shadow-md: 0 4px 14px -3px rgb(var(--shadow-color) / 0.09), 0 2px 6px -2px rgb(var(--shadow-color) / 0.05);
   --shadow-lg: 0 14px 36px -10px rgb(var(--shadow-color) / 0.14), 0 5px 14px -6px rgb(var(--shadow-color) / 0.07);
+
+  /* Text shades of the six colour families. They flip in dark mode, so a
+     plain text-amber-600 stays readable in both themes. */
+  --tone-tamarind-500: #8a5208; --tone-tamarind-600: #814c07; --tone-tamarind-700: #6c4006;
+  --tone-forest-500: #1f6a47; --tone-forest-600: #1d6343; --tone-forest-700: #1b573c;
+  --tone-brick-500: #b03423; --tone-brick-600: #a42e1e; --tone-brick-700: #8c281a;
+  --tone-river-500: #2f6694; --tone-river-600: #2c5f8a; --tone-river-700: #254f73;
+  --tone-plum-500: #7a4c87; --tone-plum-600: #734780; --tone-plum-700: #5f3a6a;
+  --tone-bark-500: #665a46; --tone-bark-600: #5f5443; --tone-bark-700: #4b4234;
 
   /* Frosted glass (iOS-style) */
   --glass-bg: rgb(255 253 248 / 0.72);
@@ -74,22 +84,23 @@
   --secondary: #2a2117;
   --secondary-foreground: #ece4d6;
   --muted: #261e15;
-  --muted-foreground: #a3927a;
+  --muted-foreground: #b3a288;
   --accent: #2f2417;
   --accent-foreground: #ecc893;
 
   --forest: #4fa882;
   --forest-foreground: #0e1a14;
 
-  --destructive: #d85a41;
-  --destructive-foreground: #fff5f1;
+  --destructive: #e8745c;
+  --destructive-foreground: #1c0a06;
   --success: #4fa882;
   --success-foreground: #0e1a14;
   --warning: #e0a53a;
   --warning-foreground: #1a1107;
+  --chart-gold: #f0cb7a;
 
   --border: #33291a;
-  --input: #3a2f1e;
+  --input: #7d6b50;
   --ring: #e0922e;
 
   --sidebar: #110d08;
@@ -104,17 +115,56 @@
   --shadow-md: 0 4px 14px -3px rgb(0 0 0 / 0.45), 0 2px 6px -2px rgb(0 0 0 / 0.35);
   --shadow-lg: 0 14px 36px -10px rgb(0 0 0 / 0.55), 0 5px 14px -6px rgb(0 0 0 / 0.4);
 
+  --tone-tamarind-500: #e6a33a; --tone-tamarind-600: #e6a33a; --tone-tamarind-700: #eeba5e;
+  --tone-forest-500: #5cb08a; --tone-forest-600: #5cb08a; --tone-forest-700: #85bf9c;
+  --tone-brick-500: #ec8570; --tone-brick-600: #ec8570; --tone-brick-700: #ea9a86;
+  --tone-river-500: #6fa8d6; --tone-river-600: #7fb2dc; --tone-river-700: #8db7d3;
+  --tone-plum-500: #bd93c8; --tone-plum-600: #bd93c8; --tone-plum-700: #c79dd0;
+  --tone-bark-500: #b3a288; --tone-bark-600: #b3a288; --tone-bark-700: #c8bdaa;
+
   --glass-bg: rgb(31 24 16 / 0.62);
   --glass-border: rgb(255 255 255 / 0.08);
   --glass-highlight: rgb(255 255 255 / 0.06);
 }
 
+/* Paper and pale tints stay light in dark mode (invoices, slips, statements,
+   the phone inspection pages), so the text on them keeps the light shades. */
+:is(.paper, .bg-white,
+  .bg-amber-50, .bg-amber-100, .bg-amber-200, .bg-yellow-50, .bg-yellow-100, .bg-yellow-200, .bg-orange-50, .bg-orange-100, .bg-orange-200,
+  .bg-emerald-50, .bg-emerald-100, .bg-emerald-200, .bg-green-50, .bg-green-100, .bg-green-200, .bg-lime-50, .bg-lime-100, .bg-lime-200, .bg-teal-50, .bg-teal-100, .bg-teal-200,
+  .bg-rose-50, .bg-rose-100, .bg-rose-200, .bg-red-50, .bg-red-100, .bg-red-200,
+  .bg-sky-50, .bg-sky-100, .bg-sky-200, .bg-blue-50, .bg-blue-100, .bg-blue-200, .bg-indigo-50, .bg-indigo-100, .bg-indigo-200, .bg-cyan-50, .bg-cyan-100, .bg-cyan-200,
+  .bg-violet-50, .bg-violet-100, .bg-violet-200, .bg-purple-50, .bg-purple-100, .bg-purple-200, .bg-fuchsia-50, .bg-fuchsia-100, .bg-fuchsia-200, .bg-pink-50, .bg-pink-100, .bg-pink-200,
+  .bg-slate-50, .bg-slate-100, .bg-slate-200, .bg-gray-50, .bg-gray-100, .bg-gray-200, .bg-zinc-50, .bg-zinc-100, .bg-zinc-200, .bg-neutral-50, .bg-neutral-100, .bg-neutral-200, .bg-stone-50, .bg-stone-100, .bg-stone-200):not([class*="dark:bg-"]) {
+  --tone-tamarind-500: #8a5208; --tone-tamarind-600: #814c07; --tone-tamarind-700: #6c4006;
+  --tone-forest-500: #1f6a47; --tone-forest-600: #1d6343; --tone-forest-700: #1b573c;
+  --tone-brick-500: #b03423; --tone-brick-600: #a42e1e; --tone-brick-700: #8c281a;
+  --tone-river-500: #2f6694; --tone-river-600: #2c5f8a; --tone-river-700: #254f73;
+  --tone-plum-500: #7a4c87; --tone-plum-600: #734780; --tone-plum-700: #5f3a6a;
+  --tone-bark-500: #665a46; --tone-bark-600: #5f5443; --tone-bark-700: #4b4234;
+}
+
+/* Panels that are dark in both themes: the kata readout, camera and cabin. */
+:is(.kata-console, .on-dark) {
+  --tone-tamarind-500: #e6a33a; --tone-tamarind-600: #e6a33a; --tone-tamarind-700: #eeba5e;
+  --tone-forest-500: #5cb08a; --tone-forest-600: #5cb08a; --tone-forest-700: #85bf9c;
+  --tone-brick-500: #ec8570; --tone-brick-600: #ec8570; --tone-brick-700: #ea9a86;
+  --tone-river-500: #6fa8d6; --tone-river-600: #7fb2dc; --tone-river-700: #8db7d3;
+  --tone-plum-500: #bd93c8; --tone-plum-600: #bd93c8; --tone-plum-700: #c79dd0;
+  --tone-bark-500: #b3a288; --tone-bark-600: #b3a288; --tone-bark-700: #c8bdaa;
+  --tone-bark-500: #a99c86;
+}
+
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
+  /* Three corner styles: small marks, controls, surfaces (plus rounded-full). */
+  --radius: 0.375rem;
+  --radius-xs: 0.375rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1rem;
 
   --font-sans: "Hanken Grotesk Variable", system-ui, -apple-system, sans-serif;
   --font-display: "Fraunces Variable", "Hanken Grotesk Variable", Georgia, serif;
@@ -151,6 +201,59 @@
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-hover: var(--sidebar-hover);
 
+  /* One scale per family. Tailwind has 20-odd hue names; each resolves to one
+     of six brand scales, so a "rose" and a "red" can never disagree again. */
+  /* tamarind */
+  --color-amber-50: #fdf5e6; --color-amber-100: #fae8c8; --color-amber-200: #f4d294; --color-amber-300: #eeba5e; --color-amber-400: #e6a33a; --color-amber-500: #cf8420; --color-amber-600: #96580a; --color-amber-700: #7a4708; --color-amber-800: #623a0b; --color-amber-900: #4d2e0c; --color-amber-950: #2c1a07;
+  --text-color-amber-500: var(--tone-tamarind-500); --text-color-amber-600: var(--tone-tamarind-600); --text-color-amber-700: var(--tone-tamarind-700);
+  --color-yellow-50: #fdf5e6; --color-yellow-100: #fae8c8; --color-yellow-200: #f4d294; --color-yellow-300: #eeba5e; --color-yellow-400: #e6a33a; --color-yellow-500: #cf8420; --color-yellow-600: #96580a; --color-yellow-700: #7a4708; --color-yellow-800: #623a0b; --color-yellow-900: #4d2e0c; --color-yellow-950: #2c1a07;
+  --text-color-yellow-500: var(--tone-tamarind-500); --text-color-yellow-600: var(--tone-tamarind-600); --text-color-yellow-700: var(--tone-tamarind-700);
+  --color-orange-50: #fdf5e6; --color-orange-100: #fae8c8; --color-orange-200: #f4d294; --color-orange-300: #eeba5e; --color-orange-400: #e6a33a; --color-orange-500: #cf8420; --color-orange-600: #96580a; --color-orange-700: #7a4708; --color-orange-800: #623a0b; --color-orange-900: #4d2e0c; --color-orange-950: #2c1a07;
+  --text-color-orange-500: var(--tone-tamarind-500); --text-color-orange-600: var(--tone-tamarind-600); --text-color-orange-700: var(--tone-tamarind-700);
+  /* forest */
+  --color-emerald-50: #eef6f0; --color-emerald-100: #d8ebdd; --color-emerald-200: #b2d6bf; --color-emerald-300: #85bf9c; --color-emerald-400: #5cb08a; --color-emerald-500: #2f8a5e; --color-emerald-600: #1f6a47; --color-emerald-700: #1b573c; --color-emerald-800: #174632; --color-emerald-900: #133828; --color-emerald-950: #0a2018;
+  --text-color-emerald-500: var(--tone-forest-500); --text-color-emerald-600: var(--tone-forest-600); --text-color-emerald-700: var(--tone-forest-700);
+  --color-green-50: #eef6f0; --color-green-100: #d8ebdd; --color-green-200: #b2d6bf; --color-green-300: #85bf9c; --color-green-400: #5cb08a; --color-green-500: #2f8a5e; --color-green-600: #1f6a47; --color-green-700: #1b573c; --color-green-800: #174632; --color-green-900: #133828; --color-green-950: #0a2018;
+  --text-color-green-500: var(--tone-forest-500); --text-color-green-600: var(--tone-forest-600); --text-color-green-700: var(--tone-forest-700);
+  --color-lime-50: #eef6f0; --color-lime-100: #d8ebdd; --color-lime-200: #b2d6bf; --color-lime-300: #85bf9c; --color-lime-400: #5cb08a; --color-lime-500: #2f8a5e; --color-lime-600: #1f6a47; --color-lime-700: #1b573c; --color-lime-800: #174632; --color-lime-900: #133828; --color-lime-950: #0a2018;
+  --text-color-lime-500: var(--tone-forest-500); --text-color-lime-600: var(--tone-forest-600); --text-color-lime-700: var(--tone-forest-700);
+  --color-teal-50: #eef6f0; --color-teal-100: #d8ebdd; --color-teal-200: #b2d6bf; --color-teal-300: #85bf9c; --color-teal-400: #5cb08a; --color-teal-500: #2f8a5e; --color-teal-600: #1f6a47; --color-teal-700: #1b573c; --color-teal-800: #174632; --color-teal-900: #133828; --color-teal-950: #0a2018;
+  --text-color-teal-500: var(--tone-forest-500); --text-color-teal-600: var(--tone-forest-600); --text-color-teal-700: var(--tone-forest-700);
+  /* brick */
+  --color-rose-50: #fdf1ec; --color-rose-100: #fadfd6; --color-rose-200: #f3bfb0; --color-rose-300: #ea9a86; --color-rose-400: #e8745c; --color-rose-500: #cc4a34; --color-rose-600: #ab3120; --color-rose-700: #8c281a; --color-rose-800: #712317; --color-rose-900: #591e15; --color-rose-950: #33100b;
+  --text-color-rose-500: var(--tone-brick-500); --text-color-rose-600: var(--tone-brick-600); --text-color-rose-700: var(--tone-brick-700);
+  --color-red-50: #fdf1ec; --color-red-100: #fadfd6; --color-red-200: #f3bfb0; --color-red-300: #ea9a86; --color-red-400: #e8745c; --color-red-500: #cc4a34; --color-red-600: #ab3120; --color-red-700: #8c281a; --color-red-800: #712317; --color-red-900: #591e15; --color-red-950: #33100b;
+  --text-color-red-500: var(--tone-brick-500); --text-color-red-600: var(--tone-brick-600); --text-color-red-700: var(--tone-brick-700);
+  /* river */
+  --color-sky-50: #eff5f9; --color-sky-100: #dae8f1; --color-sky-200: #b7d1e3; --color-sky-300: #8db7d3; --color-sky-400: #6fa8d6; --color-sky-500: #3f7fb0; --color-sky-600: #2c5f8a; --color-sky-700: #254f73; --color-sky-800: #20415e; --color-sky-900: #1b354c; --color-sky-950: #0f1f2e;
+  --text-color-sky-500: var(--tone-river-500); --text-color-sky-600: var(--tone-river-600); --text-color-sky-700: var(--tone-river-700);
+  --color-blue-50: #eff5f9; --color-blue-100: #dae8f1; --color-blue-200: #b7d1e3; --color-blue-300: #8db7d3; --color-blue-400: #6fa8d6; --color-blue-500: #3f7fb0; --color-blue-600: #2c5f8a; --color-blue-700: #254f73; --color-blue-800: #20415e; --color-blue-900: #1b354c; --color-blue-950: #0f1f2e;
+  --text-color-blue-500: var(--tone-river-500); --text-color-blue-600: var(--tone-river-600); --text-color-blue-700: var(--tone-river-700);
+  --color-indigo-50: #eff5f9; --color-indigo-100: #dae8f1; --color-indigo-200: #b7d1e3; --color-indigo-300: #8db7d3; --color-indigo-400: #6fa8d6; --color-indigo-500: #3f7fb0; --color-indigo-600: #2c5f8a; --color-indigo-700: #254f73; --color-indigo-800: #20415e; --color-indigo-900: #1b354c; --color-indigo-950: #0f1f2e;
+  --text-color-indigo-500: var(--tone-river-500); --text-color-indigo-600: var(--tone-river-600); --text-color-indigo-700: var(--tone-river-700);
+  --color-cyan-50: #eff5f9; --color-cyan-100: #dae8f1; --color-cyan-200: #b7d1e3; --color-cyan-300: #8db7d3; --color-cyan-400: #6fa8d6; --color-cyan-500: #3f7fb0; --color-cyan-600: #2c5f8a; --color-cyan-700: #254f73; --color-cyan-800: #20415e; --color-cyan-900: #1b354c; --color-cyan-950: #0f1f2e;
+  --text-color-cyan-500: var(--tone-river-500); --text-color-cyan-600: var(--tone-river-600); --text-color-cyan-700: var(--tone-river-700);
+  /* plum */
+  --color-violet-50: #f8f2f9; --color-violet-100: #eedff1; --color-violet-200: #dcc0e2; --color-violet-300: #c79dd0; --color-violet-400: #b98cc4; --color-violet-500: #93609f; --color-violet-600: #734780; --color-violet-700: #5f3a6a; --color-violet-800: #4d3056; --color-violet-900: #3e2746; --color-violet-950: #241629;
+  --text-color-violet-500: var(--tone-plum-500); --text-color-violet-600: var(--tone-plum-600); --text-color-violet-700: var(--tone-plum-700);
+  --color-purple-50: #f8f2f9; --color-purple-100: #eedff1; --color-purple-200: #dcc0e2; --color-purple-300: #c79dd0; --color-purple-400: #b98cc4; --color-purple-500: #93609f; --color-purple-600: #734780; --color-purple-700: #5f3a6a; --color-purple-800: #4d3056; --color-purple-900: #3e2746; --color-purple-950: #241629;
+  --text-color-purple-500: var(--tone-plum-500); --text-color-purple-600: var(--tone-plum-600); --text-color-purple-700: var(--tone-plum-700);
+  --color-fuchsia-50: #f8f2f9; --color-fuchsia-100: #eedff1; --color-fuchsia-200: #dcc0e2; --color-fuchsia-300: #c79dd0; --color-fuchsia-400: #b98cc4; --color-fuchsia-500: #93609f; --color-fuchsia-600: #734780; --color-fuchsia-700: #5f3a6a; --color-fuchsia-800: #4d3056; --color-fuchsia-900: #3e2746; --color-fuchsia-950: #241629;
+  --text-color-fuchsia-500: var(--tone-plum-500); --text-color-fuchsia-600: var(--tone-plum-600); --text-color-fuchsia-700: var(--tone-plum-700);
+  --color-pink-50: #f8f2f9; --color-pink-100: #eedff1; --color-pink-200: #dcc0e2; --color-pink-300: #c79dd0; --color-pink-400: #b98cc4; --color-pink-500: #93609f; --color-pink-600: #734780; --color-pink-700: #5f3a6a; --color-pink-800: #4d3056; --color-pink-900: #3e2746; --color-pink-950: #241629;
+  --text-color-pink-500: var(--tone-plum-500); --text-color-pink-600: var(--tone-plum-600); --text-color-pink-700: var(--tone-plum-700);
+  /* bark */
+  --color-slate-50: #f9f6f0; --color-slate-100: #f0ebe1; --color-slate-200: #dfd7c8; --color-slate-300: #c8bdaa; --color-slate-400: #a99c86; --color-slate-500: #776b57; --color-slate-600: #5f5443; --color-slate-700: #4b4234; --color-slate-800: #362f25; --color-slate-900: #241e17; --color-slate-950: #15110b;
+  --text-color-slate-500: var(--tone-bark-500); --text-color-slate-600: var(--tone-bark-600); --text-color-slate-700: var(--tone-bark-700);
+  --color-gray-50: #f9f6f0; --color-gray-100: #f0ebe1; --color-gray-200: #dfd7c8; --color-gray-300: #c8bdaa; --color-gray-400: #a99c86; --color-gray-500: #776b57; --color-gray-600: #5f5443; --color-gray-700: #4b4234; --color-gray-800: #362f25; --color-gray-900: #241e17; --color-gray-950: #15110b;
+  --text-color-gray-500: var(--tone-bark-500); --text-color-gray-600: var(--tone-bark-600); --text-color-gray-700: var(--tone-bark-700);
+  --color-zinc-50: #f9f6f0; --color-zinc-100: #f0ebe1; --color-zinc-200: #dfd7c8; --color-zinc-300: #c8bdaa; --color-zinc-400: #a99c86; --color-zinc-500: #776b57; --color-zinc-600: #5f5443; --color-zinc-700: #4b4234; --color-zinc-800: #362f25; --color-zinc-900: #241e17; --color-zinc-950: #15110b;
+  --text-color-zinc-500: var(--tone-bark-500); --text-color-zinc-600: var(--tone-bark-600); --text-color-zinc-700: var(--tone-bark-700);
+  --color-neutral-50: #f9f6f0; --color-neutral-100: #f0ebe1; --color-neutral-200: #dfd7c8; --color-neutral-300: #c8bdaa; --color-neutral-400: #a99c86; --color-neutral-500: #776b57; --color-neutral-600: #5f5443; --color-neutral-700: #4b4234; --color-neutral-800: #362f25; --color-neutral-900: #241e17; --color-neutral-950: #15110b;
+  --text-color-neutral-500: var(--tone-bark-500); --text-color-neutral-600: var(--tone-bark-600); --text-color-neutral-700: var(--tone-bark-700);
+  --color-stone-50: #f9f6f0; --color-stone-100: #f0ebe1; --color-stone-200: #dfd7c8; --color-stone-300: #c8bdaa; --color-stone-400: #a99c86; --color-stone-500: #776b57; --color-stone-600: #5f5443; --color-stone-700: #4b4234; --color-stone-800: #362f25; --color-stone-900: #241e17; --color-stone-950: #15110b;
+  --text-color-stone-500: var(--tone-bark-500); --text-color-stone-600: var(--tone-bark-600); --text-color-stone-700: var(--tone-bark-700);
+
   --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
@@ -182,6 +285,12 @@
   }
   /* Aligned figures everywhere numbers live */
   .font-mono, .tabular-nums { font-feature-settings: "tnum", "cv01"; }
+
+  /* Native controls match the design system without a class on each one. */
+  input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--primary); }
+  input[type="checkbox"], input[type="radio"] { cursor: pointer; }
+  button:not(:disabled), [role="button"] { cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -216,10 +325,10 @@
     border: 1px solid var(--glass-border);
     box-shadow: var(--shadow-md), inset 0 1px 0 0 var(--glass-highlight);
   }
-  /* Dialogs overlay busy tables, so keep a real frost here (only a few on
-     screen at once) but at a far cheaper blur radius than the old 30px. */
+  /* Dialogs overlay busy tables, so they are fully solid: even 3% of show-through
+     left the text behind them faintly readable. */
   .glass-strong {
-    background-color: color-mix(in srgb, var(--card) 97%, transparent);
+    background-color: var(--card);
     border: 1px solid var(--glass-border);
     box-shadow: var(--shadow-lg), inset 0 1px 0 0 var(--glass-highlight);
   }
@@ -228,19 +337,20 @@
   .glass-thin {
     background-color: var(--card);
   }
-  /* Login inputs sit on an always-dark card even in light theme, so force the
-     browser autofill overlay (which paints its own pale bg + dark text via an
-     internal box-shadow that bg-* utilities can't override) back to dark. */
+  /* The browser paints its own pale blue over autofilled fields; keep ours. */
   .login-field:-webkit-autofill,
   .login-field:-webkit-autofill:hover,
   .login-field:-webkit-autofill:focus,
   .login-field:-webkit-autofill:active {
-    -webkit-text-fill-color: #fff;
-    caret-color: #fff;
-    -webkit-box-shadow: 0 0 0 1000px rgb(9 9 11 / 0.9) inset;
-    box-shadow: 0 0 0 1000px rgb(9 9 11 / 0.9) inset;
+    -webkit-text-fill-color: var(--foreground);
+    caret-color: var(--foreground);
+    -webkit-box-shadow: 0 0 0 1000px var(--card) inset;
+    box-shadow: 0 0 0 1000px var(--card) inset;
     transition: background-color 9999s ease-in-out 0s;
   }
+  /* Strips that scroll sideways on a phone without showing a bar. */
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
   /* numeric values that must never overflow their tile */
   .num-fit {
     font-variant-numeric: tabular-nums;
@@ -432,23 +542,23 @@
 }
 
 /* ──────────────────────────────────────────────────────────────
-   Multi-Language Indic Typography (Anek & Noto Sans)
+   Multi-Language Indic Typography (Anek, served with the app)
    Clean, modern, highly readable font family rules for statement sheets.
 ────────────────────────────────────────────────────────────── */
 .lang-te {
-  font-family: 'Anek Telugu', 'Noto Sans Telugu', 'Segoe UI', system-ui, sans-serif !important;
+  font-family: 'Anek Telugu Variable', 'Segoe UI', system-ui, sans-serif !important;
 }
 
 .lang-ta {
-  font-family: 'Anek Tamil', 'Noto Sans Tamil', 'Segoe UI', system-ui, sans-serif !important;
+  font-family: 'Anek Tamil Variable', 'Segoe UI', system-ui, sans-serif !important;
 }
 
 .lang-ml {
-  font-family: 'Anek Malayalam', 'Noto Sans Malayalam', 'Segoe UI', system-ui, sans-serif !important;
+  font-family: 'Anek Malayalam Variable', 'Segoe UI', system-ui, sans-serif !important;
 }
 
 .lang-kn {
-  font-family: 'Anek Kannada', 'Noto Sans Kannada', 'Segoe UI', system-ui, sans-serif !important;
+  font-family: 'Anek Kannada Variable', 'Segoe UI', system-ui, sans-serif !important;
 }
 
 .lang-indic {

@@ -11,7 +11,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { api, clearToken } from '@/lib/api';
+import { api, clearSession } from '@/lib/api';
 import type { MaintenanceStatus } from '@/lib/types';
 import { BrandLogo } from '@/components/BrandLogo';
 
@@ -134,7 +134,7 @@ export default function MaintenanceScreen({
   }, [status?.endsAt]);
 
   const handleLogout = () => {
-    clearToken();
+    clearSession();
     window.location.href = '/login';
   };
 
@@ -144,15 +144,7 @@ export default function MaintenanceScreen({
   const strokeDashoffset = circumference - (progressPercent / 100) * circumference;
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col items-center justify-center overflow-x-hidden overflow-y-auto bg-background text-foreground p-4 sm:p-6 select-none font-sans">
-      {/* ── Lightweight Hardware-Accelerated Ambient Glow (Zero-Lag) ── */}
-      <div
-        className="fixed inset-0 pointer-events-none opacity-40 dark:opacity-20"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 15%, rgba(245, 158, 11, 0.18) 0%, transparent 60%), radial-gradient(circle at 85% 85%, rgba(217, 119, 6, 0.12) 0%, transparent 50%)',
-        }}
-      />
+    <div className="relative min-h-screen w-full flex flex-col items-center justify-center overflow-x-hidden overflow-y-auto premium-bg text-foreground p-4 sm:p-6 select-none font-sans">
 
       <div className="relative z-10 w-full max-w-2xl flex flex-col items-center my-auto py-8 animate-in fade-in zoom-in-95 duration-300">
         {/* ── Brand & Status Pill ── */}
@@ -162,21 +154,21 @@ export default function MaintenanceScreen({
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-600 dark:bg-amber-500" />
             </span>
-            <span className="text-[11px] font-bold tracking-[0.18em] uppercase text-amber-800 dark:text-amber-300">
+            <span className="text-xs font-bold tracking-[0.18em] uppercase text-amber-800 dark:text-amber-300">
               {isDone ? 'MAINTENANCE COMPLETE' : 'SYSTEM MAINTENANCE IN PROGRESS'}
             </span>
           </div>
 
           <div className="flex flex-col items-center gap-2">
             <BrandLogo tone="auto" className="h-20 sm:h-24" />
-            <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-medium">
+            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground font-medium">
               Enterprise Platform
             </p>
           </div>
         </div>
 
         {/* ── Main Container Card ── */}
-        <div className="w-full rounded-3xl bg-card border border-border p-6 sm:p-8 shadow-xl flex flex-col items-center relative overflow-hidden">
+        <div className="w-full glass rounded-2xl p-6 sm:p-8 flex flex-col items-center relative overflow-hidden">
           {/* Top accent highlight */}
           <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-amber-500/60 to-transparent" />
 
@@ -227,7 +219,7 @@ export default function MaintenanceScreen({
 
                 {/* Digital Clock in Center */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <div className="text-[10px] uppercase font-bold tracking-[0.24em] text-amber-800 dark:text-amber-400/90 mb-1.5 flex items-center gap-1.5">
+                  <div className="text-xs uppercase font-bold tracking-[0.24em] text-amber-800 dark:text-amber-400/90 mb-1.5 flex items-center gap-1.5">
                     <Clock className="h-3 w-3" />
                     TIME REMAINING
                   </div>
@@ -240,7 +232,7 @@ export default function MaintenanceScreen({
                           <span className="bg-secondary/70 border border-border px-3 py-1.5 rounded-xl shadow-xs text-foreground font-bold">
                             {format2(hours)}
                           </span>
-                          <span className="text-[9px] font-sans uppercase font-bold text-muted-foreground mt-1">HRS</span>
+                          <span className="text-xs font-sans uppercase font-bold text-muted-foreground mt-1">HRS</span>
                         </div>
                         <span className="text-muted-foreground font-bold self-center -mt-3 text-2xl">:</span>
                       </>
@@ -250,7 +242,7 @@ export default function MaintenanceScreen({
                       <span className="bg-secondary/70 border border-border px-3 py-1.5 rounded-xl shadow-xs text-foreground font-bold">
                         {format2(minutes)}
                       </span>
-                      <span className="text-[9px] font-sans uppercase font-bold text-muted-foreground mt-1">MIN</span>
+                      <span className="text-xs font-sans uppercase font-bold text-muted-foreground mt-1">MIN</span>
                     </div>
 
                     <span className="text-muted-foreground font-bold self-center -mt-3 text-2xl">:</span>
@@ -259,12 +251,12 @@ export default function MaintenanceScreen({
                       <span className="bg-secondary/70 border border-border px-3 py-1.5 rounded-xl shadow-xs text-foreground font-bold">
                         {format2(seconds)}
                       </span>
-                      <span className="text-[9px] font-sans uppercase font-bold text-muted-foreground mt-1">SEC</span>
+                      <span className="text-xs font-sans uppercase font-bold text-muted-foreground mt-1">SEC</span>
                     </div>
                   </div>
 
                   {/* Progress percentage pill */}
-                  <div className="mt-3 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-mono text-amber-800 dark:text-amber-300 font-bold">
+                  <div className="mt-3 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-xs font-mono text-amber-800 dark:text-amber-300 font-bold">
                     {progressPercent}% Elapsed
                   </div>
                 </div>
@@ -295,7 +287,7 @@ export default function MaintenanceScreen({
                       <h3 className="font-bold text-base text-foreground">
                         {status?.title || 'System Maintenance in Progress'}
                       </h3>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-full">
+                      <span className="inline-flex items-center gap-1 text-xs font-bold bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-full">
                         <ShieldCheck className="h-3 w-3" />
                         Developer Notice
                       </span>

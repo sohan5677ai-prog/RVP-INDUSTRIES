@@ -105,7 +105,7 @@ function Delta({ cur, prev, goodWhenUp = true, unit = 'pct', className }: {
 }) {
   if (cur == null || prev == null) return null;
   const v = unit === 'pp' ? cur - prev : pctChange(cur, prev);
-  if (v == null) return <span className={cn('text-[11px] text-muted-foreground', className)}>new</span>;
+  if (v == null) return <span className={cn('text-xs text-muted-foreground', className)}>new</span>;
   const flat = Math.abs(v) < 0.05;
   const up = v > 0;
   const good = flat ? null : up === goodWhenUp;
@@ -113,7 +113,7 @@ function Delta({ cur, prev, goodWhenUp = true, unit = 'pct', className }: {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
+        'inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums',
         good == null ? 'bg-muted text-muted-foreground'
           : good ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
             : 'bg-rose-500/12 text-rose-700 dark:text-rose-400',
@@ -157,7 +157,7 @@ function Row({ label, amount, prev, showPrev, muted, strong, indent, goodWhenUp 
 function ColumnHeads({ show, curLabel, prevLabel }: { show: boolean; curLabel: string; prevLabel: string }) {
   if (!show) return null;
   return (
-    <div className="hidden sm:grid grid-cols-[1fr_7.5rem_7.5rem_4.5rem] gap-x-3 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <div className="hidden sm:grid grid-cols-[1fr_7.5rem_7.5rem_4.5rem] gap-x-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
       <span />
       <span className="text-right">{curLabel}</span>
       <span className="text-right">{prevLabel}</span>
@@ -220,7 +220,7 @@ function Sparkline({ values, labels, fmt }: { values: (number | null)[]; labels:
       </svg>
       {h && (
         <div
-          className="pointer-events-none absolute -top-7 z-10 -translate-x-1/2 whitespace-nowrap rounded-md border bg-popover px-2 py-0.5 text-[11px] shadow-sm"
+          className="pointer-events-none absolute -top-7 z-10 -translate-x-1/2 whitespace-nowrap rounded-md border bg-popover px-2 py-0.5 text-xs shadow-sm"
           style={{ left: `${(x(h.i) / W) * 100}%` }}
         >
           <span className="text-muted-foreground">{labels[h.i]}</span>{' '}
@@ -269,7 +269,7 @@ function KpiCard({ def, kpis, prev, series, seriesLoading }: {
   return (
     <div className="glass relative flex min-w-0 flex-col overflow-hidden rounded-2xl p-4 transition-all duration-300 hover:border-primary/40 hover:shadow-md">
       <div className="flex items-start justify-between gap-2">
-        <span className="min-w-0 truncate text-[10.5px] font-semibold uppercase tracking-[0.13em] text-muted-foreground">{def.label}</span>
+        <span className="min-w-0 truncate text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">{def.label}</span>
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
           <Icon className="h-4 w-4" />
         </div>
@@ -280,7 +280,7 @@ function KpiCard({ def, kpis, prev, series, seriesLoading }: {
         </span>
         {prev && <Delta cur={cur} prev={pv} unit={def.unit} goodWhenUp={def.goodWhenUp} />}
       </div>
-      <p className="mt-1 truncate text-[11px] text-muted-foreground" title={def.hint?.(kpis)}>{def.hint?.(kpis)}</p>
+      <p className="mt-1 truncate text-xs text-muted-foreground" title={def.hint?.(kpis)}>{def.hint?.(kpis)}</p>
       <div className="mt-2">
         {seriesLoading ? (
           <div className="h-10 animate-pulse rounded-md bg-muted/60" />
@@ -450,7 +450,7 @@ export default function ProfitLoss() {
             ))}
           </div>
           {series && (
-            <p className="-mt-3 text-[11px] text-muted-foreground">
+            <p className="-mt-3 text-xs text-muted-foreground">
               Trend lines: {series.granularity === 'month' ? 'monthly' : 'weekly'} buckets
               {preset === 'all' ? ' across this financial year' : ' across the selected period'}. Hover a line for values.
             </p>
@@ -473,7 +473,7 @@ export default function ProfitLoss() {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">Pappu Profit &amp; Loss</h2>
                 </div>
                 {data.pappu.orders != null && (
-                  <Badge variant="outline" className="text-[11px] font-mono gap-1 border-indigo-200 text-indigo-700 dark:border-indigo-900 dark:text-indigo-400">
+                  <Badge variant="outline" className="text-xs font-mono gap-1 border-indigo-200 text-indigo-700 dark:border-indigo-900 dark:text-indigo-400">
                     <Lock className="h-3 w-3" /> {data.pappu.orders} Locked Orders
                   </Badge>
                 )}

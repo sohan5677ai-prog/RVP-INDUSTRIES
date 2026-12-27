@@ -2,6 +2,7 @@ import { HttpError } from '../lib/httpError.js';
 import { prisma } from '../lib/prisma.js';
 import { purchaseGst, PURCHASE_GST_PCT } from '../lib/calc.js';
 import { TaxproService } from './taxpro.service.js';
+import { isSettledTag, loadTags, tagKey, type Tag } from './gstr2bTag.service.js';
 
 export interface ParsedGstr2bEntry {
   supplierGstin: string;
@@ -35,12 +36,17 @@ export interface ReconciliationSummary {
   missingIn2bTaxable: number;
   missingInBooksItc: number;
   missingInBooksTaxable: number;
+  /** Tagged capital goods / expenses: claimed through 3B, nothing to book. */
+  taggedNonStockItc: number;
+  /** Tagged Sec 17(5): reversed in 3B table 4(B)(1). */
+  blockedItc: number;
   discrepancyItc: number;
   discrepancyCount: number;
   counts: {
     matched: number;
     missingIn2b: number;
     missingInBooks: number;
+    tagged: number;
     mismatch: number;
     total: number;
   };
@@ -71,6 +77,8 @@ export interface ReconciliationRow {
   itcAvailable?: boolean;
   filingDate?: string | null;
   sourceSection?: string | null;
+  /** MISSING_IN_BOOKS only: what the bill is (machinery, expense, blocked...). */
+  tag?: { category: string; note: string | null; taggedBy: string | null; updatedAt: string } | null;
 }
 
 export class Gstr2bReconciliationService {
@@ -520,6 +528,7 @@ export class Gstr2bReconciliationService {
     }
 
     // 4. Any remaining unmatched GSTR-2B entries -> Missing in Books (Unclaimed ITC)
+    const tags = await loadTags(gstr2bEntries.filter((p) => !matchedPortalIds.has(p.id)).map((p) => p.supplierGstin));
     for (const portal of gstr2bEntries) {
       if (!matchedPortalIds.has(portal.id)) {
         const portalTaxable = Number(portal.taxableValue);
@@ -547,6 +556,7 @@ export class Gstr2bReconciliationService {
           itcAvailable: portal.itcAvailable,
           filingDate: portal.filingDate ? portal.filingDate.toISOString() : null,
           sourceSection: portal.sourceSection,
+          tag: tags.get(tagKey(portal.supplierGstin, portal.invoiceNumber)) ?? null,
         });
       }
     }
@@ -574,8 +584,15 @@ export class Gstr2bReconciliationService {
     const missingIn2bItc = missingIn2bRows.reduce((acc, r) => acc + (r.booksItc || 0), 0);
     const missingIn2bTaxable = missingIn2bRows.reduce((acc, r) => acc + (r.booksTaxable || 0), 0);
 
-    const missingInBooksItc = missingInBooksRows.reduce((acc, r) => acc + (r.portalItc || 0), 0);
-    const missingInBooksTaxable = missingInBooksRows.reduce((acc, r) => acc + (r.portalTaxable || 0), 0);
+    // Tagged non-trade bills (machinery, travel, blocked) are not "unclaimed":
+    // only untagged ones and TRADE (seed bills still to enter) stay open.
+    const openMissing = missingInBooksRows.filter((r) => !isSettledTag(r.tag as Tag | null));
+    const missingInBooksItc = openMissing.reduce((acc, r) => acc + (r.portalItc || 0), 0);
+    const missingInBooksTaxable = openMissing.reduce((acc, r) => acc + (r.portalTaxable || 0), 0);
+    const taggedNonStockItc = missingInBooksRows
+      .filter((r) => r.tag?.category === 'CAPITAL_GOODS' || r.tag?.category === 'EXPENSE')
+      .reduce((acc, r) => acc + (r.portalItc || 0), 0);
+    const blockedItc = missingInBooksRows.filter((r) => r.tag?.category === 'BLOCKED').reduce((acc, r) => acc + (r.portalItc || 0), 0);
 
     const discrepancyItc = mismatchRows.reduce((acc, r) => acc + Math.abs(r.diffItc || 0), 0);
 
@@ -592,12 +609,15 @@ export class Gstr2bReconciliationService {
       missingIn2bTaxable: Math.round(missingIn2bTaxable * 100) / 100,
       missingInBooksItc: Math.round(missingInBooksItc * 100) / 100,
       missingInBooksTaxable: Math.round(missingInBooksTaxable * 100) / 100,
+      taggedNonStockItc: Math.round(taggedNonStockItc * 100) / 100,
+      blockedItc: Math.round(blockedItc * 100) / 100,
       discrepancyItc: Math.round(discrepancyItc * 100) / 100,
       discrepancyCount: mismatchRows.length,
       counts: {
         matched: matchedRows.length,
         missingIn2b: missingIn2bRows.length,
-        missingInBooks: missingInBooksRows.length,
+        missingInBooks: openMissing.length,
+        tagged: missingInBooksRows.length - openMissing.length,
         mismatch: mismatchRows.length,
         total: reconciliationRows.length,
       },

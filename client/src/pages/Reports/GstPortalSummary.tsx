@@ -185,7 +185,7 @@ export function GstPortalSummary({ fyStart, period }: { fyStart: number; period:
         <Card className="p-8 text-center text-muted-foreground">No GSTR-3B filed for this period yet.</Card>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
             <StatCard
               label="Output Tax (3B)"
               value={rupees(totalLiab)}

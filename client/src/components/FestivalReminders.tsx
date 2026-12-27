@@ -123,16 +123,16 @@ export default function FestivalReminders() {
         <span className="text-xs text-muted-foreground">
           Send timely wishes to your buyers, suppliers, and drivers
         </span>
-        <button
+        <Button
           type="button"
           onClick={() => {
             closeDialog();
             navigate('/wishes');
           }}
-          className="text-xs text-primary hover:underline inline-flex items-center gap-1 font-medium"
+          variant="link" size="inline" className="text-xs font-medium"
         >
           Open Wishes <ArrowRight className="h-3 w-3" />
-        </button>
+        </Button>
       </div>
 
       {pending.map((f) => {
@@ -153,8 +153,8 @@ export default function FestivalReminders() {
                     variant={isToday ? 'default' : isTomorrow ? 'secondary' : 'outline'}
                     className={
                       isToday
-                        ? 'bg-amber-600 text-white hover:bg-amber-700 text-[10.5px] px-2 py-0 animate-pulse'
-                        : 'text-[10.5px] px-1.5 py-0'
+                        ? 'bg-amber-600 text-white hover:bg-amber-700 text-xs px-2 py-0 animate-pulse'
+                        : 'text-xs px-1.5 py-0'
                     }
                   >
                     {f.statusLabel}
@@ -162,14 +162,14 @@ export default function FestivalReminders() {
                 </div>
 
                 <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                  <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                  <Badge variant="outline" className="text-xs px-1.5 py-0">
                     <Calendar className="h-2.5 w-2.5 mr-1" />
                     {shortDate(f.date)}
                   </Badge>
-                  <Badge variant={typeInfo.badgeVariant} className="text-[10px] px-1.5 py-0">
+                  <Badge variant={typeInfo.badgeVariant} className="text-xs px-1.5 py-0">
                     {typeInfo.label}
                   </Badge>
-                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
+                  <Badge variant="secondary" className="text-xs px-1.5 py-0 font-normal">
                     Target: {f.category === 'ALL' ? 'Everyone' : WISH_CATEGORY_LABELS[f.category]}
                   </Badge>
                 </div>
@@ -180,8 +180,8 @@ export default function FestivalReminders() {
               {f.description}
             </p>
 
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <span className="text-[11px] text-muted-foreground truncate max-w-[180px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <span className="text-xs text-muted-foreground truncate max-w-[180px]">
                 {f.category === 'ALL' ? 'Broadcast to all parties' : `Filtered for ${WISH_CATEGORY_LABELS[f.category]} parties`}
               </span>
 

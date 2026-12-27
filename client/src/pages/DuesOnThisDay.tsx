@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useId, useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
@@ -34,12 +34,14 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/PageHeader';
 import { toast } from 'sonner';
 import { useDebounce } from '@/lib/useDebounce';
 import { usePagedRows } from '@/lib/usePagedRows';
 import { PaginationBar } from '@/components/ui/pagination-bar';
+import { Switch } from '@/components/ui/switch';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 
 const DOW_OPTIONS = [
   { value: 1, label: 'Mon' },
@@ -75,6 +77,7 @@ const PRODUCTS: { label: string; value: string }[] = [
 ];
 
 export default function DuesOnThisDay() {
+  const fieldId = useId();
   const qc = useQueryClient();
   const [selectedDate, setSelectedDate] = useState<string>(getTodayIstString());
   const [searchQuery, setSearchQuery] = useState('');
@@ -275,29 +278,18 @@ export default function DuesOnThisDay() {
             <div className="flex items-center gap-2 bg-background border rounded-lg px-3 py-1.5 shadow-sm">
               <div className="flex flex-col text-right">
                 <span className="text-xs font-semibold">Auto-Reminders</span>
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {data?.schedule?.enabled ? 'Active' : 'Paused'}
                 </span>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={data?.schedule?.enabled}
+              <Switch
+                checked={!!data?.schedule?.enabled}
                 aria-label="Toggle auto-send daily reminders"
                 disabled={updateScheduleMutation.isPending || !data}
-                onClick={() =>
+                onCheckedChange={() =>
                   updateScheduleMutation.mutate({ enabled: !data?.schedule?.enabled })
                 }
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                  data?.schedule?.enabled ? 'bg-emerald-600' : 'bg-muted-foreground/30'
-                }`}
-              >
-                <span
-                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                    data?.schedule?.enabled ? 'translate-x-[22px]' : 'translate-x-0.5'
-                  }`}
-                />
-              </button>
+               />
             </div>
 
             <Button
@@ -344,7 +336,7 @@ export default function DuesOnThisDay() {
               <div className="flex items-center gap-1.5">
                 <Building2 className="h-4 w-4 text-indigo-600" />
                 <span className="text-muted-foreground">Recipients:</span>
-                <Badge variant="secondary" className="font-medium text-[11px]">
+                <Badge variant="secondary" className="font-medium text-xs">
                   {data?.schedule?.target === 'BOTH'
                     ? 'Both Party & Broker'
                     : data?.schedule?.target === 'BROKER'
@@ -355,7 +347,7 @@ export default function DuesOnThisDay() {
             </div>
 
             {data?.schedule?.lastSentAt && (
-              <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+              <div className="text-xs text-muted-foreground flex items-center gap-1">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
                 Sweep ran today: {new Date(data.schedule.lastSentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
               </div>
@@ -370,7 +362,7 @@ export default function DuesOnThisDay() {
                   <Clock className="h-4 w-4 text-emerald-600" />
                   Configure Automated Daily Timing & Recipients
                 </h4>
-                <Button variant="ghost" size="sm" onClick={() => setShowScheduleEditor(false)} className="h-7 w-7 p-0">
+                <Button aria-label="Close" variant="ghost" size="sm" onClick={() => setShowScheduleEditor(false)} className="h-7 w-7 p-0">
                   <X className="h-4 w-4" />
                 </Button>
               </div>
@@ -378,21 +370,21 @@ export default function DuesOnThisDay() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {/* Time picker */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-muted-foreground">Execution Time (IST)</Label>
-                  <Input
+                  <Label htmlFor={`${fieldId}-execution-time-ist`} className="text-xs font-semibold text-muted-foreground">Execution Time (IST)</Label>
+                  <Input id={`${fieldId}-execution-time-ist`}
                     type="time"
                     value={scheduleTime}
                     onChange={(e) => setScheduleTime(e.target.value)}
                     className="w-36 h-9"
                   />
-                  <p className="text-[11px] text-muted-foreground">Every day at this hour in IST</p>
+                  <p className="text-xs text-muted-foreground">Every day at this hour in IST</p>
                 </div>
 
                 {/* Target selector */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-muted-foreground">Send Reminder To</Label>
+                  <Label htmlFor={`${fieldId}-send-reminder-to`} className="text-xs font-semibold text-muted-foreground">Send Reminder To</Label>
                   <Select value={scheduleTarget} onValueChange={(v) => setScheduleTarget(v as 'PARTY' | 'BROKER' | 'BOTH')}>
-                    <SelectTrigger className="h-9">
+                    <SelectTrigger id={`${fieldId}-send-reminder-to`} className="h-9">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -401,41 +393,31 @@ export default function DuesOnThisDay() {
                       <SelectItem value="BROKER">Broker Only</SelectItem>
                     </SelectContent>
                   </Select>
-                  <p className="text-[11px] text-muted-foreground">Approved PAYMENT_REMINDER template</p>
+                  <p className="text-xs text-muted-foreground">Approved PAYMENT_REMINDER template</p>
                 </div>
 
                 {/* Days of week */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-muted-foreground">Active Days</Label>
+                  <FieldCaption className="text-xs font-semibold text-muted-foreground">Active Days</FieldCaption>
                   <div className="flex flex-wrap items-center gap-1">
-                    <button
-                      type="button"
+                    <ToggleChip
                       onClick={() => setScheduleDays([])}
-                      className={`rounded px-2 py-1 text-xs font-medium transition-colors ${
-                        scheduleDays.length === 0
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-muted text-muted-foreground hover:bg-muted-foreground/20'
-                      }`}
+                      active={scheduleDays.length === 0}
                     >
                       Every day
-                    </button>
+                    </ToggleChip>
                     {DOW_OPTIONS.map((d) => (
-                      <button
+                      <ToggleChip
                         key={d.value}
-                        type="button"
                         onClick={() => {
                           setScheduleDays((prev) =>
                             prev.includes(d.value) ? prev.filter((x) => x !== d.value) : [...prev, d.value]
                           );
                         }}
-                        className={`rounded px-2 py-1 text-xs font-medium transition-colors ${
-                          scheduleDays.includes(d.value)
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-muted text-muted-foreground hover:bg-muted-foreground/20'
-                        }`}
+                        active={scheduleDays.includes(d.value)}
                       >
                         {d.label}
-                      </button>
+                      </ToggleChip>
                     ))}
                   </div>
                 </div>
@@ -569,31 +551,31 @@ export default function DuesOnThisDay() {
       {/* KPI Stat Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <Card className="p-3 bg-card/60">
-          <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Total Dues</p>
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Total Dues</p>
           <p className="text-lg font-bold text-foreground tabular-nums mt-0.5">
             {isLoading ? '…' : rupees(data?.stats.totalAmount || 0)}
           </p>
         </Card>
         <Card className="p-3 bg-card/60">
-          <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Invoices Due</p>
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Invoices Due</p>
           <p className="text-lg font-bold text-foreground tabular-nums mt-0.5">
             {isLoading ? '…' : data?.stats.totalInvoices || 0}
           </p>
         </Card>
         <Card className="p-3 bg-card/60">
-          <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Buyers</p>
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Buyers</p>
           <p className="text-lg font-bold text-foreground tabular-nums mt-0.5">
             {isLoading ? '…' : data?.stats.buyersCount || 0}
           </p>
         </Card>
         <Card className="p-3 bg-card/60">
-          <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Brokers</p>
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Brokers</p>
           <p className="text-lg font-bold text-foreground tabular-nums mt-0.5">
             {isLoading ? '…' : data?.stats.brokersCount || 0}
           </p>
         </Card>
         <Card className="p-3 bg-card/60">
-          <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Reminders Sent Today</p>
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Reminders Sent Today</p>
           <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5 flex items-center gap-1.5">
             {isLoading ? '…' : `${data?.stats.sentTodayCount || 0} of ${data?.stats.buyersCount || 0}`}
           </p>
@@ -667,14 +649,14 @@ export default function DuesOnThisDay() {
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-sm text-foreground">{inv.buyerName}</span>
-                          <Badge variant="outline" className="text-[10px] font-mono">
+                          <Badge variant="outline" className="text-xs font-mono">
                             {inv.invoiceNumber}
                           </Badge>
-                          <Badge variant="secondary" className="text-[10px]">
+                          <Badge variant="secondary" className="text-xs">
                             {inv.product}
                           </Badge>
                           {inv.partiallyPaid && (
-                            <Badge variant="warning" className="text-[10px]">
+                            <Badge variant="warning" className="text-xs">
                               Partially Paid
                             </Badge>
                           )}
@@ -691,7 +673,7 @@ export default function DuesOnThisDay() {
                         </div>
 
                         {/* Contacts line */}
-                        <div className="flex flex-wrap items-center gap-x-3 text-[11px] text-muted-foreground">
+                        <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                           {inv.buyerPhone && (
                             <span className="flex items-center gap-1">
                               <Phone className="h-3 w-3" /> Party: {inv.buyerPhone}
@@ -712,7 +694,7 @@ export default function DuesOnThisDay() {
                         <div className="text-sm font-bold text-foreground tabular-nums">
                           {rupees(inv.outstanding)}
                         </div>
-                        <div className="text-[11px] text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           Billed: {rupees(inv.billAmount)}
                         </div>
                       </div>
@@ -720,12 +702,12 @@ export default function DuesOnThisDay() {
                       {/* Status Tag */}
                       <div>
                         {isSentToday ? (
-                          <Badge className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 gap-1">
+                          <Badge className="text-xs bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 gap-1">
                             <Check className="h-3 w-3" />
                             Sent {inv.lastSentAt ? new Date(inv.lastSentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Today'}
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                          <Badge variant="outline" className="text-xs text-muted-foreground">
                             Not Sent Today
                           </Badge>
                         )}
@@ -844,16 +826,16 @@ export default function DuesOnThisDay() {
                   <span className="text-muted-foreground">Invoice #{sendModalInvoice.invoiceNumber}</span>
                   <span className="font-bold text-sm tabular-nums">{rupees(sendModalInvoice.outstanding)}</span>
                 </div>
-                <div className="text-[11px] text-muted-foreground">
+                <div className="text-xs text-muted-foreground">
                   Product: {sendModalInvoice.product} · Due: {shortDate(sendModalInvoice.dueDate)}
                 </div>
               </div>
 
               {/* Target recipient radio / dropdown */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-muted-foreground">Send Reminder To</Label>
+                <Label htmlFor={`${fieldId}-send-reminder-to-2`} className="text-xs font-semibold text-muted-foreground">Send Reminder To</Label>
                 <Select value={sendModalTarget} onValueChange={(v) => setSendModalTarget(v as any)}>
-                  <SelectTrigger>
+                  <SelectTrigger id={`${fieldId}-send-reminder-to-2`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -949,9 +931,9 @@ export default function DuesOnThisDay() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-muted-foreground">Send To</Label>
+                <Label htmlFor={`${fieldId}-send-to`} className="text-xs font-semibold text-muted-foreground">Send To</Label>
                 <Select value={bulkTarget} onValueChange={(v) => setBulkTarget(v as any)}>
-                  <SelectTrigger>
+                  <SelectTrigger id={`${fieldId}-send-to`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

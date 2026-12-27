@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useQuery } from '@tanstack/react-query';
-import { Landmark, Wallet, TrendingUp, TrendingDown, RefreshCcw, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
+import { ListTree, Landmark, Wallet, TrendingUp, TrendingDown, RefreshCcw, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { GroupNode, LedgerNode } from '@/lib/types';
 import { rupees } from '@/lib/format';
@@ -58,7 +59,7 @@ function LedgerRow({ ledger, depth }: { ledger: LedgerNode; depth: number }) {
   return (
     <TableRow className="hover:bg-muted/40">
       <TableCell style={{ paddingLeft: `${depth * 20 + 28}px` }} className="py-1.5">
-        <span className="font-mono text-[10px] text-muted-foreground mr-2">{ledger.code}</span>
+        <span className="font-mono text-xs text-muted-foreground mr-2">{ledger.code}</span>
         <span className="text-sm text-foreground">{ledger.name}</span>
       </TableCell>
       <TableCell className="text-right font-mono text-xs text-muted-foreground tabular-nums">
@@ -67,7 +68,7 @@ function LedgerRow({ ledger, depth }: { ledger: LedgerNode; depth: number }) {
       <TableCell className={cn('text-right font-mono text-sm tabular-nums', d.isDr ? 'text-foreground' : 'text-foreground')}>
         {Math.abs(ledger.closing) < 0.005 ? '-' : (
           <>
-            {d.value} <span className="text-[10px] text-muted-foreground font-semibold">{d.side}</span>
+            {d.value} <span className="text-xs text-muted-foreground font-semibold">{d.side}</span>
           </>
         )}
       </TableCell>
@@ -103,7 +104,7 @@ function GroupRows({ group, depth, open, toggle }: {
         <TableCell className="text-right font-mono text-sm font-semibold tabular-nums">
           {Math.abs(group.subtotal) < 0.005 ? '-' : (
             <>
-              {d.value} <span className="text-[10px] text-muted-foreground font-semibold">{d.side}</span>
+              {d.value} <span className="text-xs text-muted-foreground font-semibold">{d.side}</span>
             </>
           )}
         </TableCell>
@@ -149,25 +150,26 @@ export default function Ledgers() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Chart of Accounts</h1>
-          <p className="text-muted-foreground">Tally-style grouped ledger with opening balances and live closing balances</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={expandAll} className="gap-1.5">
-            <ChevronsUpDown className="h-4 w-4" /> Expand all
-          </Button>
-          <Button variant="outline" size="sm" onClick={collapseAll} className="gap-1.5">
-            <ChevronsDownUp className="h-4 w-4" /> Collapse
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isLoading || isRefetching} className="gap-1.5">
-            <RefreshCcw className={`h-4 w-4 ${isRefetching ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-          <ExportButtons filename="Chart_Of_Accounts" title="Chart of Accounts" columns={COA_COLUMNS} rows={flattenCoa(tree)} />
-        </div>
-      </div>
+      <PageHeader
+        icon={ListTree}
+        title="Chart of Accounts"
+        description="Tally-style grouped ledger with opening balances and live closing balances"
+        actions={
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={expandAll} className="gap-1.5">
+              <ChevronsUpDown className="h-4 w-4" /> Expand all
+            </Button>
+            <Button variant="outline" size="sm" onClick={collapseAll} className="gap-1.5">
+              <ChevronsDownUp className="h-4 w-4" /> Collapse
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isLoading || isRefetching} className="gap-1.5">
+              <RefreshCcw className={`h-4 w-4 ${isRefetching ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+            <ExportButtons filename="Chart_Of_Accounts" title="Chart of Accounts" columns={COA_COLUMNS} rows={flattenCoa(tree)} />
+          </div>
+        }
+      />
 
       {/* Financial summary cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -215,7 +217,7 @@ function SummaryCard({ title, value, icon, accent, hint }: {
       </CardHeader>
       <CardContent>
         <div className={`text-2xl font-bold ${accent}`}>{rupees(Math.abs(value))}</div>
-        <p className="text-[10px] text-muted-foreground mt-0.5">{hint}</p>
+        <p className="text-xs text-muted-foreground mt-0.5">{hint}</p>
       </CardContent>
     </Card>
   );

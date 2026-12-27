@@ -11,6 +11,7 @@ export type ActionType =
   | 'navigate'
   | 'command-palette'
   | 'cheat-sheet'
+  | 'close'
   | 'toggle-theme'
   | 'toggle-sidebar'
   | 'focus-search'

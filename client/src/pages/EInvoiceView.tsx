@@ -1,3 +1,4 @@
+import { usePageTitle } from '@/lib/usePageTitle';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Printer, FileText } from 'lucide-react';
@@ -12,6 +13,7 @@ import { Button } from '@/components/ui/button';
  * one invoice format in the ERP.
  */
 export default function EInvoiceView() {
+  usePageTitle('E-Invoice');
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 

@@ -1,3 +1,4 @@
+import { usePageTitle } from '@/lib/usePageTitle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
@@ -145,6 +146,7 @@ function putToStorage(url: string, blob: Blob, mime: string, onProgress?: (p: nu
 }
 
 export default function QualityInspect() {
+  usePageTitle('Quality inspection');
   const { token = '' } = useParams();
   const base = `/public/quality/${encodeURIComponent(token)}`;
   const [lang, setLang] = useState<Lang>(() => {
@@ -438,8 +440,8 @@ export default function QualityInspect() {
                   {ok ? <CheckCircle2 className="h-5 w-5 text-emerald-600" /> : slot.kind === 'VIDEO' ? <Video className="h-5 w-5 text-slate-400" /> : <Camera className="h-5 w-5 text-slate-400" />}
                   <span className="font-medium">{slotLabel(slot)}</span>
                   {slot.min > 0
-                    ? <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[11px] font-semibold text-orange-800">{t('atLeast').replace('{n}', String(slot.min))}</span>
-                    : <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">{t('optional')}</span>}
+                    ? <span className="rounded bg-orange-100 px-1.5 py-0.5 text-xs font-semibold text-orange-800">{t('atLeast').replace('{n}', String(slot.min))}</span>
+                    : <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{t('optional')}</span>}
                 </div>
                 <span className="text-xs text-slate-500">{done.length + queued.length}/{slot.max}</span>
               </div>
@@ -473,7 +475,7 @@ export default function QualityInspect() {
                         <button type="button" onClick={() => removeQueued(q)} aria-label="Remove"
                           className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white"><X className="h-3.5 w-3.5" /></button>
                       )}
-                      {q.status === 'error' && q.error && <p className="absolute inset-x-0 bottom-0 truncate bg-red-600/90 px-1 text-[10px] text-white">{q.error}</p>}
+                      {q.status === 'error' && q.error && <p className="absolute inset-x-0 bottom-0 truncate bg-red-600/90 px-1 text-xs text-white">{q.error}</p>}
                     </div>
                   ))}
                 </div>
@@ -720,7 +722,7 @@ function RatingSlider({ label, hint, value, lang, higherIsBetter, onChange }: {
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-1.5 font-medium">
             {label}
-            <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${higherIsBetter ? 'bg-emerald-50 text-emerald-800' : 'bg-sky-50 text-sky-800'}`}>
+            <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${higherIsBetter ? 'bg-emerald-50 text-emerald-800' : 'bg-sky-50 text-sky-800'}`}>
               {higherIsBetter ? T.higherBetter[lang] : T.lowerBetter[lang]}
             </span>
           </p>

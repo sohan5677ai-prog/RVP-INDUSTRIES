@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CreditCard, CalendarClock, Plus, Loader2, Trash2, Pencil, Play, Pause } from 'lucide-react';
@@ -275,10 +275,10 @@ export default function SubscriptionExpense() {
                   <TableCell className="text-muted-foreground">{r.note ?? '-'}</TableCell>
                   <TableCell className="text-center">
                     <div className="flex items-center justify-center gap-1">
-                      <Button size="icon" variant="ghost" onClick={() => openEditCharge(r)}>
+                      <Button aria-label="Edit" size="icon" variant="ghost" onClick={() => openEditCharge(r)}>
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      <Button size="icon" variant="ghost" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
+                      <Button aria-label="Delete" size="icon" variant="ghost" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
                         <Trash2 className="h-4 w-4 text-destructive" />
                       </Button>
                     </div>
@@ -296,9 +296,9 @@ export default function SubscriptionExpense() {
           <DialogHeader><DialogTitle>{editingChargeId ? 'Edit' : 'Add'} Subscription Charge</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1">
-              <Label>Plan</Label>
+              <Label htmlFor="subscription-expense-plan">Plan</Label>
               <Select value={form.plan} onValueChange={(v) => setForm((f) => ({ ...f, plan: v as Plan }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="subscription-expense-plan"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="MONTHLY">Monthly</SelectItem>
                   <SelectItem value="YEARLY">Yearly</SelectItem>
@@ -306,20 +306,20 @@ export default function SubscriptionExpense() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Charged on</Label>
-              <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
+              <Label htmlFor="subscription-expense-charged-on">Charged on</Label>
+              <Input id="subscription-expense-charged-on" type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Amount (₹)</Label>
-              <Input type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="e.g. 2006" />
+              <Label htmlFor="subscription-expense-amount">Amount (₹)</Label>
+              <Input id="subscription-expense-amount" type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="e.g. 2006" />
             </div>
             <div className="space-y-1">
-              <Label>Due by (optional)</Label>
-              <Input type="date" value={form.dueDate} onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))} />
+              <Label htmlFor="subscription-expense-due-by-optional">Due by (optional)</Label>
+              <Input id="subscription-expense-due-by-optional" type="date" value={form.dueDate} onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Note (optional)</Label>
-              <Input value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+              <Label htmlFor="subscription-expense-note-optional">Note (optional)</Label>
+              <Input id="subscription-expense-note-optional" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
             </div>
           </div>
           <DialogFooter>
@@ -353,6 +353,7 @@ function PlanDialog({
   onSave: (body: Record<string, unknown>) => void;
   saving: boolean;
 }) {
+  const fieldId = useId();
   const [form, setForm] = useState({ amount: '', chargeDay: '', chargeMonth: '7', dueDays: '', startDate: '' });
 
   // Re-seed the form whenever a different plan is opened.
@@ -388,14 +389,14 @@ function PlanDialog({
         <DialogHeader><DialogTitle>{plan ? PLAN_LABEL[plan.id] : ''} Subscription Settings</DialogTitle></DialogHeader>
         <div className="space-y-4 py-2">
           <div className="space-y-1">
-            <Label>Fee (₹)</Label>
-            <Input type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
+            <Label htmlFor={`${fieldId}-fee`}>Fee (₹)</Label>
+            <Input id={`${fieldId}-fee`} type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
           </div>
           {plan?.id === 'YEARLY' && (
             <div className="space-y-1">
-              <Label>Renewal month</Label>
+              <Label htmlFor={`${fieldId}-renewal-month`}>Renewal month</Label>
               <Select value={form.chargeMonth} onValueChange={(v) => setForm((f) => ({ ...f, chargeMonth: v }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id={`${fieldId}-renewal-month`}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {MONTHS.map((m, i) => <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>)}
                 </SelectContent>
@@ -403,17 +404,17 @@ function PlanDialog({
             </div>
           )}
           <div className="space-y-1">
-            <Label>Charge day of month</Label>
-            <Input type="number" min="1" max="31" value={form.chargeDay} onChange={(e) => setForm((f) => ({ ...f, chargeDay: e.target.value }))} />
+            <Label htmlFor={`${fieldId}-charge-day-of-month`}>Charge day of month</Label>
+            <Input id={`${fieldId}-charge-day-of-month`} type="number" min="1" max="31" value={form.chargeDay} onChange={(e) => setForm((f) => ({ ...f, chargeDay: e.target.value }))} />
             <p className="text-xs text-muted-foreground">A day past the end of a short month falls back to its last day.</p>
           </div>
           <div className="space-y-1">
-            <Label>Payment window (days)</Label>
-            <Input type="number" min="0" value={form.dueDays} onChange={(e) => setForm((f) => ({ ...f, dueDays: e.target.value }))} />
+            <Label htmlFor={`${fieldId}-payment-window-days`}>Payment window (days)</Label>
+            <Input id={`${fieldId}-payment-window-days`} type="number" min="0" value={form.dueDays} onChange={(e) => setForm((f) => ({ ...f, dueDays: e.target.value }))} />
           </div>
           <div className="space-y-1">
-            <Label>Charge from</Label>
-            <Input type="date" value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
+            <Label htmlFor={`${fieldId}-charge-from`}>Charge from</Label>
+            <Input id={`${fieldId}-charge-from`} type="date" value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
             <p className="text-xs text-muted-foreground">Moving this earlier does not create past charges - already-posted periods are never re-generated.</p>
           </div>
         </div>

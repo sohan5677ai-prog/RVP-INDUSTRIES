@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '@/lib/api';
@@ -15,6 +16,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { Loader2, LifeBuoy, CheckCircle2, Undo2, ImageOff, MessageSquareReply } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
 
 type TicketFilter = 'OPEN' | 'RESOLVED' | 'ALL';
 
@@ -144,23 +146,22 @@ export default function SupportTickets() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Support Tickets</h1>
-          <p className="text-sm text-muted-foreground">
-            Issues reported from inside the ERP, with the screen the reporter was on.
-          </p>
-        </div>
-        <Segmented
-          value={filter}
-          onValueChange={(v) => setFilter(v)}
-          options={[
-            { value: 'OPEN', label: 'Open' },
-            { value: 'RESOLVED', label: 'Resolved' },
-            { value: 'ALL', label: 'All' },
-          ]}
-        />
-      </div>
+      <PageHeader
+        icon={LifeBuoy}
+        title="Support Tickets"
+        description="Issues reported from inside the ERP, with the screen the reporter was on."
+        actions={
+          <Segmented
+            value={filter}
+            onValueChange={(v) => setFilter(v)}
+            options={[
+              { value: 'OPEN', label: 'Open' },
+              { value: 'RESOLVED', label: 'Resolved' },
+              { value: 'ALL', label: 'All' },
+            ]}
+          />
+        }
+      />
 
       <Card>
         <CardContent className="p-0">
@@ -309,7 +310,7 @@ export default function SupportTickets() {
               {viewing.consoleErrors && (
                 <div className="space-y-1">
                   <div className="text-xs font-medium text-muted-foreground">Errors on the page</div>
-                  <pre className="max-h-40 overflow-auto rounded-lg border border-border bg-muted/40 p-3 text-[11px] leading-relaxed">
+                  <pre className="max-h-40 overflow-auto rounded-lg border border-border bg-muted/40 p-3 text-xs leading-relaxed">
                     {viewing.consoleErrors}
                   </pre>
                 </div>
@@ -318,7 +319,7 @@ export default function SupportTickets() {
               {viewing.browserInfo && (
                 <div className="space-y-1">
                   <div className="text-xs font-medium text-muted-foreground">Browser</div>
-                  <pre className="overflow-auto rounded-lg border border-border bg-muted/40 p-3 text-[11px] leading-relaxed">
+                  <pre className="overflow-auto rounded-lg border border-border bg-muted/40 p-3 text-xs leading-relaxed">
                     {viewing.browserInfo}
                   </pre>
                 </div>
@@ -367,7 +368,7 @@ export default function SupportTickets() {
 
           <div className="space-y-1.5">
             <Label htmlFor="developer-message">Message to the team</Label>
-            <textarea
+            <Textarea
               id="developer-message"
               value={reply}
               onChange={(e) => setReply(e.target.value)}
@@ -375,7 +376,7 @@ export default function SupportTickets() {
               maxLength={2000}
               autoFocus
               placeholder="e.g. Fixed — the total now counts lorries that arrived today. Please reload the page once."
-              className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="w-full"
             />
           </div>
 

@@ -283,7 +283,7 @@ export default function PappuProfitLoss() {
           </CardHeader>
           <CardContent>
             <div className={cn('text-2xl font-bold', pnlClass(t.lockedMargin))}>{rupees(t.lockedMargin)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">{t.lockedCount} locked order{t.lockedCount === 1 ? '' : 's'} · {t.lockedMarginPct.toFixed(2)}% margin</p>
+            <p className="text-xs text-muted-foreground mt-1">{t.lockedCount} locked order{t.lockedCount === 1 ? '' : 's'} · {t.lockedMarginPct.toFixed(2)}% margin</p>
           </CardContent>
         </Card>
         <Card>
@@ -293,7 +293,7 @@ export default function PappuProfitLoss() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-sky-600">{rupees(t.revenue)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Avg {rupees(t.avgSalePerKg)}/kg sale price</p>
+            <p className="text-xs text-muted-foreground mt-1">Avg {rupees(t.avgSalePerKg)}/kg sale price</p>
           </CardContent>
         </Card>
         <Card>
@@ -303,7 +303,7 @@ export default function PappuProfitLoss() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-amber-600">{rupees(t.totalCost)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Seed + production + freight</p>
+            <p className="text-xs text-muted-foreground mt-1">Seed + production + freight</p>
           </CardContent>
         </Card>
         <Card>
@@ -313,7 +313,7 @@ export default function PappuProfitLoss() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-emerald-600">{toTonnes(t.soldKg).toFixed(2)} MT</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Across {t.orders} order{t.orders === 1 ? '' : 's'}</p>
+            <p className="text-xs text-muted-foreground mt-1">Across {t.orders} order{t.orders === 1 ? '' : 's'}</p>
           </CardContent>
         </Card>
       </div>
@@ -358,18 +358,18 @@ export default function PappuProfitLoss() {
           ariaLabel="Filter by buyer"
           className="w-52"
         />
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Input aria-label="From date" type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} className="w-40" />
           <span className="text-muted-foreground text-xs">→</span>
           <Input aria-label="To date" type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className="w-40" />
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Sort</span>
+          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Sort</span>
           <Segmented options={SORT_OPTIONS} value={sortKey} onValueChange={setSortKey} size="sm" />
         </div>
         {filtersActive && (
-          <button type="button" onClick={() => { setProfitFilter('ALL'); setBuyerFilter('ALL'); setFromDate(''); setToDate(''); }}
-            className="ml-auto text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Clear filters</button>
+          <Button type="button" onClick={() => { setProfitFilter('ALL'); setBuyerFilter('ALL'); setFromDate(''); setToDate(''); }}
+            variant="link" size="inline" className="ml-auto text-xs font-medium text-muted-foreground hover:text-foreground">Clear filters</Button>
         )}
       </div>
 
@@ -416,7 +416,7 @@ export default function PappuProfitLoss() {
                         <span className="text-muted-foreground whitespace-nowrap">{shortDate(m.saleDate)}</span>
                         {m.costFrozenAt ? (
                           <span title="Fully shipped - seed, freight and production cost are pinned to what backed this order. Later purchases, verifications or rate changes cannot move it.">
-                            <Lock className="h-3 w-3 shrink-0 text-muted-foreground/70" aria-label="Costs frozen" />
+                            <Lock className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="Costs frozen" />
                           </span>
                         ) : (
                           <span title="Still open - this margin is a projection and will move as stock arrives. It freezes when the order is fully dispatched.">
@@ -508,11 +508,11 @@ function MiniStat({ icon: Icon, label, value, sub, valueClass }: {
 }) {
   return (
     <div className="glass rounded-xl px-3.5 py-3">
-      <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         <Icon className="h-3.5 w-3.5" /> {label}
       </div>
       <div className={cn('mt-1 text-lg font-bold', valueClass ?? 'text-foreground')}>{value}</div>
-      {sub && <div className="text-[10px] text-muted-foreground truncate">{sub}</div>}
+      {sub && <div className="text-xs text-muted-foreground truncate">{sub}</div>}
     </div>
   );
 }
@@ -581,7 +581,7 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
             {isProfit ? <TrendingUp className="h-5 w-5" /> : <TrendingDown className="h-5 w-5" />}
           </div>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="font-display text-sm font-semibold tracking-tight text-foreground">{m.buyer}</span>
               <span className="opacity-40">·</span>
               <span>{shortDate(m.saleDate)}</span>
@@ -614,11 +614,11 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
           )}
           <div className="flex items-center">
             {m.costFrozenAt ? (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/60 px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground" title="Fully shipped - seed, freight and production cost are pinned to what backed this order.">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-background/60 px-2.5 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground" title="Fully shipped - seed, freight and production cost are pinned to what backed this order.">
                 <Lock className="h-3.5 w-3.5" /> Locked
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-warning/40 bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-warning" title="Still open - this margin is a projection and will move as stock arrives.">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-warning/40 bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] px-2.5 py-2 text-xs font-semibold uppercase tracking-wider text-warning" title="Still open - this margin is a projection and will move as stock arrives.">
                 <LockOpen className="h-3.5 w-3.5" /> Live
               </span>
             )}
@@ -664,7 +664,7 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
                         title={`${s.label}: ${rupees(Math.abs(s.amount))}`}
                       />
                       <span
-                        className="absolute inset-x-0 text-center font-mono text-[10px] font-semibold tabular-nums text-foreground/80"
+                        className="absolute inset-x-0 text-center font-mono text-xs font-semibold tabular-nums text-foreground/80"
                         style={{ top: `calc(${top}% - 1.15rem)` }}
                       >
                         {s.amount < 0 ? '−' : ''}{rupeesShort(Math.abs(s.amount))}
@@ -679,10 +679,10 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
             <div className="mt-2 flex border-t border-border/60 pt-2">
               {steps.map((s) => (
                 <div key={s.key} className="flex-1 text-center">
-                  <div className="flex items-center justify-center gap-1 text-[10px] font-medium text-muted-foreground">
+                  <div className="flex items-center justify-center gap-1 text-xs font-medium text-muted-foreground">
                     <s.icon className="h-3 w-3" /> {s.label}
                   </div>
-                  <div className="font-mono text-[10px] tabular-nums text-muted-foreground/70">{rupees(s.per)}/kg</div>
+                  <div className="font-mono text-xs tabular-nums text-muted-foreground">{rupees(s.per)}/kg</div>
                 </div>
               ))}
             </div>
@@ -703,8 +703,8 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
           {/* Break-even meter */}
           <div className="mt-3 rounded-xl border border-border/60 bg-background/50 px-3.5 py-3">
             <div className="flex items-baseline justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Break-even meter</span>
-              <span className="font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
+              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Break-even meter</span>
+              <span className="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
                 needs {rupees(breakEvenPerKg)}/kg
               </span>
             </div>
@@ -717,7 +717,7 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
                 <div key={s.k} className={cn('h-full', s.cls)} style={{ width: `${(s.v / Math.max(m.ratePerKg, breakEvenPerKg)) * 100}%` }} />
               ))}
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
               Sold at <span className="font-mono font-semibold text-foreground">{rupees(m.ratePerKg)}/kg</span> ·{' '}
               <span className={cn('font-mono font-semibold', pnlText)}>
                 {isProfit ? `${rupees(m.marginPerKg)} above` : `${rupees(Math.abs(m.marginPerKg))} below`}
@@ -762,7 +762,7 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
               <button
                 type="button"
                 onClick={() => setSimRate(m.ratePerKg)}
-                className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+                className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
               >
                 <RotateCcw className="h-3 w-3" /> Reset
               </button>
@@ -775,7 +775,7 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
                 <span className={cn('font-mono text-lg font-bold tabular-nums', simMargin >= 0 ? 'text-forest' : 'text-destructive')}>
                   {simMargin >= 0 ? '+' : ''}{rupees(simMargin)}
                 </span>
-                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{simPct.toFixed(2)}%</span>
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">{simPct.toFixed(2)}%</span>
               </span>
             </div>
             <input
@@ -789,7 +789,7 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
               className="mt-2.5 h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted"
               style={{ accentColor: 'var(--primary)' }}
             />
-            <div className="mt-1.5 flex justify-between font-mono text-[10px] tabular-nums text-muted-foreground/70">
+            <div className="mt-1.5 flex justify-between font-mono text-xs tabular-nums text-muted-foreground">
               <span>{rupees(simMin)}</span>
               <span className={cn(simDirty ? 'font-semibold text-foreground' : 'opacity-0')}>
                 {simDelta >= 0 ? '+' : '−'}{rupeesShort(Math.abs(simDelta))} vs actual
@@ -805,7 +805,7 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
         <div className="border-t border-border/60 bg-[color-mix(in_srgb,var(--muted)_55%,transparent)] px-4 py-3.5 sm:px-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <SectionLabel icon={Wheat}>Black seed allocated · dearest available at sale date</SectionLabel>
-            <span className="font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
+            <span className="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
               {toTonnes(m.seedKg).toFixed(2)} t · {rupees(m.seedCost)}
             </span>
           </div>
@@ -818,7 +818,7 @@ function PappuMarginPanel({ m, bench }: { m: PappuMargin; bench: Bench }) {
             {m.seedBands.map((b, i) => (
               <span
                 key={i}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-[color-mix(in_srgb,var(--primary)_9%,transparent)] px-2.5 py-1 font-mono text-[10px] tabular-nums text-foreground/85"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-[color-mix(in_srgb,var(--primary)_9%,transparent)] px-2.5 py-1 font-mono text-xs tabular-nums text-foreground/85"
               >
                 <span className={cn('h-2 w-2 shrink-0 rounded-full', bandShades[i % bandShades.length])} />
                 <span className="font-semibold">{toTonnes(b.seedKg).toFixed(2)} t</span>
@@ -842,10 +842,10 @@ function HeadFigure({ label, value, sub, valueClass, icon: Icon }: {
 }) {
   return (
     <div className="rounded-lg border border-border/70 bg-background/60 px-3 py-1.5 text-center">
-      <div className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
       <div className={cn('flex items-center justify-center gap-1 font-mono text-sm font-bold tabular-nums', valueClass)}>
         {Icon && <Icon className="h-3.5 w-3.5" />}{value}
-        {sub && <span className="text-[10px] font-medium text-muted-foreground">{sub}</span>}
+        {sub && <span className="text-xs font-medium text-muted-foreground">{sub}</span>}
       </div>
     </div>
   );
@@ -854,7 +854,7 @@ function HeadFigure({ label, value, sub, valueClass, icon: Icon }: {
 /** Uppercase section caption with a leading glyph. */
 function SectionLabel({ icon: Icon, children }: { icon: React.ComponentType<{ className?: string }>; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
       <Icon className="h-3.5 w-3.5 text-primary" /> {children}
     </div>
   );
@@ -875,10 +875,10 @@ function MathRow({ label, accent, perKg, total, note, rule, emphasis, valueClass
       <span className={cn('h-6 w-1 shrink-0 rounded-full', accent)} />
       <div className="min-w-0 flex-1">
         <div className={cn('truncate text-xs', emphasis ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{label}</div>
-        {note && <div className="truncate text-[10px] text-muted-foreground/70">{note}</div>}
+        {note && <div className="truncate text-xs text-muted-foreground">{note}</div>}
       </div>
       <div className={cn('shrink-0 text-right font-mono text-xs tabular-nums', emphasis ? 'font-bold' : 'font-semibold', valueClass ?? 'text-foreground')}>
-        {sign}{rupees(Math.abs(perKg))}<span className="text-[10px] font-normal text-muted-foreground">/kg</span>
+        {sign}{rupees(Math.abs(perKg))}<span className="text-xs font-normal text-muted-foreground">/kg</span>
       </div>
       <div className={cn('w-28 shrink-0 text-right font-mono text-xs tabular-nums', emphasis ? 'font-bold' : '', valueClass ?? 'text-muted-foreground')}>
         {sign}{rupees(Math.abs(total))}
@@ -898,9 +898,9 @@ function DeltaChip({ label, value, avg, higherIsBetter }: {
   const Arrow = diff >= 0 ? ArrowUpRight : ArrowDownRight;
   return (
     <div className="rounded-xl border border-border/60 bg-background/50 px-3 py-2">
-      <div className="truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-foreground">{rupees(value)}</div>
-      <div className={cn('flex items-center gap-0.5 font-mono text-[10px] tabular-nums', tone)}>
+      <div className={cn('flex items-center gap-0.5 font-mono text-xs tabular-nums', tone)}>
         {!flat && <Arrow className="h-3 w-3" />}
         {flat ? 'at average' : `${rupees(Math.abs(diff))} vs avg`}
       </div>

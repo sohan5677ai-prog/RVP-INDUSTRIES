@@ -86,7 +86,7 @@ export const DEFAULT_SHORTCUTS: ShortcutDefinition[] = [
     category: 'actions',
     keys: ['Escape'],
     defaultKeys: ['Escape'],
-    actionType: 'command-palette', // Handled specially
+    actionType: 'close', // The Esc key itself is handled in ShortcutContext
     isEnabled: true,
     globalInInputs: true,
   },

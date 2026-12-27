@@ -1,4 +1,4 @@
-import { API_BASE, getToken } from './apiBase';
+import { authFetch, getToken } from './apiBase';
 
 /**
  * Capability token for the weighbridge media endpoints.
@@ -73,16 +73,12 @@ export function ensureMediaToken(): Promise<string | null> {
   const held = peekMediaToken();
   if (held) return Promise.resolve(held);
   // Nothing to mint against until the user is signed in.
-  const auth = getToken();
-  if (!auth) return Promise.resolve(null);
+  if (!getToken()) return Promise.resolve(null);
   if (inFlight) return inFlight;
 
-  // A bare fetch rather than api(): api.ts depends on this module for
+  // authFetch rather than api(): api.ts depends on this module for
   // getScaleApiUrl, so importing it back here would make a cycle.
-  inFlight = fetch(`${API_BASE}/weighbridge/media-token`, {
-    headers: { Authorization: `Bearer ${auth}` },
-    cache: 'no-store',
-  })
+  inFlight = authFetch('/weighbridge/media-token', { cache: 'no-store' })
     .then((res) => (res.ok ? res.json() : null))
     .then((minted: MintedToken | null) => {
       if (!minted || typeof minted.token !== 'string') return null;

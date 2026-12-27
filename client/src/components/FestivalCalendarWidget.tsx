@@ -17,6 +17,7 @@ import {
 } from '@/lib/festivals';
 import { WISH_CATEGORY_LABELS } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 
 const CATEGORY_TABS: { label: string; value: FestivalCategory }[] = [
   { label: 'All Occasions', value: 'ALL' },
@@ -67,7 +68,7 @@ export default function FestivalCalendarWidget({ className }: { className?: stri
               <CardTitle className="text-base font-semibold flex items-center gap-2">
                 <span>Festival & Holiday Calendar</span>
                 {hasToday && (
-                  <Badge className="bg-amber-600 text-white hover:bg-amber-700 text-[10px] px-2 py-0 animate-pulse">
+                  <Badge className="bg-amber-600 text-white hover:bg-amber-700 text-xs px-2 py-0 animate-pulse">
                     Today 🎉
                   </Badge>
                 )}
@@ -80,36 +81,24 @@ export default function FestivalCalendarWidget({ className }: { className?: stri
 
           <div className="flex items-center gap-1.5 flex-wrap">
             <div className="inline-flex rounded-lg border border-border p-0.5 bg-muted/40 text-xs">
-              <button
-                type="button"
+              <ToggleChip
                 onClick={() => setDaysSpan(30)}
-                className={cn(
-                  'px-2.5 py-1 rounded-md transition-all text-xs font-medium',
-                  daysSpan === 30 ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
-                )}
+                active={daysSpan === 30}
               >
                 30 Days
-              </button>
-              <button
-                type="button"
+              </ToggleChip>
+              <ToggleChip
                 onClick={() => setDaysSpan(90)}
-                className={cn(
-                  'px-2.5 py-1 rounded-md transition-all text-xs font-medium',
-                  daysSpan === 90 ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
-                )}
+                active={daysSpan === 90}
               >
                 90 Days
-              </button>
-              <button
-                type="button"
+              </ToggleChip>
+              <ToggleChip
                 onClick={() => setDaysSpan(365)}
-                className={cn(
-                  'px-2.5 py-1 rounded-md transition-all text-xs font-medium',
-                  daysSpan === 365 ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
-                )}
+                active={daysSpan === 365}
               >
                 Full Year
-              </button>
+              </ToggleChip>
             </div>
 
             <Button
@@ -127,19 +116,13 @@ export default function FestivalCalendarWidget({ className }: { className?: stri
         {/* Category filtering tabs */}
         <div className="flex items-center gap-1.5 pt-2.5 overflow-x-auto no-scrollbar">
           {CATEGORY_TABS.map((tab) => (
-            <button
+            <ToggleChip
               key={tab.value}
-              type="button"
               onClick={() => setActiveCategory(tab.value)}
-              className={cn(
-                'px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors',
-                activeCategory === tab.value
-                  ? 'bg-amber-600 text-white shadow-xs'
-                  : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
-              )}
+              active={activeCategory === tab.value}
             >
               {tab.label}
-            </button>
+            </ToggleChip>
           ))}
         </div>
       </CardHeader>
@@ -158,7 +141,7 @@ export default function FestivalCalendarWidget({ className }: { className?: stri
               const isToday = f.daysUntil === 0;
               const isTomorrow = f.daysUntil === 1;
               const festDate = new Date(f.date);
-              const monthName = festDate.toLocaleString('en-US', { month: 'short' });
+              const monthName = festDate.toLocaleString('en-IN', { month: 'short' });
               const dayNum = festDate.getDate();
 
               return (
@@ -183,7 +166,7 @@ export default function FestivalCalendarWidget({ className }: { className?: stri
                           : 'bg-muted/70 text-foreground border-border/80'
                       )}
                     >
-                      <span className="text-[10px] uppercase tracking-wider font-semibold opacity-85">
+                      <span className="text-xs uppercase tracking-wider font-semibold opacity-85">
                         {monthName}
                       </span>
                       <span className="text-base font-bold mt-0.5">{dayNum}</span>
@@ -198,21 +181,21 @@ export default function FestivalCalendarWidget({ className }: { className?: stri
                         <Badge
                           variant={isToday ? 'default' : isTomorrow ? 'secondary' : 'outline'}
                           className={cn(
-                            'text-[10.5px] px-1.5 py-0',
+                            'text-xs px-1.5 py-0',
                             isToday && 'bg-amber-600 text-white hover:bg-amber-700'
                           )}
                         >
                           {f.statusLabel}
                         </Badge>
 
-                        <Badge variant={typeInfo.badgeVariant} className="text-[10px] px-1.5 py-0">
+                        <Badge variant={typeInfo.badgeVariant} className="text-xs px-1.5 py-0">
                           {typeInfo.label}
                         </Badge>
                       </div>
 
                       <p className="text-xs text-muted-foreground line-clamp-1">{f.description}</p>
 
-                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground pt-0.5">
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground pt-0.5">
                         <span className="inline-flex items-center gap-1">
                           <PartyPopper className="h-3 w-3 opacity-60" />
                           Audience: <strong className="text-foreground/80 font-medium">{f.category === 'ALL' ? 'Everyone' : WISH_CATEGORY_LABELS[f.category]}</strong>

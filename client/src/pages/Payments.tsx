@@ -1,9 +1,10 @@
 import { invalidatePayments } from '@/lib/invalidatePayments';
+import { PageHeader } from '@/components/PageHeader';
 import { postPaymentWithAdvanceCheck } from '@/lib/unfixedPayment';
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Wallet, Plus, Pencil, Trash2 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { ScreenshotUpload, nameKey, type ExtractedTransaction } from '@/components/ScreenshotUpload';
@@ -296,12 +297,11 @@ export default function PaymentsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Payments</h1>
-        <p className="text-muted-foreground">
-          Record cash or bank payments to suppliers, transporters, brokers, or other expenses. Automatically generates general ledger postings.
-        </p>
-      </div>
+      <PageHeader
+        icon={Wallet}
+        title="Payments"
+        description="Record cash or bank payments to suppliers, transporters, brokers, or other expenses. Automatically generates general ledger postings."
+      />
 
       {/* Money that left the bank, and knock-offs that settled bills without it.
           Kept as separate registers on purpose - a set-off is not a payment. */}
@@ -377,7 +377,7 @@ export default function PaymentsPage() {
                       <TableCell>{shortDate(p.date)}</TableCell>
                       <TableCell className="font-semibold text-xs text-muted-foreground">
                         {typeLabel}
-                        {managedIn && <span className="ml-1.5 font-normal italic text-[10px]">· via {managedIn}</span>}
+                        {managedIn && <span className="ml-1.5 font-normal italic text-xs">· via {managedIn}</span>}
                       </TableCell>
                       <TableCell className="font-medium">{paidToText}</TableCell>
                       <TableCell className="font-mono text-xs">{p.reference ?? '-'}</TableCell>
@@ -385,7 +385,7 @@ export default function PaymentsPage() {
                       <TableCell className="text-right font-bold text-rose-600 dark:text-rose-400">{rupees(p.amount)}</TableCell>
                       <TableCell className="text-right">
                         {managedIn ? (
-                          <span className="text-[10px] text-muted-foreground pr-1" title={`Edit or delete this on the ${managedIn}`}>-</span>
+                          <span className="text-xs text-muted-foreground pr-1" title={`Edit or delete this on the ${managedIn}`}>-</span>
                         ) : (
                           <div className="flex items-center justify-end gap-1">
                             {p.lorryNumber && (
@@ -466,7 +466,7 @@ export default function PaymentsPage() {
           </DialogHeader>
           <div className="space-y-4">
             {editing ? (
-              <p className="rounded-md bg-muted/60 px-3 py-2 text-[11px] text-muted-foreground">
+              <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
                 Saving re-posts this payment's ledger entry from the corrected values. The proof screenshot
                 already on file is kept, and no new WhatsApp notification is sent.
               </p>
@@ -491,9 +491,9 @@ export default function PaymentsPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Payment Type</Label>
+              <Label htmlFor="payments-payment-type">Payment Type</Label>
               <Select value={type} onValueChange={(val: any) => { setType(val); setPartyId(''); setBrokerId(''); setLorryNumber(''); setPayee(''); }}>
-                <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+                <SelectTrigger id="payments-payment-type"><SelectValue placeholder="Select type" /></SelectTrigger>
                 <SelectContent>
                   {PAYMENT_TYPE_GROUPS.map((g) => (
                     <SelectGroup key={g.label}>
@@ -509,8 +509,8 @@ export default function PaymentsPage() {
 
             {(type === 'SUPPLIER' || type === 'HAMALI') && (
               <div className="space-y-2">
-                <Label>{type === 'HAMALI' ? 'Hamali Team' : 'Supplier'}</Label>
-                <Combobox
+                <Label htmlFor="payments-field">{type === 'HAMALI' ? 'Hamali Team' : 'Supplier'}</Label>
+                <Combobox id="payments-field"
                   options={(type === 'HAMALI' ? hamaliTeams : suppliers).map(s => ({ value: s.id, label: s.name }))}
                   value={partyId}
                   onChange={setPartyId}
@@ -523,8 +523,8 @@ export default function PaymentsPage() {
 
             {type === 'BROKER' && (
               <div className="space-y-2">
-                <Label>Broker</Label>
-                <Combobox
+                <Label htmlFor="payments-broker">Broker</Label>
+                <Combobox id="payments-broker"
                   options={brokers?.map(b => ({ value: b.id, label: b.name })) ?? []}
                   value={brokerId}
                   onChange={setBrokerId}
@@ -537,7 +537,7 @@ export default function PaymentsPage() {
               <div className="space-y-2">
                 <Label htmlFor="lorry">Lorry / Vehicle Number</Label>
                 <Input id="lorry" value={lorryNumber} onChange={(e) => setLorryNumber(e.target.value)} placeholder="e.g. AP02AB1234" />
-                <p className="text-[10px] text-muted-foreground">Required to match freight charges to the corresponding vehicle.</p>
+                <p className="text-xs text-muted-foreground">Required to match freight charges to the corresponding vehicle.</p>
               </div>
             )}
 
@@ -545,7 +545,7 @@ export default function PaymentsPage() {
               <div className="space-y-2">
                 <Label htmlFor="payee">Paid To / Payee</Label>
                 <Input id="payee" value={payee} onChange={(e) => setPayee(e.target.value)} placeholder="e.g. Shabri Reddy, APSPDCL, labour contractor" />
-                <p className="text-[10px] text-muted-foreground">Optional - the person or party who received this payment.</p>
+                <p className="text-xs text-muted-foreground">Optional - the person or party who received this payment.</p>
               </div>
             )}
 

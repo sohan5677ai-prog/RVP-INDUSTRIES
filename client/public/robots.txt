@@ -1,0 +1,4 @@
+# Crawling is allowed on purpose: a search engine has to open a page to see the
+# noindex instruction on it. Disallowing here could leave bare links listed.
+User-agent: *
+Allow: /

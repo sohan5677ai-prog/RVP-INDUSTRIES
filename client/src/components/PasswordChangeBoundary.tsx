@@ -5,6 +5,7 @@ import { api, ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { AuthError, AuthShell } from '@/components/AuthShell';
 import { PasswordFields, passwordFormReady } from '@/components/PasswordFields';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -49,17 +50,13 @@ export default function PasswordChangeBoundary() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-950 px-4 py-10">
-      <div className="w-full max-w-md">
-        <form
-          onSubmit={onSubmit}
-          className="backdrop-blur-xl bg-zinc-900/50 border border-white/10 rounded-3xl p-8 shadow-2xl space-y-6"
-        >
+    <AuthShell title="Change password">
+        <form onSubmit={onSubmit} className="space-y-6">
           <div className="flex items-start gap-3">
-            <ShieldAlert className="h-5 w-5 text-amber-400 mt-0.5 shrink-0" />
+            <ShieldAlert className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
             <div className="space-y-1">
-              <h1 className="text-lg font-semibold text-white">Choose your own password</h1>
-              <p className="text-sm text-zinc-400">
+              <h1 className="text-xl font-semibold text-foreground">Choose your own password</h1>
+              <p className="text-sm text-muted-foreground">
                 Your password was set for you, so someone else knows it. Pick one only you know
                 before carrying on.
               </p>
@@ -67,7 +64,7 @@ export default function PasswordChangeBoundary() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="pcb-current" className="text-zinc-300 ml-1">Current password</Label>
+            <Label htmlFor="pcb-current" className="ml-1">Current password</Label>
             <Input
               id="pcb-current"
               type="password"
@@ -75,7 +72,7 @@ export default function PasswordChangeBoundary() {
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               required
-              className="login-field h-12 !bg-zinc-950/70 border-white/10 !text-white rounded-xl"
+              className="login-field h-12"
             />
           </div>
 
@@ -89,9 +86,7 @@ export default function PasswordChangeBoundary() {
           />
 
           {error && (
-            <div className="p-3 text-sm text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg text-center">
-              {error}
-            </div>
+            <AuthError>{error}</AuthError>
           )}
 
           <Button
@@ -101,7 +96,7 @@ export default function PasswordChangeBoundary() {
               !currentPassword ||
               !passwordFormReady(password, confirm, { username: user.username, name: user.name })
             }
-            className="w-full h-12 bg-white text-zinc-950 hover:bg-zinc-200 rounded-xl font-semibold"
+            className="h-12 w-full"
           >
             {submitting ? (
               <><Loader2 className="h-5 w-5 animate-spin" /> Saving</>
@@ -113,12 +108,11 @@ export default function PasswordChangeBoundary() {
           <button
             type="button"
             onClick={logout}
-            className="w-full text-xs text-zinc-500 hover:text-zinc-300"
+            className="w-full text-xs text-muted-foreground hover:text-foreground"
           >
             Sign out instead
           </button>
         </form>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

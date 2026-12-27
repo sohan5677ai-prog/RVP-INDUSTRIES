@@ -37,6 +37,8 @@ export interface Unbooked {
   invoiceDate: string;
   taxable: number;
   gst: number;
+  /** What the bill is, when someone has said (machinery, expense, blocked, seed). */
+  tag?: { category: string; note: string | null; taggedBy: string | null; updatedAt: string } | null;
 }
 
 export interface Summary {
@@ -47,7 +49,7 @@ export interface Summary {
   notDue: { count: number; gst: number };
   notChecked: { count: number; gst: number };
   noGstin: { count: number; gst: number; parties: string[] };
-  mismatches: { count: number; unbooked: number };
+  mismatches: { count: number; unbooked: number; tagged?: number };
   holdback: { parties: number; amount: number };
   itcAge: { warn: number; over180: number; atRisk: number };
   periods2b: string[];

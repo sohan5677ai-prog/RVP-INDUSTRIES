@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Explainer } from './GstHubTabs';
 import { periodLabel, recentPeriods } from './types';
+import { confirmDialog } from '@/lib/confirm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const rupees = (v: number | string) => rupeesRaw(Math.round(Number(v) || 0));
 
@@ -64,10 +66,10 @@ export function Gstr1UploadTab({ goSettings }: { goSettings: () => void }) {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
-  const confirmUpload = () => {
+  const confirmUpload = async () => {
     if (!data) return;
     const c = data.counts;
-    const ok = window.confirm(
+    const ok = await confirmDialog(
       `Upload GSTR-1 for ${periodLabel(period)} to the GST portal as a draft?\n\n` +
         `• ${c.b2b} invoices without e-invoice, ${c.cdnr} credit/debit notes, ${c.b2cs} B2C lines\n` +
         `• HSN table 12: ${c.hsnB2b} B2B + ${c.hsnB2c} B2C rows\n• Table 13: documents issued\n\n` +
@@ -93,9 +95,9 @@ export function Gstr1UploadTab({ goSettings }: { goSettings: () => void }) {
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
           <label htmlFor="gstr1-up-period" className="text-sm font-medium">Month</label>
-          <select id="gstr1-up-period" value={period} onChange={(e) => setPeriod(e.target.value)} className="block h-9 rounded-md border bg-background px-3 text-sm">
+          <NativeSelect id="gstr1-up-period" value={period} onChange={(e) => setPeriod(e.target.value)} className="block h-9">
             {recentPeriods(12).map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
-          </select>
+          </NativeSelect>
         </div>
         <Button onClick={confirmUpload} disabled={busy || !data || data.blockers.length > 0 || !data.session.active}>
           <CloudUpload className={`h-4 w-4 ${upload.isPending ? 'animate-pulse' : ''}`} /> {upload.isPending ? 'Uploading…' : 'Upload to portal'}
@@ -105,13 +107,13 @@ export function Gstr1UploadTab({ goSettings }: { goSettings: () => void }) {
         </Button>
         {data && !data.session.active && (
           <span className="text-sm text-muted-foreground">
-            Log in to the GST portal first in <button className="text-primary hover:underline" onClick={goSettings}>GST Login & Settings</button>.
+            Log in to the GST portal first in <Button variant="link" size="inline" onClick={goSettings}>GST Login & Settings</Button>.
           </span>
         )}
         {data && !data.auto && (
           <span className="text-sm text-muted-foreground">
             <Zap className="mr-1 inline h-3.5 w-3.5" />
-            To upload by itself on the 9th, switch on <button className="text-primary hover:underline" onClick={goSettings}>Automate GSTR-1</button>.
+            To upload by itself on the 9th, switch on <Button variant="link" size="inline" onClick={goSettings}>Automate GSTR-1</Button>.
           </span>
         )}
       </div>

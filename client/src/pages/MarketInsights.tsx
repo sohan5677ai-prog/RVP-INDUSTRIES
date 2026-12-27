@@ -176,8 +176,8 @@ export default function MarketInsights({ rows }: { rows: InsightPriceRow[] }) {
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={marginSeries} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
                 <CartesianGrid stroke="var(--border)" strokeOpacity={0.6} vertical={false} />
-                <XAxis dataKey="day" tickFormatter={dayLabel} minTickGap={40} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis width={44} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickFormatter={(v: number) => v.toFixed(1)} axisLine={false} tickLine={false} />
+                <XAxis dataKey="day" tickFormatter={dayLabel} minTickGap={40} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <YAxis width={44} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} tickFormatter={(v: number) => v.toFixed(1)} axisLine={false} tickLine={false} />
                 <ReferenceLine y={0} stroke="var(--muted-foreground)" strokeDasharray="4 3" />
                 <Tooltip
                   cursor={{ stroke: 'var(--muted-foreground)', strokeOpacity: 0.4 }}
@@ -231,7 +231,7 @@ export default function MarketInsights({ rows }: { rows: InsightPriceRow[] }) {
                   return (
                     <TableRow key={h.days}>
                       <TableCell>{h.days} days</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">{perKg(h.neededPerKg)}{needPct != null ? <span className="ml-1 text-[11px] text-muted-foreground">({needPct.toFixed(1)}%)</span> : null}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{perKg(h.neededPerKg)}{needPct != null ? <span className="ml-1 text-xs text-muted-foreground">({needPct.toFixed(1)}%)</span> : null}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{lakh(h.carryOnStock)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums" title={h.years.map((y) => `${y.year}: ${y.pct >= 0 ? '+' : ''}${y.pct}%`).join('\n') || undefined}>
                         {h.avgPastMovePct != null ? `${h.avgPastMovePct >= 0 ? '+' : ''}${h.avgPastMovePct.toFixed(1)}% (${h.years.length} yr)` : '-'}
@@ -243,7 +243,7 @@ export default function MarketInsights({ rows }: { rows: InsightPriceRow[] }) {
               </TableBody>
             </Table>
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Seed cost basis {perKg(s.avgCost)}, bank interest {data.assumptions.loanRatePct}% a year (Bank Loans page). “Past years” fills in automatically as the price history grows.
           </p>
         </div>
@@ -280,11 +280,11 @@ export default function MarketInsights({ rows }: { rows: InsightPriceRow[] }) {
                   <TableBody>
                     {data.contracts.rows.map((c) => (
                       <TableRow key={c.contractNo}>
-                        <TableCell><div className="font-medium">{c.contractNo}</div><div className="text-[11px] text-muted-foreground">{c.partyName}</div></TableCell>
+                        <TableCell><div className="font-medium">{c.contractNo}</div><div className="text-xs text-muted-foreground">{c.partyName}</div></TableCell>
                         <TableCell className="text-right font-mono tabular-nums">{(c.netKg / 1000).toFixed(1)} t</TableCell>
                         <TableCell className="text-right font-mono tabular-nums">
                           {perKg(c.baseRate)}
-                          {c.headroom != null && c.headroom > 0 && <div className="text-[11px] text-muted-foreground">₹{c.headroom.toFixed(2)} below base</div>}
+                          {c.headroom != null && c.headroom > 0 && <div className="text-xs text-muted-foreground">₹{c.headroom.toFixed(2)} below base</div>}
                         </TableCell>
                         <TableCell className="text-right font-mono tabular-nums">{lakh(c.exposure)}</TableCell>
                         <TableCell className="text-right font-mono tabular-nums">{lakh(c.perRupee)}</TableCell>
@@ -309,7 +309,7 @@ export default function MarketInsights({ rows }: { rows: InsightPriceRow[] }) {
 function Tweak({ id, label, value, placeholder, onChange, title }: { id: string; label: string; value: string; placeholder: string; onChange: (v: string) => void; title?: string }) {
   return (
     <div className="space-y-1" title={title}>
-      <Label htmlFor={id} className="text-[11px] text-muted-foreground">{label}</Label>
+      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
       <Input id={id} type="number" step="0.01" min="0" inputMode="decimal" className="h-8 w-28 font-mono" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </div>
   );

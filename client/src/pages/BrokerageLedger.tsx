@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -38,7 +39,7 @@ function BalanceCell({ value, muted }: { value: number; muted?: boolean }) {
   return (
     <span className={`inline-flex items-baseline gap-1.5 tabular-nums ${muted ? 'text-muted-foreground' : `font-semibold ${balanceColor(dr ? 'DR' : 'CR')}`}`}>
       {rupees(Math.abs(value))}
-      <span className={`text-[9px] font-bold px-1 py-0.5 rounded leading-none ${dr ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
+      <span className={`text-xs font-bold px-1 py-0.5 rounded leading-none ${dr ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
         {dr ? 'DR' : 'CR'}
       </span>
     </span>
@@ -61,13 +62,13 @@ function KpiCard({ icon: Icon, label, value, hint, sub, tone = 'neutral' }: {
     <Card className="border shadow-sm">
       <CardContent className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
           <Icon className={`h-4 w-4 ${TONE_RING[tone]}`} />
         </div>
         <div className={`text-xl font-bold ${tone === 'neutral' ? '' : TONE_RING[tone]}`}>
           {value}{sub && <span className="text-xs font-semibold ml-1">{sub}</span>}
         </div>
-        {hint && <p className="text-[10px] text-muted-foreground mt-1">{hint}</p>}
+        {hint && <p className="text-xs text-muted-foreground mt-1">{hint}</p>}
       </CardContent>
     </Card>
   );
@@ -167,19 +168,20 @@ function BrokerIndex({ onSelect }: { onSelect: (id: string) => void }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Brokerage Report</h1>
-          <p className="text-muted-foreground">A complete account for every broker - dues, payments &amp; balance (each broker's own flat rate per dispatched order).</p>
-        </div>
-        <ExportButtons
-          filename="Brokerage_Report"
-          title="Brokerage Report"
-          subtitle={`${rows.length} broker(s)`}
-          columns={INDEX_COLUMNS}
-          rows={rows}
-        />
-      </div>
+      <PageHeader
+        icon={Handshake}
+        title="Brokerage Report"
+        description={<>A complete account for every broker - dues, payments &amp; balance (each broker's own flat rate per dispatched order).</>}
+        actions={
+          <ExportButtons
+            filename="Brokerage_Report"
+            title="Brokerage Report"
+            subtitle={`${rows.length} broker(s)`}
+            columns={INDEX_COLUMNS}
+            rows={rows}
+          />
+        }
+      />
 
       {/* KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -217,17 +219,17 @@ function BrokerIndex({ onSelect }: { onSelect: (id: string) => void }) {
                 <TableRow key={r.id} className="cursor-pointer" onClick={() => onSelect(r.id)}>
                   <TableCell>
                     <div className="font-semibold">{r.name}</div>
-                    {r.phone && <div className="text-[11px] text-muted-foreground font-mono">{r.phone}</div>}
+                    {r.phone && <div className="text-xs text-muted-foreground font-mono">{r.phone}</div>}
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline" className="text-[10px] font-medium">{r.orderCount}</Badge>
+                    <Badge variant="outline" className="text-xs font-medium">{r.orderCount}</Badge>
                   </TableCell>
                   <TableCell className="text-center text-sm text-muted-foreground">{r.lastActivity ? shortDate(r.lastActivity) : '-'}</TableCell>
                   <TableCell className="text-right font-medium">{rupees(r.totalDue)}</TableCell>
                   <TableCell className="text-right text-emerald-600 dark:text-emerald-400">{rupees(r.totalPaid)}</TableCell>
                   <TableCell className="text-right">
                     {r.balance > 0.01 ? (
-                      <span className="font-bold text-rose-600 dark:text-rose-400">{rupees(r.balance)} <span className="text-[10px] font-semibold">CR</span></span>
+                      <span className="font-bold text-rose-600 dark:text-rose-400">{rupees(r.balance)} <span className="text-xs font-semibold">CR</span></span>
                     ) : (
                       <span className="text-muted-foreground">Settled</span>
                     )}
@@ -481,7 +483,7 @@ function BrokerDetail({ brokerId, onBack }: { brokerId: string; onBack: () => vo
             </p>
           </div>
           <div className="text-right">
-            <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">Closing Balance</div>
+            <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Closing Balance</div>
             <div className={`text-lg font-bold tabular-nums ${closing === 0 ? '' : balanceColor(closing >= 0 ? 'DR' : 'CR')}`}>
               {closing === 0 ? 'Settled' : <>{rupees(Math.abs(closing))} <span className="text-xs font-semibold">{closing >= 0 ? 'DR' : 'CR'}</span></>}
             </div>
@@ -573,7 +575,7 @@ function TxnRow({ t, zebra }: { t: BrokerTxn; zebra?: boolean }) {
       <TableCell className="align-top text-sm whitespace-nowrap text-muted-foreground">{shortDate(t.date)}</TableCell>
       <TableCell className="align-top">
         <div className="flex items-center gap-2">
-          <Badge variant="outline" className={`text-[10px] font-semibold ${meta.cls}`}>{meta.label}</Badge>
+          <Badge variant="outline" className={`text-xs font-semibold ${meta.cls}`}>{meta.label}</Badge>
         </div>
         <div className="text-[13px] text-foreground/90 mt-1.5 leading-snug whitespace-normal">{t.particulars}</div>
       </TableCell>
@@ -581,7 +583,7 @@ function TxnRow({ t, zebra }: { t: BrokerTxn; zebra?: boolean }) {
         {refs.length ? (
           <div className="space-y-0.5">
             {refs.map((r) => (
-              <div key={r.label} className="flex items-baseline gap-1.5 text-[11px]">
+              <div key={r.label} className="flex items-baseline gap-1.5 text-xs">
                 <span className="text-muted-foreground w-7 shrink-0">{r.label}</span>
                 <span className="font-mono text-foreground/80 break-all">{r.value}</span>
               </div>
@@ -592,10 +594,10 @@ function TxnRow({ t, zebra }: { t: BrokerTxn; zebra?: boolean }) {
         )}
       </TableCell>
       <TableCell className="align-top text-right tabular-nums border-l border-border/60">
-        {t.debit > 0 ? <span className="font-semibold text-foreground">{rupees(t.debit)}</span> : <span className="text-muted-foreground/50">-</span>}
+        {t.debit > 0 ? <span className="font-semibold text-foreground">{rupees(t.debit)}</span> : <span className="text-muted-foreground">-</span>}
       </TableCell>
       <TableCell className="align-top text-right tabular-nums">
-        {t.credit > 0 ? <span className="font-semibold text-foreground">{rupees(t.credit)}</span> : <span className="text-muted-foreground/50">-</span>}
+        {t.credit > 0 ? <span className="font-semibold text-foreground">{rupees(t.credit)}</span> : <span className="text-muted-foreground">-</span>}
       </TableCell>
       <TableCell className="align-top text-right border-l border-border/60">
         <BalanceCell value={t.runningBalance} />
@@ -607,7 +609,7 @@ function TxnRow({ t, zebra }: { t: BrokerTxn; zebra?: boolean }) {
 function SummaryStat({ label, value, tone }: { label: string; value: string; tone?: 'emerald' | 'rose' }) {
   return (
     <div className="px-5 py-3.5 text-center">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={`text-base font-bold tabular-nums mt-0.5 ${tone ? TONE_RING[tone] : ''}`}>{value}</div>
     </div>
   );
@@ -692,7 +694,7 @@ function SendBrokerLedgerWhatsAppDialog({
     const fromStr = fromDate || (periodTxns.length ? periodTxns[0].date.slice(0, 10) : 'Start');
     const toStr = toDate || (periodTxns.length ? periodTxns[periodTxns.length - 1].date.slice(0, 10) : 'Today');
 
-    const msg = `*BROKERAGE STATEMENT - ${broker.name.toUpperCase()}*\nPeriod: ${fromStr} to ${toStr}\nOpening Bal: ₹${Math.abs(opening).toLocaleString('en-IN')} ${opening >= 0 ? 'Dr' : 'Cr'}\nTotal Brokerage: ₹${totalBrokerage.toLocaleString('en-IN')}\nTotal Paid: ₹${totalPaid.toLocaleString('en-IN')}\n*Closing Bal: ₹${Math.abs(closing).toLocaleString('en-IN')} ${closing >= 0 ? 'Dr' : 'Cr'}*\n\nThank you,\n*${company?.name || 'RVP INDUSTRIES'}*`;
+    const msg = `*BROKERAGE STATEMENT - ${broker.name.toUpperCase()}*\nPeriod: ${fromStr} to ${toStr}\nOpening Bal: ${rupees(Math.abs(opening))} ${opening >= 0 ? 'Dr' : 'Cr'}\nTotal Brokerage: ${rupees(totalBrokerage)}\nTotal Paid: ${rupees(totalPaid)}\n*Closing Bal: ${rupees(Math.abs(closing))} ${closing >= 0 ? 'Dr' : 'Cr'}*\n\nThank you,\n*${company?.name || 'RVP INDUSTRIES'}*`;
 
     window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, '_blank');
   };
@@ -730,18 +732,18 @@ function SendBrokerLedgerWhatsAppDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">From Date</label>
-              <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              <label htmlFor="brokerage-ledger-from-date" className="text-xs font-semibold text-muted-foreground">From Date</label>
+              <Input id="brokerage-ledger-from-date" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">To Date</label>
-              <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              <label htmlFor="brokerage-ledger-to-date" className="text-xs font-semibold text-muted-foreground">To Date</label>
+              <Input id="brokerage-ledger-to-date" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-muted-foreground">Recipient WhatsApp Mobile</label>
-            <Input
+            <label htmlFor="brokerage-ledger-recipient-whatsapp-mobile" className="text-xs font-semibold text-muted-foreground">Recipient WhatsApp Mobile</label>
+            <Input id="brokerage-ledger-recipient-whatsapp-mobile"
               type="text"
               placeholder="e.g. 9876543210"
               value={phone}
@@ -750,14 +752,14 @@ function SendBrokerLedgerWhatsAppDialog({
           </div>
 
           <div className="rounded-lg border bg-emerald-500/5 p-3 space-y-2 text-xs">
-            <div className="font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider text-[11px]">
+            <div className="font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider text-xs">
               Statement Summary ({periodTxns.length} transactions)
             </div>
             <div className="grid grid-cols-2 gap-2 text-muted-foreground">
-              <div>Opening: <span className="font-medium text-foreground">₹{Math.abs(opening).toLocaleString('en-IN')} {opening >= 0 ? 'Dr' : 'Cr'}</span></div>
-              <div>Closing: <span className="font-bold text-foreground">₹{Math.abs(closing).toLocaleString('en-IN')} {closing >= 0 ? 'Dr' : 'Cr'}</span></div>
-              <div>Brokerage: <span className="font-medium text-foreground">₹{totalBrokerage.toLocaleString('en-IN')}</span></div>
-              <div>Paid: <span className="font-medium text-foreground">₹{totalPaid.toLocaleString('en-IN')}</span></div>
+              <div>Opening: <span className="font-medium text-foreground">{rupees(Math.abs(opening))} {opening >= 0 ? 'Dr' : 'Cr'}</span></div>
+              <div>Closing: <span className="font-bold text-foreground">{rupees(Math.abs(closing))} {closing >= 0 ? 'Dr' : 'Cr'}</span></div>
+              <div>Brokerage: <span className="font-medium text-foreground">{rupees(totalBrokerage)}</span></div>
+              <div>Paid: <span className="font-medium text-foreground">{rupees(totalPaid)}</span></div>
             </div>
           </div>
 
@@ -770,7 +772,7 @@ function SendBrokerLedgerWhatsAppDialog({
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <WhatsAppIcon className="h-4 w-4 fill-white" />}
               Send Statement PDF on WhatsApp
             </Button>
-            <p className="text-[11px] text-muted-foreground text-center -mt-0.5">
+            <p className="text-xs text-muted-foreground text-center -mt-0.5">
               Attaches the full brokerage statement for this period as a PDF - both
               voucher types, so the opening and closing balances reconcile.
             </p>

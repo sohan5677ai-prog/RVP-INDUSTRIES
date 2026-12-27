@@ -1,9 +1,11 @@
+import { useRowKeys } from '@/lib/useRowKeys';
 import { useRef } from 'react';
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import { Textarea } from '@/components/ui/textarea';
 
 export interface ContractClause {
   title: string;
@@ -73,6 +75,7 @@ export function TermsEditor({
 }) {
   const refs = useRef<Record<number, HTMLTextAreaElement | null>>({});
   const lastFocused = useRef<number>(-1);
+  const rowKeys = useRowKeys(terms.length);
 
   const set = (i: number, patch: Partial<ContractClause>) =>
     onChange(terms.map((t, j) => (j === i ? { ...t, ...patch } : t)));
@@ -81,9 +84,13 @@ export function TermsEditor({
     if (j < 0 || j >= terms.length) return;
     const next = [...terms];
     [next[i], next[j]] = [next[j], next[i]];
+    rowKeys.move(i, j);
     onChange(next);
   };
-  const remove = (i: number) => onChange(terms.filter((_, j) => j !== i));
+  const remove = (i: number) => {
+    rowKeys.remove(i);
+    onChange(terms.filter((_, j) => j !== i));
+  };
   const add = () => {
     onChange([...terms, { title: 'New clause', body: '' }]);
     setTimeout(() => refs.current[terms.length]?.focus(), 0);
@@ -106,7 +113,7 @@ export function TermsEditor({
   return (
     <div className="space-y-4">
       <div className="rounded-xl bg-muted/40 p-3">
-        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Insert a figure (click inside a clause first)
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -117,7 +124,7 @@ export function TermsEditor({
               title={p.meaning}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => insert(p.key)}
-              className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px] text-primary hover:bg-primary/10"
+              className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-xs text-primary hover:bg-primary/10"
             >
               {`{${p.key}}`}
             </button>
@@ -127,7 +134,7 @@ export function TermsEditor({
 
       <ol className="space-y-3">
         {terms.map((t, i) => (
-          <li key={i} className="glass rounded-xl p-3">
+          <li key={rowKeys.keys[i]} className="glass rounded-xl p-3">
             <div className="flex items-center gap-2">
               <span className="w-6 shrink-0 font-mono text-sm font-bold text-primary">{i + 1}.</span>
               <Input aria-label={`Clause ${i + 1} title`} value={t.title} onChange={(e) => set(i, { title: e.target.value })} className="h-8 font-semibold" />
@@ -143,7 +150,7 @@ export function TermsEditor({
                 </Button>
               </div>
             </div>
-            <textarea
+            <Textarea
               ref={(el) => { refs.current[i] = el; }}
               aria-label={`Clause ${i + 1} text`}
               rows={Math.min(8, Math.max(3, Math.ceil(t.body.length / 95)))}

@@ -98,7 +98,7 @@ export function WeightReadout(props: WeightReadoutProps) {
       {/* Header */}
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
         <div className="flex items-center gap-3">
-          <span className={cn('inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] ring-1', PILL[status.tone])}>
+          <span className={cn('inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] ring-1', PILL[status.tone])}>
             <span className={cn('h-1.5 w-1.5 rounded-full', DOT[status.tone])} />
             {status.label}
           </span>
@@ -134,7 +134,7 @@ export function WeightReadout(props: WeightReadoutProps) {
               className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors', props.isManual ? 'bg-amber-400 text-stone-950' : 'text-stone-400 hover:text-stone-200')}
               title="Type the weight from the indicator (F8)"
             >
-              <Keyboard className="h-3.5 w-3.5" /> Manual <kbd className="font-mono text-[10px] opacity-60">F8</kbd>
+              <Keyboard className="h-3.5 w-3.5" /> Manual <kbd className="font-mono text-xs opacity-60">F8</kbd>
             </button>
           </div>
         </div>
@@ -143,11 +143,11 @@ export function WeightReadout(props: WeightReadoutProps) {
       {/* Display window */}
       <div className="relative z-10 px-5 pb-1 pt-4">
         <div className="kata-display-window relative rounded-2xl px-5 py-6 sm:px-8">
-          <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-[0.22em] text-stone-400">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-[0.22em] text-stone-400">
             <span className="flex items-center gap-2">
               {netMode ? 'Net weight' : props.tripType === 'SINGLE' ? 'Weight' : 'Live weight'}
               {targetOn && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] tracking-[0.14em] text-amber-300 ring-1 ring-amber-400/30">
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-xs tracking-[0.14em] text-amber-300 ring-1 ring-amber-400/30">
                   <Target className="h-3 w-3" /> Target
                 </span>
               )}
@@ -249,13 +249,13 @@ export function WeightReadout(props: WeightReadoutProps) {
       </div>
 
       <div className="relative z-10 flex items-center justify-between border-t border-white/[0.05] px-5 py-2.5">
-        <span className="text-[11px] text-stone-500">
+        <span className="text-xs text-stone-500">
           {ready ? 'As printed on the ticket' : 'Gross and tare appear on the second weight'}
         </span>
         <button
           type="button"
           onClick={props.onToggleFault}
-          className={cn('text-[11px] font-medium underline-offset-4 hover:underline', props.faultFlaggedManually ? 'text-red-300' : 'text-stone-500 hover:text-stone-300')}
+          className={cn('text-xs font-medium underline-offset-4 hover:underline', props.faultFlaggedManually ? 'text-red-300' : 'text-stone-500 hover:text-stone-300')}
           title="Use if the indicator shows NO DLC but the ERP has not picked it up"
         >
           {props.faultFlaggedManually ? 'Clear manual NO DLC flag' : 'Indicator shows NO DLC?'}
@@ -268,7 +268,7 @@ export function WeightReadout(props: WeightReadoutProps) {
 function LedgerCell({ label, value, accent, muted }: { label: string; value: number | null; accent?: boolean; muted?: boolean }) {
   return (
     <div className={cn('px-5 py-3.5 [&:not(:first-child)]:border-l [&:not(:first-child)]:border-white/[0.07]', accent && 'bg-amber-400/[0.06]')}>
-      <div className={cn('text-[10px] font-semibold uppercase tracking-[0.2em]', accent ? 'text-amber-300/90' : 'text-stone-500')}>{label}</div>
+      <div className={cn('text-xs font-semibold uppercase tracking-[0.2em]', accent ? 'text-amber-300/90' : 'text-stone-500')}>{label}</div>
       <div className={cn('mt-1 whitespace-nowrap font-mono text-lg font-medium tabular-nums', accent ? 'text-amber-200' : muted || value == null ? 'text-stone-600' : 'text-stone-100')}>
         {value != null ? fmt(value) : '—'}
         {value != null && <span className="ml-1 text-xs text-stone-500">kg</span>}

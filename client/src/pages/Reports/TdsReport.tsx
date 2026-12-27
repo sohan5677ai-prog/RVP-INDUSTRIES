@@ -180,7 +180,7 @@ export default function TdsReport({ embedded = false }: { embedded?: boolean } =
                         <TableCell className="font-medium">{r.deductorName}</TableCell>
                         <TableCell className="font-sans text-xs font-medium text-foreground/80">{r.pan ?? '-'}</TableCell>
                         <TableCell>{r.invoiceNumber ?? '-'}</TableCell>
-                        <TableCell><Badge variant="secondary" className="font-mono text-[10px]">{r.section}</Badge></TableCell>
+                        <TableCell><Badge variant="secondary" className="font-mono text-xs">{r.section}</Badge></TableCell>
                         <TableCell className="text-right"><Num v={r.saleValue} /></TableCell>
                         <TableCell className="text-right text-muted-foreground">{r.tdsRate}%</TableCell>
                         <TableCell className="text-right"><Num v={r.tdsAmount} bold /></TableCell>

@@ -1,5 +1,6 @@
 import { MILL_LOCATION } from '../lib/millLocation.js';
 import { applyTargetNet, readTargetNet, TargetNetError } from '../lib/kataTargetNet.js';
+import { markInwardEwbUsed } from '../services/inwardEwb.service.js';
 import { Request, Response } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
@@ -547,6 +548,7 @@ export async function createTicketHandler(req: Request, res: Response) {
     weightSource,
     manualWeightReason,
     forceDirection,
+    inwardEwbId,
   } = req.body;
 
   if (!vehicleNumber?.trim()) {
@@ -766,6 +768,12 @@ export async function createTicketHandler(req: Request, res: Response) {
     notifyInternalKataCompleted(ticket).catch((err: any) =>
       logger.warn('[weighbridge] Internal Kata WhatsApp alert failed:', err.message)
     );
+  }
+
+  // The inward e-way bill that filled this ticket is now used, so the same
+  // lorry's next trip does not autofill from it again.
+  if (typeof inwardEwbId === 'string' && inwardEwbId && !transfer.enabled) {
+    await markInwardEwbUsed(inwardEwbId, ticket.id);
   }
 
   res.status(201).json(ticket);

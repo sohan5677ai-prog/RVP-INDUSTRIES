@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 export type ComboOption = { value: string; label: string; hint?: string };
 
 type ComboboxProps = {
+  id?: string;
   options: ComboOption[];
   value: string;
   onChange: (value: string) => void;
@@ -22,7 +23,7 @@ type ComboboxProps = {
 
 /** Searchable single-select - a glass trigger over a filterable, frosted list. */
 export const Combobox = forwardRef<HTMLButtonElement, ComboboxProps>(function Combobox({
-  options, value, onChange, placeholder = 'Select…', searchPlaceholder = 'Search…',
+  id, options, value, onChange, placeholder = 'Select…', searchPlaceholder = 'Search…',
   emptyText = 'No matches.', className, contentClassName, disabled, ariaLabel,
   allowCustomValue = false, customValueLabel = 'Use',
 }, ref) {
@@ -49,6 +50,7 @@ export const Combobox = forwardRef<HTMLButtonElement, ComboboxProps>(function Co
       <PopoverTrigger asChild>
         <button
           ref={ref}
+          id={id}
           type="button"
           role="combobox"
           aria-expanded={open}

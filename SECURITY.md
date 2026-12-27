@@ -8,9 +8,7 @@ This document says how to report a problem and what we do about it.
 Report privately — please do **not** open a public GitHub issue, and do not post details in a
 public chat channel or WhatsApp group.
 
-- Email: **security@rvpindustries.example** with `SECURITY` in the subject line.
-  <!-- TODO: replace with the real security contact before sharing this repo or
-       handing it to the VAPT auditor. -->
+- Email: **rvpindustries2024@gmail.com** with `SECURITY` in the subject line.
 
 - Include: what you found, the steps to reproduce it, the affected URL or file, and what an
   attacker could do with it. A screenshot or a short request/response capture helps.

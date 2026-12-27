@@ -1,3 +1,4 @@
+import { usePageTitle } from '@/lib/usePageTitle';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { CircleAlert, Download, Loader2, Play, X } from 'lucide-react';
@@ -30,6 +31,7 @@ function deduction(r: Report): string {
 }
 
 export default function QualityReport() {
+  usePageTitle('Quality report');
   const { token = '' } = useParams();
   const [data, setData] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -121,7 +123,7 @@ export default function QualityReport() {
               <div key={r.label} className="flex items-center gap-3">
                 <span className="w-40 shrink-0 text-sm">
                   {r.label}
-                  <span className="block text-[11px] text-slate-500">{r.higherIsBetter === false ? 'lower is better' : 'higher is better'}</span>
+                  <span className="block text-xs text-slate-500">{r.higherIsBetter === false ? 'lower is better' : 'higher is better'}</span>
                 </span>
                 <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-200">
                   <span className="block h-full rounded-full" style={{ width: `${r.value}%`, backgroundColor: barColor(r.higherIsBetter === false ? 100 - r.value : r.value) }} />

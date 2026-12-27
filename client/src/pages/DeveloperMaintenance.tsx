@@ -1,3 +1,5 @@
+import { clockTime } from '@/lib/format';
+import { activateOnKey } from '@/lib/a11y';
 import { useEffect, useState, memo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -29,6 +31,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import MaintenanceScreen from './MaintenanceScreen';
+import { confirmDialog } from '@/lib/confirm';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { Textarea } from '@/components/ui/textarea';
 
 const DURATION_PRESETS = [
   { label: '5 Mins', minutes: 5 },
@@ -255,10 +260,10 @@ export default function DeveloperMaintenance() {
                 {status?.message}
               </p>
               <div className="flex items-center gap-4 text-xs text-amber-900/80 dark:text-amber-300/80 pt-1 font-semibold">
-                <span>Started: {status?.startedAt ? new Date(status.startedAt).toLocaleTimeString() : 'Recently'}</span>
+                <span>Started: {status?.startedAt ? clockTime(status.startedAt) : 'Recently'}</span>
                 <span>•</span>
                 <span>
-                  Expected End: {status?.endsAt ? new Date(status.endsAt).toLocaleTimeString() : 'In a few minutes'}
+                  Expected End: {status?.endsAt ? clockTime(status.endsAt) : 'In a few minutes'}
                 </span>
               </div>
             </div>
@@ -266,7 +271,7 @@ export default function DeveloperMaintenance() {
             {/* Countdown Box & Live Extension Controls */}
             <div className="flex flex-col items-center sm:items-end gap-3 bg-card border border-border dark:border-amber-500/20 rounded-2xl p-4 shrink-0 shadow-sm">
               <div className="text-center sm:text-right">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   TIME LEFT FOR USERS
                 </div>
                 <DevLiveCountdown endsAt={status?.endsAt} isUnderMaintenance={isUnderMaintenance} />
@@ -274,7 +279,7 @@ export default function DeveloperMaintenance() {
 
               {/* Quick Extend Buttons */}
               <div className="flex items-center gap-1.5 flex-wrap justify-center">
-                <span className="text-[10px] text-muted-foreground mr-1 font-bold uppercase tracking-wider">Extend:</span>
+                <span className="text-xs text-muted-foreground mr-1 font-bold uppercase tracking-wider">Extend:</span>
                 {[5, 10, 15, 30].map((mins) => (
                   <Button
                     key={mins}
@@ -322,7 +327,7 @@ export default function DeveloperMaintenance() {
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-foreground text-base">System is Online</h3>
-                <span className="text-[10px] bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 px-2.5 py-0.5 rounded-full font-bold">
+                <span className="text-xs bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 px-2.5 py-0.5 rounded-full font-bold">
                   Normal Operations
                 </span>
               </div>
@@ -366,7 +371,7 @@ export default function DeveloperMaintenance() {
             <CardContent className="space-y-5">
               {/* Duration Presets */}
               <div className="space-y-2.5">
-                <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                <Label htmlFor="developer-maintenance-select-maintenance-duration" className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                   <Clock className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
                   Select Maintenance Duration
                 </Label>
@@ -375,18 +380,13 @@ export default function DeveloperMaintenance() {
                   {DURATION_PRESETS.map((p) => {
                     const isSelected = !customMinutes && durationMinutes === p.minutes;
                     return (
-                      <button
+                      <ToggleChip
                         key={p.minutes}
-                        type="button"
                         onClick={() => handlePresetClick(p.minutes)}
-                        className={`px-3 py-2.5 rounded-xl border text-xs text-center transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-amber-600 dark:bg-amber-500 text-white dark:text-black border-amber-600 dark:border-amber-400 font-bold shadow-sm ring-2 ring-amber-500/20'
-                            : 'bg-secondary/60 hover:bg-secondary border-border text-foreground font-semibold hover:border-amber-500/40'
-                        }`}
+                        active={isSelected}
                       >
                         {p.label}
-                      </button>
+                      </ToggleChip>
                     );
                   })}
                 </div>
@@ -395,7 +395,7 @@ export default function DeveloperMaintenance() {
                 <div className="flex items-center gap-2 pt-1">
                   <span className="text-xs text-muted-foreground whitespace-nowrap font-medium">Or custom duration:</span>
                   <div className="relative w-36">
-                    <Input
+                    <Input id="developer-maintenance-select-maintenance-duration"
                       type="number"
                       min="1"
                       max="1440"
@@ -407,7 +407,7 @@ export default function DeveloperMaintenance() {
                       }}
                       className="h-9 text-xs pr-10 bg-background border-border text-foreground font-semibold rounded-lg"
                     />
-                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground font-semibold uppercase">
+                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-semibold uppercase">
                       mins
                     </span>
                   </div>
@@ -424,7 +424,7 @@ export default function DeveloperMaintenance() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. System Maintenance in Progress"
-                  className="h-10 text-sm bg-background border-border text-foreground rounded-xl placeholder:text-muted-foreground/60 font-medium"
+                  className="h-10 text-sm bg-background border-border text-foreground rounded-xl placeholder:text-muted-foreground font-medium"
                 />
               </div>
 
@@ -433,13 +433,13 @@ export default function DeveloperMaintenance() {
                 <Label htmlFor="maint-msg" className="text-xs font-semibold text-foreground">
                   Message from Developer (Detailed explanation of updates)
                 </Label>
-                <textarea
+                <Textarea
                   id="maint-msg"
                   rows={4}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Explain to the users what is being upgraded..."
-                  className="w-full rounded-xl bg-background border border-border p-3 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 font-medium leading-relaxed"
+                  className="w-full p-3 text-xs sm:text-sm font-medium leading-relaxed"
                 />
               </div>
 
@@ -454,7 +454,7 @@ export default function DeveloperMaintenance() {
                   value={contactInfo}
                   onChange={(e) => setContactInfo(e.target.value)}
                   placeholder="e.g. Developer Contact / Tech Desk: +91 9440216173"
-                  className="h-10 text-xs sm:text-sm bg-background border-border text-foreground rounded-xl placeholder:text-muted-foreground/60 font-medium"
+                  className="h-10 text-xs sm:text-sm bg-background border-border text-foreground rounded-xl placeholder:text-muted-foreground font-medium"
                 />
               </div>
 
@@ -500,17 +500,17 @@ export default function DeveloperMaintenance() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2.5">
-              {MESSAGE_TEMPLATES.map((tmpl, idx) => (
+              {MESSAGE_TEMPLATES.map((tmpl) => (
                 <div
-                  key={idx}
-                  onClick={() => handleTemplateClick(tmpl)}
+                  key={tmpl.title}
+                  role="button" tabIndex={0} onKeyDown={activateOnKey} onClick={() => handleTemplateClick(tmpl)}
                   className="p-3.5 rounded-xl border border-border bg-secondary/40 hover:bg-secondary/80 hover:border-amber-500/40 hover:shadow-xs transition-all cursor-pointer group"
                 >
                   <div className="text-xs font-bold text-foreground group-hover:text-amber-800 dark:group-hover:text-amber-300 flex items-center justify-between">
                     <span>{tmpl.title}</span>
                     <Zap className="h-3 w-3 opacity-0 group-hover:opacity-100 text-amber-600 dark:text-amber-400 transition-opacity" />
                   </div>
-                  <p className="text-[11.5px] text-muted-foreground font-normal mt-1.5 line-clamp-2 leading-relaxed group-hover:text-foreground/80">
+                  <p className="text-xs text-muted-foreground font-normal mt-1.5 line-clamp-2 leading-relaxed group-hover:text-foreground/80">
                     {tmpl.message}
                   </p>
                 </div>
@@ -561,11 +561,11 @@ export default function DeveloperMaintenance() {
 
           <div className="my-3 rounded-xl bg-secondary/40 border border-border p-3.5 text-xs space-y-1.5 text-foreground">
             <div>
-              <span className="text-muted-foreground font-bold uppercase tracking-wider text-[10px]">Title:</span>{' '}
+              <span className="text-muted-foreground font-bold uppercase tracking-wider text-xs">Title:</span>{' '}
               <span className="font-semibold">{title}</span>
             </div>
             <div className="line-clamp-2">
-              <span className="text-muted-foreground font-bold uppercase tracking-wider text-[10px]">Message:</span>{' '}
+              <span className="text-muted-foreground font-bold uppercase tracking-wider text-xs">Message:</span>{' '}
               <span className="text-muted-foreground">{message}</span>
             </div>
           </div>
@@ -642,8 +642,13 @@ export default function DeveloperMaintenance() {
               variant="destructive"
               size="sm"
               disabled={resetMutation.isPending}
-              onClick={() => {
-                if (confirm('CRITICAL WARNING: This will permanently delete all transaction records and restart your ledgers from zero. Are you sure you want to proceed?')) {
+              onClick={async () => {
+                if (await confirmDialog({
+                  title: 'Delete all transaction records?',
+                  description: 'This permanently deletes every transaction and restarts your ledgers from zero. It cannot be undone.',
+                  confirmLabel: 'Delete everything',
+                  destructive: true,
+                })) {
                   resetMutation.mutate();
                 }
               }}

@@ -53,7 +53,7 @@ function Column({ title, groups, total }: { title: string; groups: ReportGroup[]
     <Card className="p-0 overflow-hidden">
       <div className="px-5 py-3 border-b bg-muted/50 flex items-center justify-between">
         <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">{title}</h2>
-        <span className="text-[11px] uppercase tracking-wider text-muted-foreground">as at</span>
+        <span className="text-xs uppercase tracking-wider text-muted-foreground">as at</span>
       </div>
       <div className="px-5 py-3 divide-y divide-border/60">
         {groups.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">No balances.</div>}

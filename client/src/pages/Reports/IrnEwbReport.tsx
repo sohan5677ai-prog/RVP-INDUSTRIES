@@ -31,9 +31,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import type { SaleDispatch, EmailLog, CompanyProfile } from '@/lib/types';
+import { NativeSelect } from '@/components/ui/native-select';
 
 interface TaxproReportData {
   sales: SaleDispatch[];
@@ -86,9 +87,9 @@ function getYesterdayIso() {
 }
 
 export function renderEwbCountdown(validUpto: string | Date | null | undefined, isCancelled = false) {
-  if (!validUpto) return <span className="text-[11px] text-muted-foreground">—</span>;
+  if (!validUpto) return <span className="text-xs text-muted-foreground">—</span>;
   const dStr = typeof validUpto === 'string' ? validUpto : validUpto.toISOString();
-  if (isCancelled) return <span className="text-[11px] text-muted-foreground line-through">{shortDate(dStr)}</span>;
+  if (isCancelled) return <span className="text-xs text-muted-foreground line-through">{shortDate(dStr)}</span>;
 
   const target = new Date(validUpto).getTime();
   const now = Date.now();
@@ -102,11 +103,11 @@ export function renderEwbCountdown(validUpto: string | Date | null | undefined, 
     return (
       <div className="flex flex-col gap-0.5">
         <span className="text-xs font-mono">{shortDate(dStr)}</span>
-        <Badge variant="destructive" className="text-[10px] py-0 px-1 font-semibold gap-1 inline-flex items-center w-fit">
+        <Badge variant="destructive" className="text-xs py-0 px-1 font-semibold gap-1 inline-flex items-center w-fit">
           <AlertTriangle className="w-2.5 h-2.5" /> Expired {hoursAgo}h {minsAgo}m ago
         </Badge>
         {within8h && (
-          <span className="text-[9px] font-bold text-amber-600 animate-pulse">
+          <span className="text-xs font-bold text-amber-600 animate-pulse">
             ⚠️ Extend allowed (within 8h)
           </span>
         )}
@@ -121,10 +122,10 @@ export function renderEwbCountdown(validUpto: string | Date | null | undefined, 
     return (
       <div className="flex flex-col gap-0.5">
         <span className="text-xs font-mono">{shortDate(dStr)}</span>
-        <Badge className="bg-amber-500 text-white hover:bg-amber-600 text-[10px] py-0 px-1 font-semibold gap-1 animate-pulse inline-flex items-center w-fit">
+        <Badge className="bg-amber-600 text-white hover:bg-amber-600 text-xs py-0 px-1 font-semibold gap-1 animate-pulse inline-flex items-center w-fit">
           <Clock className="w-2.5 h-2.5" /> Expiring in {hoursLeft}h {minsLeft}m
         </Badge>
-        <span className="text-[9px] font-medium text-amber-600">
+        <span className="text-xs font-medium text-amber-600">
           Eligible for 1-Click Extension
         </span>
       </div>
@@ -134,7 +135,7 @@ export function renderEwbCountdown(validUpto: string | Date | null | undefined, 
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-xs font-mono">{shortDate(dStr)}</span>
-      <Badge variant="outline" className="text-[10px] py-0 px-1 text-emerald-700 bg-emerald-50 border-emerald-300 font-medium inline-flex items-center w-fit">
+      <Badge variant="outline" className="text-xs py-0 px-1 text-emerald-700 bg-emerald-50 border-emerald-300 font-medium inline-flex items-center w-fit">
         Valid: {hoursLeft}h left
       </Badge>
     </div>
@@ -451,7 +452,7 @@ export default function IrnEwbReport() {
         <div className="bg-card p-4 rounded-xl border border-border shadow-sm">
           <div className="text-xs text-muted-foreground font-medium">Total Generated IRNs</div>
           <div className="text-2xl font-bold mt-1 text-indigo-600">{irnSales.length}</div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">
+          <div className="text-xs text-muted-foreground mt-0.5">
             Active: {irnSales.filter((s) => s.irnStatus !== 'CANCELLED').length} · Cancelled: {irnSales.filter((s) => s.irnStatus === 'CANCELLED').length}
           </div>
         </div>
@@ -460,7 +461,7 @@ export default function IrnEwbReport() {
           <div className="text-2xl font-bold mt-1 text-emerald-600">
             {ewbSales.filter((s) => s.ewbStatus !== 'CANCELLED').length}
           </div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">
+          <div className="text-xs text-muted-foreground mt-0.5">
             Total Filed: {ewbSales.length}
           </div>
         </div>
@@ -469,7 +470,7 @@ export default function IrnEwbReport() {
           <div className="text-2xl font-bold mt-1 text-rose-600">
             {ewbSales.filter((s) => s.ewbStatus === 'CANCELLED').length}
           </div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">All portal cancellations</div>
+          <div className="text-xs text-muted-foreground mt-0.5">All portal cancellations</div>
         </div>
         <div className="bg-card p-4 rounded-xl border border-border shadow-sm">
           <div className="text-xs text-muted-foreground font-medium">Compliance Environment</div>
@@ -477,7 +478,7 @@ export default function IrnEwbReport() {
             <ShieldCheck className="h-5 w-5 text-sky-500 shrink-0" />
             {company?.taxproSandbox ? 'Sandbox (Test)' : 'Production Live'}
           </div>
-          <div className="text-[11px] mt-1 font-medium">
+          <div className="text-xs mt-1 font-medium">
             {company?.taxproSandbox ? (
               <span className="text-amber-600 dark:text-amber-400">⚠️ Test Mode Active (No live filings)</span>
             ) : (
@@ -561,7 +562,7 @@ export default function IrnEwbReport() {
                         </TableCell>
                         <TableCell className="max-w-[200px]">
                           <div className="font-mono text-xs truncate" title={s.irn || ''}>{s.irn}</div>
-                          <div className="text-[11px] text-muted-foreground">Ack: {s.irnAckNo ?? '-'} ({s.irnAckDate ? shortDate(s.irnAckDate) : '-'})</div>
+                          <div className="text-xs text-muted-foreground">Ack: {s.irnAckNo ?? '-'} ({s.irnAckDate ? shortDate(s.irnAckDate) : '-'})</div>
                         </TableCell>
                         <TableCell className="font-semibold font-mono">
                           {rupees(totalVal)}
@@ -570,7 +571,7 @@ export default function IrnEwbReport() {
                           {s.ewbNumber ? (
                             <div className="text-xs font-mono font-medium text-emerald-700 dark:text-emerald-400">
                               #{s.ewbNumber}
-                              {s.ewbStatus === 'CANCELLED' && <span className="ml-1 text-[10px] text-rose-500">(Cancelled)</span>}
+                              {s.ewbStatus === 'CANCELLED' && <span className="ml-1 text-xs text-rose-500">(Cancelled)</span>}
                             </div>
                           ) : (
                             <span className="text-xs text-muted-foreground">-</span>
@@ -581,7 +582,7 @@ export default function IrnEwbReport() {
                             {s.irnStatus ?? 'ACT'}
                           </Badge>
                           {isCancelled && s.irnCancelledDate && (
-                            <div className="text-[10px] text-rose-600 mt-0.5">{shortDate(s.irnCancelledDate)}</div>
+                            <div className="text-xs text-rose-600 mt-0.5">{shortDate(s.irnCancelledDate)}</div>
                           )}
                         </TableCell>
                         <TableCell className="text-right space-x-1.5 whitespace-nowrap">
@@ -653,11 +654,11 @@ export default function IrnEwbReport() {
                         </TableCell>
                         <TableCell>
                           <div className="font-mono font-semibold text-xs text-emerald-700 dark:text-emerald-400">#{s.ewbNumber}</div>
-                          <div className="text-[11px] text-muted-foreground">{s.ewbDate ? shortDate(s.ewbDate) : '-'}</div>
+                          <div className="text-xs text-muted-foreground">{s.ewbDate ? shortDate(s.ewbDate) : '-'}</div>
                         </TableCell>
                         <TableCell>
                           <div className="font-medium font-mono text-xs">{s.vehicleNumber ?? '-'}</div>
-                          <div className="text-[11px] text-muted-foreground truncate max-w-[120px]">{s.transport?.name || s.transportProvider || '-'}</div>
+                          <div className="text-xs text-muted-foreground truncate max-w-[120px]">{s.transport?.name || s.transportProvider || '-'}</div>
                         </TableCell>
                         <TableCell>
                           {renderEwbCountdown(s.ewbValidUpto, isCancelled)}
@@ -726,9 +727,9 @@ export default function IrnEwbReport() {
           <div className="bg-card p-4 rounded-xl border border-border shadow-sm flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="space-y-0.5">
-                <Label className="text-xs font-semibold">Bill date</Label>
+                <Label htmlFor="irn-ewb-report-bill-date" className="text-xs font-semibold">Bill date</Label>
                 <div className="flex items-center gap-2">
-                  <Input
+                  <Input id="irn-ewb-report-bill-date"
                     type="date"
                     className="w-40 h-9 font-mono text-sm"
                     value={inwardDate}
@@ -744,7 +745,7 @@ export default function IrnEwbReport() {
             </div>
             <div className="text-xs text-muted-foreground max-w-md space-y-1">
               <p>Fetches all E-Way Bills generated by outside suppliers/consignors with our GSTIN as consignee. You can reject incorrect bills within 72 hours.</p>
-              <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+              <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
                 ℹ️ Note: NIC policy permits querying <strong>yesterday or earlier dates</strong> only. Today&apos;s generated bills cannot be fetched (NIC Error 366).
               </p>
             </div>
@@ -774,10 +775,10 @@ export default function IrnEwbReport() {
                   <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No supplier raised an E-Way Bill on our GSTIN on {inwardDateLabel}.</TableCell></TableRow>
                 ) : (
                   inwardList.map((item, idx) => (
-                    <TableRow key={idx}>
+                    <TableRow key={item.ewbNo ?? idx}>
                       <TableCell>
                         <div className="font-mono font-semibold text-xs text-indigo-700 dark:text-indigo-400">#{item.ewbNo}</div>
-                        <div className="text-[11px] text-muted-foreground">{item.ewbDate}</div>
+                        <div className="text-xs text-muted-foreground">{item.ewbDate}</div>
                       </TableCell>
                       <TableCell>
                         <div className="font-medium text-foreground">{item.supplierName || '-'}</div>
@@ -827,7 +828,7 @@ export default function IrnEwbReport() {
               <p className="text-xs text-muted-foreground mt-1">
                 Verify any transporter ID (TRANSIN or 15-digit GSTIN) directly with the national GST/E-Way Bill portal.
               </p>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 Note: Non-existent, test, or unenrolled GSTINs will return NIC Error 328 (&quot;Could not retrieve transporter details&quot;).
               </p>
             </div>
@@ -904,7 +905,7 @@ export default function IrnEwbReport() {
                       <TableCell>
                         <Badge variant={['FAILED', 'BOUNCED', 'COMPLAINED'].includes(log.status) ? 'destructive' : 'success'}>{log.status}</Badge>
                         {['FAILED', 'BOUNCED'].includes(log.status) && log.errorMessage && (
-                          <div className="mt-1 max-w-[220px] truncate text-[10px] text-destructive" title={log.errorMessage}>{log.errorMessage}</div>
+                          <div className="mt-1 max-w-[220px] truncate text-xs text-destructive" title={log.errorMessage}>{log.errorMessage}</div>
                         )}
                       </TableCell>
                       <TableCell className="text-right">
@@ -971,14 +972,14 @@ export default function IrnEwbReport() {
                         <TableCell>
                           <div className="flex flex-wrap gap-1">
                             {ewbs.map((no) => (
-                              <Badge key={no} variant="outline" className="font-mono text-[10px]">
+                              <Badge key={no} variant="outline" className="font-mono text-xs">
                                 {no}
                               </Badge>
                             ))}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant="default" className="bg-emerald-600 text-white text-[10px]">
+                          <Badge variant="default" className="bg-emerald-600 text-white text-xs">
                             {c.status || 'ACTIVE'}
                           </Badge>
                         </TableCell>
@@ -1004,8 +1005,8 @@ export default function IrnEwbReport() {
             </div>
 
             <div>
-              <Label>Vehicle Number *</Label>
-              <Input
+              <Label htmlFor="irn-ewb-report-vehicle-number">Vehicle Number *</Label>
+              <Input id="irn-ewb-report-vehicle-number"
                 placeholder="e.g. AP03TC1234"
                 className="uppercase font-mono"
                 value={cewbVehicle}
@@ -1015,16 +1016,16 @@ export default function IrnEwbReport() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>From Place *</Label>
-                <Input
+                <Label htmlFor="irn-ewb-report-from-place">From Place *</Label>
+                <Input id="irn-ewb-report-from-place"
                   value={cewbFromPlace}
                   onChange={(e) => setCewbFromPlace(e.target.value)}
                   placeholder="e.g. Punganur"
                 />
               </div>
               <div>
-                <Label>From State Code *</Label>
-                <Input
+                <Label htmlFor="irn-ewb-report-from-state-code">From State Code *</Label>
+                <Input id="irn-ewb-report-from-state-code"
                   type="number"
                   value={cewbFromState}
                   onChange={(e) => setCewbFromState(Number(e.target.value))}
@@ -1033,10 +1034,10 @@ export default function IrnEwbReport() {
             </div>
 
             <div className="space-y-2">
-              <Label>Select Active E-Way Bills to Bundle</Label>
+              <FieldCaption>Select Active E-Way Bills to Bundle</FieldCaption>
               <div className="max-h-36 overflow-y-auto border rounded-lg p-2 space-y-1 bg-muted/20">
                 {ewbSales.filter((s) => s.ewbNumber && s.ewbStatus !== 'CANCELLED').length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground">No active dispatches with EWBs found.</p>
+                  <p className="text-xs text-muted-foreground">No active dispatches with EWBs found.</p>
                 ) : (
                   ewbSales
                     .filter((s) => s.ewbNumber && s.ewbStatus !== 'CANCELLED')
@@ -1058,7 +1059,7 @@ export default function IrnEwbReport() {
                             }}
                           />
                           <span className="font-mono font-medium">{no}</span>
-                          <span className="text-muted-foreground text-[11px] truncate">
+                          <span className="text-muted-foreground text-xs truncate">
                             ({s.saleOrder?.buyer?.name || 'Buyer'} - {s.invoiceNumber || 'Inv'})
                           </span>
                         </label>
@@ -1069,8 +1070,8 @@ export default function IrnEwbReport() {
             </div>
 
             <div>
-              <Label>Or Enter EWB Numbers Manually (Comma separated)</Label>
-              <Input
+              <Label htmlFor="irn-ewb-report-or-enter-ewb-numbers-manuall">Or Enter EWB Numbers Manually (Comma separated)</Label>
+              <Input id="irn-ewb-report-or-enter-ewb-numbers-manuall"
                 placeholder="e.g. 211234567890, 211234567891"
                 value={cewbEwbInput}
                 onChange={(e) => setCewbEwbInput(e.target.value)}
@@ -1188,9 +1189,9 @@ export default function IrnEwbReport() {
                 )}
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Reason Code *</Label>
-                  <select
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  <Label htmlFor="irn-ewb-report-reason-code" className="text-xs">Reason Code *</Label>
+                  <NativeSelect id="irn-ewb-report-reason-code"
+                    className="h-10 w-full"
                     value={cancelReason}
                     onChange={(e) => setCancelReason(e.target.value)}
                   >
@@ -1209,12 +1210,12 @@ export default function IrnEwbReport() {
                         <option value="4">4 - Others</option>
                       </>
                     )}
-                  </select>
+                  </NativeSelect>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Cancellation Remarks *</Label>
-                  <Input
+                  <Label htmlFor="irn-ewb-report-cancellation-remarks" className="text-xs">Cancellation Remarks *</Label>
+                  <Input id="irn-ewb-report-cancellation-remarks"
                     value={cancelRemarks}
                     onChange={(e) => setCancelRemarks(e.target.value)}
                     placeholder="Enter reason for portal audit log..."
@@ -1268,8 +1269,8 @@ export default function IrnEwbReport() {
               Update the lorry number on active E-Way Bill <strong>#{updateVehTarget?.ewbNumber}</strong> on the government portal without cancelling the bill.
             </p>
             <div className="space-y-1.5">
-              <Label className="text-xs">New Vehicle Number *</Label>
-              <Input
+              <Label htmlFor="irn-ewb-report-new-vehicle-number" className="text-xs">New Vehicle Number *</Label>
+              <Input id="irn-ewb-report-new-vehicle-number"
                 value={newVehicleNo}
                 onChange={(e) => setNewVehicleNo(e.target.value.toUpperCase())}
                 placeholder="e.g. AP04TT1234"
@@ -1277,18 +1278,18 @@ export default function IrnEwbReport() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">From Place *</Label>
-                <Input value={vehFromPlace} onChange={(e) => setVehFromPlace(e.target.value)} placeholder="Town name" />
+                <Label htmlFor="irn-ewb-report-from-place-2" className="text-xs">From Place *</Label>
+                <Input id="irn-ewb-report-from-place-2" value={vehFromPlace} onChange={(e) => setVehFromPlace(e.target.value)} placeholder="Town name" />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">From State Code *</Label>
-                <Input type="number" value={vehFromState} onChange={(e) => setVehFromState(Number(e.target.value))} />
+                <Label htmlFor="irn-ewb-report-from-state-code-2" className="text-xs">From State Code *</Label>
+                <Input id="irn-ewb-report-from-state-code-2" type="number" value={vehFromState} onChange={(e) => setVehFromState(Number(e.target.value))} />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Reason for Vehicle Change</Label>
-              <select
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              <Label htmlFor="irn-ewb-report-reason-for-vehicle-change" className="text-xs">Reason for Vehicle Change</Label>
+              <NativeSelect id="irn-ewb-report-reason-for-vehicle-change"
+                className="h-10 w-full"
                 value={vehReasonCode}
                 onChange={(e) => setVehReasonCode(e.target.value)}
               >
@@ -1296,11 +1297,11 @@ export default function IrnEwbReport() {
                 <option value="2">2 - Due to Transshipment</option>
                 <option value="3">3 - Others</option>
                 <option value="4">4 - First Time Part-B</option>
-              </select>
+              </NativeSelect>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Reason Remarks</Label>
-              <Input
+              <Label htmlFor="irn-ewb-report-reason-remarks" className="text-xs">Reason Remarks</Label>
+              <Input id="irn-ewb-report-reason-remarks"
                 value={vehReasonRem}
                 onChange={(e) => setVehReasonRem(e.target.value)}
                 placeholder="e.g. Lorry punctured / engine problem"
@@ -1332,12 +1333,12 @@ export default function IrnEwbReport() {
             </p>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">Current Vehicle No</Label>
-                <Input value={extendValTarget?.vehicleNumber || ''} disabled className="bg-muted/50" />
+                <Label htmlFor="irn-ewb-report-current-vehicle-no" className="text-xs">Current Vehicle No</Label>
+                <Input id="irn-ewb-report-current-vehicle-no" value={extendValTarget?.vehicleNumber || ''} disabled className="bg-muted/50" />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Remaining Distance (KM) *</Label>
-                <Input
+                <Label htmlFor="irn-ewb-report-remaining-distance-km" className="text-xs">Remaining Distance (KM) *</Label>
+                <Input id="irn-ewb-report-remaining-distance-km"
                   type="number"
                   min="1"
                   max="4000"
@@ -1348,18 +1349,18 @@ export default function IrnEwbReport() {
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5 col-span-2">
-                <Label className="text-xs">Current Location (Town) *</Label>
-                <Input value={extFromPlace} onChange={(e) => setExtFromPlace(e.target.value)} placeholder="Town name" />
+                <Label htmlFor="irn-ewb-report-current-location-town" className="text-xs">Current Location (Town) *</Label>
+                <Input id="irn-ewb-report-current-location-town" value={extFromPlace} onChange={(e) => setExtFromPlace(e.target.value)} placeholder="Town name" />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">PIN Code *</Label>
-                <Input type="number" value={extFromPincode} onChange={(e) => setExtFromPincode(Number(e.target.value))} />
+                <Label htmlFor="irn-ewb-report-pin-code" className="text-xs">PIN Code *</Label>
+                <Input id="irn-ewb-report-pin-code" type="number" value={extFromPincode} onChange={(e) => setExtFromPincode(Number(e.target.value))} />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Extension Reason</Label>
-              <select
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              <Label htmlFor="irn-ewb-report-extension-reason" className="text-xs">Extension Reason</Label>
+              <NativeSelect id="irn-ewb-report-extension-reason"
+                className="h-10 w-full"
                 value={extRsnCode}
                 onChange={(e) => setExtRsnCode(Number(e.target.value))}
               >
@@ -1368,11 +1369,11 @@ export default function IrnEwbReport() {
                 <option value={3}>3 - Transshipment Delay</option>
                 <option value={4}>4 - Accident / Mechanical Trouble</option>
                 <option value={5}>5 - Others</option>
-              </select>
+              </NativeSelect>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Extension Remarks</Label>
-              <Input
+              <Label htmlFor="irn-ewb-report-extension-remarks" className="text-xs">Extension Remarks</Label>
+              <Input id="irn-ewb-report-extension-remarks"
                 value={extRemarks}
                 onChange={(e) => setExtRemarks(e.target.value)}
                 placeholder="e.g. Highway traffic jam / tyre replacement"

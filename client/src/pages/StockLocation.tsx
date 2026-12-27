@@ -22,6 +22,7 @@ import { ExpandPanel, PanelLabel, PanelStack, PanelCard, PanelTitle, PanelMeta, 
 import { useDebounce } from '@/lib/useDebounce';
 import { cn } from '@/lib/utils';
 import type { ExportColumn } from '@/lib/export';
+import { Button } from '@/components/ui/button';
 
 type LocationType = 'RVP' | 'PGR COLD' | 'Murugan' | 'KNM Multi';
 
@@ -495,7 +496,7 @@ export default function StockLocation() {
       />
 
       {/* KPI tiles */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Stock on Hand</CardTitle>
@@ -503,7 +504,7 @@ export default function StockLocation() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-primary">{toTonnes(metrics.totalRemWeightKg).toFixed(2)} MT</div>
-            <p className="text-[10px] text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               After depletion · {selectedLoc === 'All' ? 'All locations' : selectedLoc}
             </p>
           </CardContent>
@@ -515,7 +516,7 @@ export default function StockLocation() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-emerald-600">{rupees(metrics.totalRemValue)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Seed cost + freight (if BASE price, excl. GST)
               {metrics.totalRecvValue !== metrics.totalRemValue && (
                 <span className="block">of {rupees(metrics.totalRecvValue)} total received</span>
@@ -530,7 +531,7 @@ export default function StockLocation() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-rose-600">{rupees(metrics.overallAvg)}/kg</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Across remaining stock</p>
+            <p className="text-xs text-muted-foreground mt-1">Across remaining stock</p>
           </CardContent>
         </Card>
         <Card>
@@ -540,7 +541,7 @@ export default function StockLocation() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-sky-600">{toTonnes(metrics.pappuToConvertKg).toFixed(2)} MT</div>
-            <p className="text-[10px] text-muted-foreground mt-1">60% out-turn of stock on hand</p>
+            <p className="text-xs text-muted-foreground mt-1">60% out-turn of stock on hand</p>
           </CardContent>
         </Card>
         <Card>
@@ -550,7 +551,7 @@ export default function StockLocation() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-violet-600">{rupees(metrics.totalOutstandingLoan)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Principal owed to bank against stock</p>
+            <p className="text-xs text-muted-foreground mt-1">Principal owed to bank against stock</p>
           </CardContent>
         </Card>
       </div>
@@ -593,13 +594,13 @@ export default function StockLocation() {
           <Input id="to-date" type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className="w-40" />
         </div>
         {(searchQuery || fromDate || toDate) && (
-          <button
+          <Button
             type="button"
             onClick={() => { setSearchQuery(''); setFromDate(''); setToDate(''); }}
-            className="text-xs text-muted-foreground underline-offset-2 hover:underline pb-2.5"
+            variant="link" size="inline" className="text-xs text-muted-foreground pb-2.5"
           >
             Clear
-          </button>
+          </Button>
         )}
       </div>
 
@@ -677,7 +678,7 @@ export default function StockLocation() {
                         <Badge variant="outline" className="bg-primary/5 text-primary border-primary/20 text-xs font-extrabold px-2 py-0.5">
                           {rupees(b.price)}/kg
                         </Badge>
-                        {depleted && <Badge variant="outline" className="ml-2 text-[10px]">Sold through</Badge>}
+                        {depleted && <Badge variant="outline" className="ml-2 text-xs">Sold through</Badge>}
                       </TableCell>
                       <TableCell className="text-right font-medium">{b.lorries || '-'}</TableCell>
                       <TableCell className="text-right text-muted-foreground">
@@ -686,13 +687,13 @@ export default function StockLocation() {
                       <TableCell className="text-right font-semibold">
                         {toTonnes(b.remainingKg).toFixed(2)} MT
                         {b.remainingKg !== b.receivedKg && (
-                          <span className="block text-[10px] text-muted-foreground font-normal">of {toTonnes(b.receivedKg).toFixed(2)} received</span>
+                          <span className="block text-xs text-muted-foreground font-normal">of {toTonnes(b.receivedKg).toFixed(2)} received</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right font-semibold text-emerald-600">
                         {rupees(b.remainingValue)}
                         {b.remainingValue !== b.receivedValue && b.receivedValue > 0 && (
-                          <span className="block text-[10px] text-muted-foreground font-normal">of {rupees(b.receivedValue)} received</span>
+                          <span className="block text-xs text-muted-foreground font-normal">of {rupees(b.receivedValue)} received</span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -726,7 +727,7 @@ export default function StockLocation() {
                                       <>
                                         {kg(l.remainingKg)}
                                         {l.remainingKg !== l.receivedKg && (
-                                          <span className="block text-[9px] font-normal normal-case text-muted-foreground">of {kg(l.receivedKg)} received</span>
+                                          <span className="block text-xs font-normal normal-case text-muted-foreground">of {kg(l.receivedKg)} received</span>
                                         )}
                                       </>
                                     }

@@ -1,3 +1,4 @@
+import { usePageTitle } from '@/lib/usePageTitle';
 import { useEffect, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { CheckCircle2, CircleAlert, Loader2 } from 'lucide-react';
@@ -11,6 +12,7 @@ import { API_BASE } from '@/lib/apiBase';
 interface Result { approved: number; needRate: number; already: number; total: number }
 
 export default function HamaliApprove() {
+  usePageTitle('Hamali work approval');
   const { token = '' } = useParams();
   const [state, setState] = useState<{ kind: 'busy' } | { kind: 'review' } | { kind: 'ok'; r: Result } | { kind: 'err'; msg: string }>({ kind: 'busy' });
 

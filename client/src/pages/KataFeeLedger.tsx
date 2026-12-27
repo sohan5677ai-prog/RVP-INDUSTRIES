@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { usePagedRows } from '@/lib/usePagedRows';
@@ -286,10 +287,11 @@ export default function KataFeeLedger({ embedded = false }: { embedded?: boolean
         {embedded ? (
           <p className="text-sm text-muted-foreground">Weighbridge fees collected across purchases, dust buys, sale freight and byproduct transfers - booked as Kata Income (KNM vehicles exempt).</p>
         ) : (
-          <div>
-            <h1 className="text-2xl font-bold">Kata Report</h1>
-            <p className="text-muted-foreground">Weighbridge fees across purchases, dust buys, sale freight and byproduct transfers (KNM vehicles exempt)</p>
-          </div>
+          <PageHeader
+            icon={Scale}
+            title="Kata Report"
+            description="Weighbridge fees across purchases, dust buys, sale freight and byproduct transfers (KNM vehicles exempt)"
+          />
         )}
         <ExportButtons
           filename="Kata_Report"
@@ -303,8 +305,8 @@ export default function KataFeeLedger({ embedded = false }: { embedded?: boolean
       {/* Filters Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-muted/40 p-4 rounded-lg border">
         <div className="space-y-1.5">
-          <Label className="text-xs font-semibold">Filter by Supplier</Label>
-          <Combobox
+          <Label htmlFor="kata-fee-ledger-filter-by-supplier" className="text-xs font-semibold">Filter by Supplier</Label>
+          <Combobox id="kata-fee-ledger-filter-by-supplier"
             options={supplierOptions}
             value={partyId}
             onChange={setPartyId}
@@ -339,7 +341,7 @@ export default function KataFeeLedger({ embedded = false }: { embedded?: boolean
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-primary">{rupees(totalKataFee)}</div>
-                <p className="text-[10px] text-muted-foreground mt-1">Sum of all weighbridge check costs</p>
+                <p className="text-xs text-muted-foreground mt-1">Sum of all weighbridge check costs</p>
               </CardContent>
             </Card>
             <Card className="bg-card border shadow-sm">
@@ -349,7 +351,7 @@ export default function KataFeeLedger({ embedded = false }: { embedded?: boolean
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{lorryCount} lorries</div>
-                <p className="text-[10px] text-muted-foreground mt-1">Weighed empty and full on arrival</p>
+                <p className="text-xs text-muted-foreground mt-1">Weighed empty and full on arrival</p>
               </CardContent>
             </Card>
             <Card className="bg-card border shadow-sm">
@@ -422,7 +424,7 @@ export default function KataFeeLedger({ embedded = false }: { embedded?: boolean
                                 ? 'secondary'
                                 : 'outline'
                           }
-                          className="text-[10px]"
+                          className="text-xs"
                         >
                           {e.source === 'SALE'
                             ? 'Sale Freight'

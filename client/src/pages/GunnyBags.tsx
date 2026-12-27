@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useId, useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ReceiptText, Plus, Loader2, Trash2, Printer, Pencil } from 'lucide-react';
@@ -63,7 +63,7 @@ function BalanceCell({ value, muted }: { value: number; muted?: boolean }) {
   return (
     <span className={`inline-flex items-baseline gap-1.5 tabular-nums ${muted ? 'text-muted-foreground' : `font-semibold ${cr ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}`}>
       {rupees(Math.abs(value))}
-      <span className={`text-[9px] font-bold px-1 py-0.5 rounded leading-none ${cr ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'}`}>
+      <span className={`text-xs font-bold px-1 py-0.5 rounded leading-none ${cr ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'}`}>
         {cr ? 'CR' : 'DR'}
       </span>
     </span>
@@ -74,13 +74,14 @@ function SummaryStat({ label, value, tone }: { label: string; value: string; ton
   const toneCls = tone === 'emerald' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'rose' ? 'text-rose-600 dark:text-rose-400' : '';
   return (
     <div className="px-5 py-3.5 text-center">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={`text-base font-bold tabular-nums mt-0.5 ${toneCls}`}>{value}</div>
     </div>
   );
 }
 
 export default function GunnyBags({ embedded = false }: { embedded?: boolean } = {}) {
+  const fieldId = useId();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -272,7 +273,7 @@ export default function GunnyBags({ embedded = false }: { embedded?: boolean } =
             <p className="text-xs text-muted-foreground mt-0.5">Account Statement - Feroz (Gunny Bags)</p>
           </div>
           <div className="text-right">
-            <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">Closing Balance</div>
+            <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Closing Balance</div>
             <div className={`text-lg font-bold tabular-nums ${closingBalance === 0 ? '' : closingBalance > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
               {closingBalance === 0 ? 'Settled' : <>{rupees(Math.abs(closingBalance))} <span className="text-xs font-semibold">{closingBalance > 0 ? 'CR' : 'DR'}</span></>}
             </div>
@@ -317,27 +318,27 @@ export default function GunnyBags({ embedded = false }: { embedded?: boolean } =
                         <TableCell className="align-top text-sm whitespace-nowrap text-muted-foreground">{shortDate(t.date)}</TableCell>
                         <TableCell className="align-top">
                           <div className="flex items-center gap-2">
-                            <Badge variant="outline" className={`text-[10px] font-semibold ${meta.cls}`}>{meta.label}</Badge>
+                            <Badge variant="outline" className={`text-xs font-semibold ${meta.cls}`}>{meta.label}</Badge>
                           </div>
                           <div className="text-[13px] font-medium text-foreground/90 mt-1 leading-snug">{t.particulars}</div>
-                          {t.subtext && <div className="text-[11px] text-muted-foreground mt-0.5">{t.subtext}</div>}
+                          {t.subtext && <div className="text-xs text-muted-foreground mt-0.5">{t.subtext}</div>}
                         </TableCell>
                         <TableCell className="align-top text-xs text-muted-foreground font-mono">{t.reference}</TableCell>
                         <TableCell className="align-top text-right tabular-nums border-l border-border/60 font-semibold">
-                          {t.debitAmount > 0 ? rupees(t.debitAmount) : <span className="text-muted-foreground/50 font-normal">-</span>}
+                          {t.debitAmount > 0 ? rupees(t.debitAmount) : <span className="text-muted-foreground font-normal">-</span>}
                         </TableCell>
                         <TableCell className="align-top text-right tabular-nums font-semibold">
-                          {t.creditAmount > 0 ? rupees(t.creditAmount) : <span className="text-muted-foreground/50 font-normal">-</span>}
+                          {t.creditAmount > 0 ? rupees(t.creditAmount) : <span className="text-muted-foreground font-normal">-</span>}
                         </TableCell>
                         <TableCell className="align-top text-right border-l border-border/60">
                           <BalanceCell value={t.runningBalance} />
                         </TableCell>
                         <TableCell className="align-top text-center print:hidden">
                           <div className="flex items-center justify-center gap-0.5">
-                            <Button size="icon" variant="ghost" onClick={() => openEdit(t)} className="h-7 w-7">
+                            <Button aria-label="Edit" size="icon" variant="ghost" onClick={() => openEdit(t)} className="h-7 w-7">
                               <Pencil className="h-3.5 w-3.5" />
                             </Button>
-                            <Button size="icon" variant="ghost" onClick={() => deleteMutation.mutate(t.id)} disabled={deleteMutation.isPending} className="h-7 w-7">
+                            <Button aria-label="Delete" size="icon" variant="ghost" onClick={() => deleteMutation.mutate(t.id)} disabled={deleteMutation.isPending} className="h-7 w-7">
                               <Trash2 className="h-3.5 w-3.5 text-destructive" />
                             </Button>
                           </div>
@@ -380,13 +381,13 @@ export default function GunnyBags({ embedded = false }: { embedded?: boolean } =
           <DialogHeader><DialogTitle>{editingId ? 'Edit' : 'Record'} Feroz Ledger Entry</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1">
-              <Label>Date</Label>
-              <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
+              <Label htmlFor={`${fieldId}-date`}>Date</Label>
+              <Input id={`${fieldId}-date`} type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Type</Label>
+              <Label htmlFor={`${fieldId}-type`}>Type</Label>
               <Select value={form.type} onValueChange={(v: any) => setForm((f) => ({ ...f, type: v }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id={`${fieldId}-type`}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="PURCHASE">Purchase (bags bought)</SelectItem>
                   <SelectItem value="SALE">Sale (bags sold)</SelectItem>
@@ -396,13 +397,13 @@ export default function GunnyBags({ embedded = false }: { embedded?: boolean } =
             </div>
             {form.type !== 'PAYMENT' && (
               <div className="space-y-1">
-                <Label>Number of bags</Label>
-                <Input type="number" value={form.quantity} onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))} />
+                <Label htmlFor={`${fieldId}-number-of-bags`}>Number of bags</Label>
+                <Input id={`${fieldId}-number-of-bags`} type="number" value={form.quantity} onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))} />
               </div>
             )}
             <div className="space-y-1">
-              <Label>Amount (₹)</Label>
-              <Input
+              <Label htmlFor={`${fieldId}-amount`}>Amount (₹)</Label>
+              <Input id={`${fieldId}-amount`}
                 type="number"
                 step="0.01"
                 value={form.amount}
@@ -410,8 +411,8 @@ export default function GunnyBags({ embedded = false }: { embedded?: boolean } =
               />
             </div>
             <div className="space-y-1">
-              <Label>Note (optional)</Label>
-              <Input value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+              <Label htmlFor={`${fieldId}-note-optional`}>Note (optional)</Label>
+              <Input id={`${fieldId}-note-optional`} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
             </div>
           </div>
           <DialogFooter>

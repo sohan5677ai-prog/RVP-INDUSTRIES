@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2, Warehouse, IndianRupee, Package, ClipboardList, ClipboardCheck, TrendingUp, Truck, Factory } from 'lucide-react';
+import { Boxes, Loader2, Warehouse, IndianRupee, Package, ClipboardList, ClipboardCheck, TrendingUp, Truck, Factory } from 'lucide-react';
 import { api } from '@/lib/api';
 import { stockSummary } from '@/lib/calc';
 import { kg, rupees, rupeesShort, shortDate, toTonnes } from '@/lib/format';
@@ -11,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
+import { Button } from '@/components/ui/button';
 
 interface BlackSeedRow {
   purchaseId: string;
@@ -114,21 +116,20 @@ export default function BlackSeedStock() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Black Seed Stock</h1>
-          <p className="text-muted-foreground">
-            Raw black seed on hand at RVP, lorry by lorry.
-          </p>
-        </div>
-        <ExportButtons
-          filename="Black_Seed_Stock"
-          title="RVP Black Seed Stock"
-          subtitle={`${items.length} lorry(s)`}
-          columns={BLACK_SEED_COLUMNS}
-          rows={items}
-        />
-      </div>
+      <PageHeader
+        icon={Boxes}
+        title="Black Seed Stock"
+        description="Raw black seed on hand at RVP, lorry by lorry."
+        actions={
+          <ExportButtons
+            filename="Black_Seed_Stock"
+            title="RVP Black Seed Stock"
+            subtitle={`${items.length} lorry(s)`}
+            columns={BLACK_SEED_COLUMNS}
+            rows={items}
+          />
+        }
+      />
 
       {/* Date filter */}
       <div className="flex flex-wrap items-end gap-3">
@@ -172,18 +173,18 @@ export default function BlackSeedStock() {
           </datalist>
         </div>
         {(fromDate || toDate || partySearch) && (
-          <button
+          <Button
             type="button"
             onClick={() => { setFromDate(''); setToDate(''); setPartySearch(''); }}
-            className="text-xs text-muted-foreground underline-offset-2 hover:underline pb-2.5"
+            variant="link" size="inline" className="text-xs text-muted-foreground pb-2.5"
           >
             Clear
-          </button>
+          </Button>
         )}
       </div>
 
       {/* KPI summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle
@@ -332,7 +333,7 @@ export default function BlackSeedStock() {
                 <TableCell>
                   {shortDate(r.date)}
                   {r.isTransferredIn && (
-                    <Badge variant="outline" className="ml-2 text-[10px] text-blue-600">
+                    <Badge variant="outline" className="ml-2 text-xs text-blue-600">
                       Transferred from {r.fromLocation}
                     </Badge>
                   )}
@@ -348,7 +349,7 @@ export default function BlackSeedStock() {
                 <TableCell className="text-right">
                   <div className="font-semibold text-emerald-600">{rupees(r.valueExclHamali)}</div>
                   {!r.verified && (
-                    <div className="text-[10px] text-amber-600">unverified</div>
+                    <div className="text-xs text-amber-600">unverified</div>
                   )}
                 </TableCell>
               </TableRow>

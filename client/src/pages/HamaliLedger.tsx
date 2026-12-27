@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '@/lib/api';
@@ -10,7 +11,7 @@ import type { Purchase, SaleOrder, HamaliRate, StockTransfer, ShellTransfer, Hus
 import { kg, rupees, shortDate, toYMD } from '@/lib/format';
 import { hamaliSplit, pappuLoadingHamali, calcHamali, customLoadingHamali, isVehicleExempt } from '@/lib/calc';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Combobox, type ComboOption } from '@/components/ui/combobox';
@@ -29,6 +30,8 @@ import { openPartyStatement } from '@/lib/partyStatement';
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon';
 import { PAPPU_BAG_KG, PAPPU_TRANSFER_DESTINATION } from './PappuStock';
 import { HamaliWorkReviewButton } from '@/components/HamaliWorkReview';
+import { confirmDialog } from '@/lib/confirm';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -64,7 +67,7 @@ function BalanceCell({ value, muted }: { value: number; muted?: boolean }) {
   return (
     <span className={`inline-flex items-baseline gap-1.5 tabular-nums ${muted ? 'text-muted-foreground' : `font-semibold ${isCr ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}`}>
       {rupees(Math.abs(value))}
-      <span className={`text-[9px] font-bold px-1 py-0.5 rounded leading-none ${isCr ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'}`}>
+      <span className={`text-xs font-bold px-1 py-0.5 rounded leading-none ${isCr ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'}`}>
         {isCr ? 'CR' : 'DR'}
       </span>
     </span>
@@ -74,7 +77,7 @@ function BalanceCell({ value, muted }: { value: number; muted?: boolean }) {
 function SummaryStat({ label, value, tone }: { label: string; value: string; tone?: 'emerald' | 'rose' }) {
   return (
     <div className="px-5 py-3.5 text-center">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={`text-base font-bold tabular-nums mt-0.5 ${tone ? TONE_RING[tone] : ''}`}>{value}</div>
     </div>
   );
@@ -97,13 +100,13 @@ function KpiCard({ icon: Icon, label, value, hint, sub, tone = 'neutral' }: {
     <Card className="border shadow-sm">
       <CardContent className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
           <Icon className={`h-4 w-4 ${TONE_RING[tone]}`} />
         </div>
         <div className={`text-xl font-bold ${tone === 'neutral' ? '' : TONE_RING[tone]}`}>
           {value}{sub && <span className="text-xs font-semibold ml-1">{sub}</span>}
         </div>
-        {hint && <p className="text-[10px] text-muted-foreground mt-1">{hint}</p>}
+        {hint && <p className="text-xs text-muted-foreground mt-1">{hint}</p>}
       </CardContent>
     </Card>
   );
@@ -1180,46 +1183,45 @@ export default function HamaliLedger() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Hamali Report</h1>
-          <p className="text-muted-foreground">
-            {view === 'company'
+      <PageHeader
+        icon={Users}
+        title="Hamali Report"
+        description={view === 'company'
               ? 'Unloading & loading labor charges from purchases and outward sale freight'
               : view === 'payables'
                 ? 'Squared-off crew dues - pay each verified period and track what is settled'
                 : view === 'ledger'
                   ? 'Account statement for the hamali crew - squared-off dues vs settlements'
                   : 'Crew-facing view - what the hamali crew is owed, cross-verified and squared off periodically'}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Segmented
-            value={view}
-            onValueChange={(v) => setView(v)}
-            options={[
-              { label: 'Company', value: 'company' },
-              { label: 'Hamali', value: 'hamali' },
-              { label: 'Payables', value: 'payables' },
-              { label: 'Ledger', value: 'ledger' },
-            ]}
-          />
-          <HamaliWorkReviewButton />
-          {(view === 'company' || view === 'hamali') && (
-            <Button onClick={() => { resetRecord(); setRecordOpen(true); }}>
-              <Plus className="h-4 w-4" /> Record
-            </Button>
-          )}
-        </div>
-      </div>
+        actions={
+          <div className="flex items-center gap-3">
+            <Segmented
+              value={view}
+              onValueChange={(v) => setView(v)}
+              options={[
+                { label: 'Company', value: 'company' },
+                { label: 'Hamali', value: 'hamali' },
+                { label: 'Payables', value: 'payables' },
+                { label: 'Ledger', value: 'ledger' },
+              ]}
+            />
+            <HamaliWorkReviewButton />
+            {(view === 'company' || view === 'hamali') && (
+              <Button onClick={() => { resetRecord(); setRecordOpen(true); }}>
+                <Plus className="h-4 w-4" /> Record
+              </Button>
+            )}
+          </div>
+        }
+      />
 
       {/* Filters Bar (only for the transaction-level Company / Hamali views) */}
       {(view === 'company' || view === 'hamali') && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bg-muted/40 p-4 rounded-lg border">
         <div className="space-y-1.5">
-          <Label className="text-xs font-semibold">Filter by Party Type</Label>
+          <Label htmlFor="hamali-ledger-filter-by-party-type" className="text-xs font-semibold">Filter by Party Type</Label>
           <Select value={partyType} onValueChange={(v) => setPartyType(v as typeof partyType)}>
-            <SelectTrigger className="bg-card">
+            <SelectTrigger id="hamali-ledger-filter-by-party-type" className="bg-card">
               <SelectValue placeholder="All Parties" />
             </SelectTrigger>
             <SelectContent>
@@ -1262,7 +1264,7 @@ export default function HamaliLedger() {
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold text-primary">{rupees(payablesTotal)}</div>
-                    <p className="text-[10px] text-muted-foreground mt-1">Crew dues across {payableRows.length} verified period(s)</p>
+                    <p className="text-xs text-muted-foreground mt-1">Crew dues across {payableRows.length} verified period(s)</p>
                   </CardContent>
                 </Card>
                 <Card className="bg-card border shadow-sm">
@@ -1272,7 +1274,7 @@ export default function HamaliLedger() {
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{rupees(payablesPaid)}</div>
-                    <p className="text-[10px] text-muted-foreground mt-1">Settled via crew payments</p>
+                    <p className="text-xs text-muted-foreground mt-1">Settled via crew payments</p>
                   </CardContent>
                 </Card>
                 <Card className="bg-card border shadow-sm">
@@ -1282,7 +1284,7 @@ export default function HamaliLedger() {
                   </CardHeader>
                   <CardContent>
                     <div className={`text-2xl font-bold ${payablesOutstanding > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{rupees(payablesOutstanding)}</div>
-                    <p className="text-[10px] text-muted-foreground mt-1">Squared-off but not yet fully paid</p>
+                    <p className="text-xs text-muted-foreground mt-1">Squared-off but not yet fully paid</p>
                   </CardContent>
                 </Card>
               </>
@@ -1296,7 +1298,7 @@ export default function HamaliLedger() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold text-primary">{rupees(totalHamali)}</div>
-                  <p className="text-[10px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     Full charge across purchases &amp; sale loading{includeManualInTile ? ', incl. recorded charges' : ''}
                   </p>
                 </CardContent>
@@ -1309,7 +1311,7 @@ export default function HamaliLedger() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold text-primary">{rupees(totalCrew)}</div>
-                  <p className="text-[10px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     Crew share across the shown rows{includeManualInTile ? ', incl. recorded charges' : ''}
                   </p>
                 </CardContent>
@@ -1323,7 +1325,7 @@ export default function HamaliLedger() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{rupees(totalPl)}</div>
-                  <p className="text-[10px] text-muted-foreground mt-1">Margin retained from hamali → P/L</p>
+                  <p className="text-xs text-muted-foreground mt-1">Margin retained from hamali → P/L</p>
                 </CardContent>
               </Card>
             ) : (
@@ -1334,7 +1336,7 @@ export default function HamaliLedger() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">{rupees(currentPeriodCrew)}</div>
-                  <p className="text-[10px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     Crew dues not yet squared off (across unverified dates)
                   </p>
                 </CardContent>
@@ -1347,7 +1349,7 @@ export default function HamaliLedger() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{(totalTons).toFixed(2)} tonnes</div>
-                <p className="text-[10px] text-muted-foreground mt-1">Equal to {kg(totalTons * 1000)} net weight</p>
+                <p className="text-xs text-muted-foreground mt-1">Equal to {kg(totalTons * 1000)} net weight</p>
               </CardContent>
             </Card>
             </>
@@ -1396,7 +1398,7 @@ export default function HamaliLedger() {
                   <Input id="square-note" value={squareNote} onChange={(e) => setSquareNote(e.target.value)} placeholder="e.g. verified with Ramesh, week 27" className="bg-card" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Crew dues in this window</Label>
+                  <FieldCaption className="text-xs font-semibold">Crew dues in this window</FieldCaption>
                   <div className="h-9 flex items-center font-bold text-primary">{rupees(pendingCrewTotal)}</div>
                 </div>
                 <Button
@@ -1415,7 +1417,7 @@ export default function HamaliLedger() {
               <div className="px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <span className="font-semibold text-sm">Crew Payables - Squared-off Periods</span>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     {teamParty ? <>Settled against <b>{teamParty.name}</b> · Payments reduce balance across periods</> : 'Loading crew party…'}
                   </p>
                 </div>
@@ -1457,11 +1459,11 @@ export default function HamaliLedger() {
                         <TableCell className="text-right text-emerald-600 dark:text-emerald-400">{rupees(r.paid)}</TableCell>
                         <TableCell>
                           {r.status === 'PAID' ? (
-                            <Badge className="text-[10px] gap-1 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"><CheckCircle2 className="h-3 w-3" /> Paid</Badge>
+                            <Badge className="text-xs gap-1 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"><CheckCircle2 className="h-3 w-3" /> Paid</Badge>
                           ) : r.status === 'PARTIAL' ? (
-                            <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-600 dark:text-amber-400">Partial ({rupees(r.outstanding)} left)</Badge>
+                            <Badge variant="outline" className="text-xs border-amber-500/40 text-amber-600 dark:text-amber-400">Partial ({rupees(r.outstanding)} left)</Badge>
                           ) : (
-                            <Badge variant="outline" className="text-[10px] border-rose-500/40 text-rose-600 dark:text-rose-400">Unpaid</Badge>
+                            <Badge variant="outline" className="text-xs border-rose-500/40 text-rose-600 dark:text-rose-400">Unpaid</Badge>
                           )}
                         </TableCell>
                         <TableCell className="text-right">
@@ -1469,7 +1471,7 @@ export default function HamaliLedger() {
                             variant="ghost"
                             size="icon"
                             title="Undo this checkpoint (reopens the period)"
-                            onClick={() => { if (confirm('Remove this checkpoint and reopen the period? Any recorded payments remain in the ledger.')) deleteVerification.mutate(r.v.id); }}
+                            onClick={async () => { if (await confirmDialog('Remove this checkpoint and reopen the period? Any recorded payments remain in the ledger.')) deleteVerification.mutate(r.v.id); }}
                           >
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
@@ -1666,17 +1668,13 @@ export default function HamaliLedger() {
               <div className="flex flex-col lg:flex-row gap-3 print:hidden">
                 <div className="inline-flex rounded-lg border bg-card p-1 self-start">
                   {LEDGER_KIND_FILTERS.map((f) => (
-                    <button
+                    <ToggleChip
                       key={f.value}
                       onClick={() => setLedgerKind(f.value)}
-                      className={`px-3 py-1.5 text-sm rounded-md font-medium transition-colors ${
-                        ledgerKind === f.value
-                          ? 'bg-primary text-primary-foreground'
-                          : 'text-muted-foreground hover:text-foreground'
-                      }`}
+                      active={ledgerKind === f.value}
                     >
                       {f.label}
-                    </button>
+                    </ToggleChip>
                   ))}
                 </div>
                 <div className="relative flex-1">
@@ -1723,7 +1721,7 @@ export default function HamaliLedger() {
                     </p>
                   </div>
                   <div className="text-right">
-                    <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">Closing Balance</div>
+                    <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Closing Balance</div>
                     <div className={`text-lg font-bold tabular-nums ${ledgerClosing === 0 ? '' : ledgerClosing > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                       {ledgerClosing === 0 ? 'Settled' : <>{rupees(Math.abs(ledgerClosing))} <span className="text-xs font-semibold">{ledgerClosing >= 0 ? 'CR' : 'DR'}</span></>}
                     </div>
@@ -1778,11 +1776,11 @@ export default function HamaliLedger() {
                               <TableCell className="align-top">
                                 <div className="flex items-center gap-2">
                                   {l.kind === 'DUES' ? (
-                                    <Badge variant="outline" className="text-[10px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">
+                                    <Badge variant="outline" className="text-xs font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">
                                       Dues
                                     </Badge>
                                   ) : (
-                                    <Badge variant="outline" className="text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20">
+                                    <Badge variant="outline" className="text-xs font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20">
                                       Payment
                                     </Badge>
                                   )}
@@ -1791,7 +1789,7 @@ export default function HamaliLedger() {
                                   {l.particulars}
                                 </div>
                                 {l.period && (
-                                  <div className="text-[11px] text-muted-foreground mt-0.5">
+                                  <div className="text-xs text-muted-foreground mt-0.5">
                                     Period: {l.period}
                                   </div>
                                 )}
@@ -1800,18 +1798,18 @@ export default function HamaliLedger() {
                                 {l.period || l.reference ? (
                                   <div className="space-y-0.5">
                                     {l.period && (
-                                      <div className="flex items-baseline gap-1.5 text-[11px]">
+                                      <div className="flex items-baseline gap-1.5 text-xs">
                                         <span className="text-muted-foreground w-10 shrink-0">Period</span>
                                         <span className="font-mono text-foreground/80 break-all">{l.period}</span>
                                       </div>
                                     )}
                                     {l.reference && (
-                                      <div className="flex items-baseline gap-1.5 text-[11px]">
+                                      <div className="flex items-baseline gap-1.5 text-xs">
                                         <span className="text-muted-foreground w-7 shrink-0">Ref</span>
                                         <span className="font-mono text-foreground/80 break-all">{l.reference}</span>
                                       </div>
                                     )}
-                                    <div className="flex items-baseline gap-1.5 text-[11px]">
+                                    <div className="flex items-baseline gap-1.5 text-xs">
                                       <span className="text-muted-foreground w-7 shrink-0">Dt</span>
                                       <span className="text-muted-foreground">{shortDate(l.date)}</span>
                                     </div>
@@ -1821,10 +1819,10 @@ export default function HamaliLedger() {
                                 )}
                               </TableCell>
                               <TableCell className="align-top text-right tabular-nums border-l border-border/60">
-                                {l.debit > 0 ? <span className="font-semibold text-foreground">{rupees(l.debit)}</span> : <span className="text-muted-foreground/50">-</span>}
+                                {l.debit > 0 ? <span className="font-semibold text-foreground">{rupees(l.debit)}</span> : <span className="text-muted-foreground">-</span>}
                               </TableCell>
                               <TableCell className="align-top text-right tabular-nums">
-                                {l.credit > 0 ? <span className="font-semibold text-foreground">{rupees(l.credit)}</span> : <span className="text-muted-foreground/50">-</span>}
+                                {l.credit > 0 ? <span className="font-semibold text-foreground">{rupees(l.credit)}</span> : <span className="text-muted-foreground">-</span>}
                               </TableCell>
                               <TableCell className="align-top text-right border-l border-border/60">
                                 <BalanceCell value={l.balance} />
@@ -1944,7 +1942,7 @@ export default function HamaliLedger() {
                     <TableRow key={r.id} className={view === 'hamali' && isVerified(r.date) ? 'bg-muted/20' : undefined}>
                       <TableCell>{shortDate(r.date)}</TableCell>
                       <TableCell>
-                        <Badge variant={r.badgeVariant} className="text-[10px]">{r.typeLabel}</Badge>
+                        <Badge variant={r.badgeVariant} className="text-xs">{r.typeLabel}</Badge>
                       </TableCell>
                       <TableCell className="font-semibold">{r.party}</TableCell>
                       <TableCell>{r.lorryOrBags}</TableCell>
@@ -1989,7 +1987,7 @@ export default function HamaliLedger() {
                                 <PopoverContent className="w-64 p-3" align="end">
                                   <div className="text-xs font-semibold mb-2 text-muted-foreground flex items-center justify-between border-b pb-1.5">
                                     <span>Round Off Options</span>
-                                    <span className="font-mono text-[11px] text-primary">{rupees(r.entry.crew)}</span>
+                                    <span className="font-mono text-xs text-primary">{rupees(r.entry.crew)}</span>
                                   </div>
                                   <div className="space-y-1">
                                     {getRoundOptions(r.entry.crew).map((opt) => (
@@ -2004,7 +2002,7 @@ export default function HamaliLedger() {
                                           }}
                                         >
                                           <span className="font-semibold text-primary">{rupees(opt.value)}</span>
-                                          <span className="text-[10px] text-muted-foreground">{opt.label}</span>
+                                          <span className="text-xs text-muted-foreground">{opt.label}</span>
                                         </Button>
                                       </PopoverClose>
                                     ))}
@@ -2013,7 +2011,7 @@ export default function HamaliLedger() {
                                         <Button
                                           variant="ghost"
                                           size="sm"
-                                          className="w-full justify-center h-7 text-[11px] text-destructive hover:text-destructive hover:bg-destructive/10 border-t mt-1 pt-1"
+                                          className="w-full justify-center h-7 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 border-t mt-1 pt-1"
                                           onClick={() => {
                                             const entryId = r.entry!.id;
                                             deleteRoundedValueMutation.mutate(entryId);
@@ -2036,18 +2034,18 @@ export default function HamaliLedger() {
                       {view === 'hamali' && (
                         <TableCell>
                           {isVerified(r.date) ? (
-                            <Badge variant="secondary" className="text-[10px] gap-1"><Lock className="h-3 w-3" /> Verified</Badge>
+                            <Badge variant="secondary" className="text-xs gap-1"><Lock className="h-3 w-3" /> Verified</Badge>
                           ) : (
-                            <Badge variant="outline" className="text-[10px]">Current</Badge>
+                            <Badge variant="outline" className="text-xs">Current</Badge>
                           )}
                         </TableCell>
                       )}
                       <TableCell className="text-right">
                         {r.kind === 'MANUAL' && r.manual && (
-                          <Button
+                          <Button aria-label="Delete"
                             variant="ghost"
                             size="icon"
-                            onClick={() => { if (confirm('Remove this charge and reverse its ledger posting?')) deleteManual.mutate(r.manual!.id); }}
+                            onClick={async () => { if (await confirmDialog('Remove this charge and reverse its ledger posting?')) deleteManual.mutate(r.manual!.id); }}
                           >
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
@@ -2076,9 +2074,9 @@ export default function HamaliLedger() {
                 <Input id="m-date" type="date" value={mDate} onChange={(e) => setMDate(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label>Charge Type</Label>
+                <Label htmlFor="hamali-ledger-charge-type">Charge Type</Label>
                 <Select value={mType} onValueChange={(v) => onTypeChange(v as ManualHamaliType)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="hamali-ledger-charge-type"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {MANUAL_TYPES.filter((m) => !m.recordElsewhere && !m.legacy).map((m) => (
                       <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
@@ -2116,7 +2114,7 @@ export default function HamaliLedger() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
-                    <Label>Storage (destination)</Label>
+                    <FieldCaption>Storage (destination)</FieldCaption>
                     <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm font-medium">{PAPPU_TRANSFER_DESTINATION}</div>
                   </div>
                   <div className="space-y-2">
@@ -2124,7 +2122,7 @@ export default function HamaliLedger() {
                     <Input id="m-lorry" value={mLorry} onChange={(e) => setMLorry(e.target.value)} placeholder="Optional" />
                   </div>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   This records the Pappu move from the mill (RVP) to storage — it also shows up on <b>Stock → Pappu Stock</b> as stock-in, so record each transfer in one place only.
                 </p>
               </>
@@ -2196,7 +2194,7 @@ export default function HamaliLedger() {
               <Label htmlFor="pay-ref">Reference (UTR / Cheque / Cash)</Label>
               <Input id="pay-ref" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Optional" />
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Records a payment to <b>{teamParty?.name ?? 'the hamali crew'}</b> and posts Dr crew payable (20200) / Cr bank (10400). It settles dues in FIFO order and appears on the Payments page and crew ledger.
             </p>
 
@@ -2310,7 +2308,7 @@ function SendHamaliLedgerWhatsAppDialog({
     const fromStr = fromDate || (periodLines.length ? periodLines[0].date : 'Start');
     const toStr = toDate || (periodLines.length ? periodLines[periodLines.length - 1].date : 'Today');
 
-    const msg = `*ACCOUNT STATEMENT - ${teamName.toUpperCase()}*\nPeriod: ${fromStr} to ${toStr}\nOpening Bal: ₹${Math.abs(opening).toLocaleString('en-IN')} ${opening >= 0 ? 'Cr' : 'Dr'}\nTotal Debits (Paid): ₹${totalDebit.toLocaleString('en-IN')}\nTotal Credits (Dues): ₹${totalCredit.toLocaleString('en-IN')}\n*Closing Bal: ₹${Math.abs(closing).toLocaleString('en-IN')} ${closing >= 0 ? 'Cr' : 'Dr'}*\n\nThank you,\n*${company?.name || 'RVP INDUSTRIES'}*`;
+    const msg = `*ACCOUNT STATEMENT - ${teamName.toUpperCase()}*\nPeriod: ${fromStr} to ${toStr}\nOpening Bal: ${rupees(Math.abs(opening))} ${opening >= 0 ? 'Cr' : 'Dr'}\nTotal Debits (Paid): ${rupees(totalDebit)}\nTotal Credits (Dues): ${rupees(totalCredit)}\n*Closing Bal: ${rupees(Math.abs(closing))} ${closing >= 0 ? 'Cr' : 'Dr'}*\n\nThank you,\n*${company?.name || 'RVP INDUSTRIES'}*`;
 
     window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, '_blank');
   };
@@ -2393,18 +2391,18 @@ function SendHamaliLedgerWhatsAppDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">From Date</label>
-              <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              <label htmlFor="hamali-ledger-from-date" className="text-xs font-semibold text-muted-foreground">From Date</label>
+              <Input id="hamali-ledger-from-date" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">To Date</label>
-              <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              <label htmlFor="hamali-ledger-to-date" className="text-xs font-semibold text-muted-foreground">To Date</label>
+              <Input id="hamali-ledger-to-date" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-muted-foreground">Recipient WhatsApp Mobile</label>
-            <Input
+            <label htmlFor="hamali-ledger-recipient-whatsapp-mobile" className="text-xs font-semibold text-muted-foreground">Recipient WhatsApp Mobile</label>
+            <Input id="hamali-ledger-recipient-whatsapp-mobile"
               type="text"
               placeholder="e.g. 9876543210"
               value={phone}
@@ -2414,14 +2412,14 @@ function SendHamaliLedgerWhatsAppDialog({
 
           {/* Statement Summary Preview */}
           <div className="rounded-lg border bg-emerald-500/5 p-3 space-y-2 text-xs">
-            <div className="font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider text-[11px]">
+            <div className="font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider text-xs">
               Statement Summary ({periodLines.length} entries)
             </div>
             <div className="grid grid-cols-2 gap-2 text-muted-foreground">
-              <div>Opening: <span className="font-medium text-foreground">₹{Math.abs(opening).toLocaleString('en-IN')} {opening >= 0 ? 'Cr' : 'Dr'}</span></div>
-              <div>Closing: <span className="font-bold text-foreground">₹{Math.abs(closing).toLocaleString('en-IN')} {closing >= 0 ? 'Cr' : 'Dr'}</span></div>
-              <div>Debits (Paid): <span className="font-medium text-foreground">₹{totalDebit.toLocaleString('en-IN')}</span></div>
-              <div>Credits (Dues): <span className="font-medium text-foreground">₹{totalCredit.toLocaleString('en-IN')}</span></div>
+              <div>Opening: <span className="font-medium text-foreground">{rupees(Math.abs(opening))} {opening >= 0 ? 'Cr' : 'Dr'}</span></div>
+              <div>Closing: <span className="font-bold text-foreground">{rupees(Math.abs(closing))} {closing >= 0 ? 'Cr' : 'Dr'}</span></div>
+              <div>Debits (Paid): <span className="font-medium text-foreground">{rupees(totalDebit)}</span></div>
+              <div>Credits (Dues): <span className="font-medium text-foreground">{rupees(totalCredit)}</span></div>
             </div>
           </div>
 
@@ -2434,7 +2432,7 @@ function SendHamaliLedgerWhatsAppDialog({
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <WhatsAppIcon className="h-4 w-4 fill-white" />}
               Send Statement PDF on WhatsApp
             </Button>
-            <p className="text-[11px] text-muted-foreground text-center -mt-0.5">
+            <p className="text-xs text-muted-foreground text-center -mt-0.5">
               Attaches the full statement for this period as a PDF.
             </p>
             <div className="grid grid-cols-2 gap-2">

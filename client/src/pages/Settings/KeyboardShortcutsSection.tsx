@@ -30,6 +30,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/lib/confirm';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { Switch } from '@/components/ui/switch';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const CATEGORY_NAMES: Record<ShortcutCategory, string> = {
   actions: 'Quick Actions & System',
@@ -307,7 +311,7 @@ export default function KeyboardShortcutsSection() {
           <div className="p-3 rounded-xl bg-card/70 border border-border/60 flex items-center justify-between">
             <div>
               <div className="text-muted-foreground">Config Backup</div>
-              <div className="text-xs text-muted-foreground/80 mt-0.5">Export / Import</div>
+              <div className="text-xs text-muted-foreground mt-0.5">Export / Import</div>
             </div>
             <div className="flex items-center gap-1">
               <Button
@@ -344,18 +348,13 @@ export default function KeyboardShortcutsSection() {
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           {CATEGORIES.map((cat) => (
-            <button
+            <ToggleChip
               key={cat.id}
               onClick={() => setActiveCategory(cat.id)}
-              className={cn(
-                'px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors',
-                activeCategory === cat.id
-                  ? 'bg-amber-500 text-white shadow-xs'
-                  : 'bg-muted/70 text-muted-foreground hover:text-foreground hover:bg-muted'
-              )}
+              active={activeCategory === cat.id}
             >
               {cat.label}
-            </button>
+            </ToggleChip>
           ))}
         </div>
 
@@ -369,12 +368,12 @@ export default function KeyboardShortcutsSection() {
             className="pl-9 h-9 text-xs"
           />
           {searchQuery && (
-            <button
+            <Button aria-label="Clear search"
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 text-muted-foreground hover:text-foreground"
+              variant="ghost" size="icon-xs" className="text-muted-foreground absolute right-2.5"
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -393,8 +392,8 @@ export default function KeyboardShortcutsSection() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                if (window.confirm('Reset all customized shortcuts back to factory defaults?')) {
+              onClick={async () => {
+                if (await confirmDialog('Reset all customized shortcuts back to factory defaults?')) {
                   resetAllShortcuts();
                 }
               }}
@@ -430,23 +429,23 @@ export default function KeyboardShortcutsSection() {
                         {s.label}
                       </span>
                       {s.isCustom && (
-                        <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                        <span className="text-xs uppercase font-bold px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20">
                           Custom
                         </span>
                       )}
                       {s.isCustomized && (
-                        <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                        <span className="text-xs uppercase font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                           Modified
                         </span>
                       )}
-                      <span className="text-[10.5px] text-muted-foreground/70 hidden md:inline">
+                      <span className="text-xs text-muted-foreground hidden md:inline">
                         • {CATEGORY_NAMES[s.category] || s.category}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground truncate mt-0.5">
                       {s.description}
                       {s.targetUrl && (
-                        <span className="text-muted-foreground/60 ml-1 font-mono">
+                        <span className="text-muted-foreground ml-1 font-mono">
                           ({s.targetUrl})
                         </span>
                       )}
@@ -469,7 +468,7 @@ export default function KeyboardShortcutsSection() {
                         parts.map((p, pIdx) => (
                           <span key={pIdx} className="flex items-center gap-1">
                             {pIdx > 0 && (
-                              <span className="text-[10px] text-muted-foreground/60 font-mono">
+                              <span className="text-xs text-muted-foreground font-mono">
                                 {isSequence ? 'then' : '+'}
                               </span>
                             )}
@@ -483,22 +482,10 @@ export default function KeyboardShortcutsSection() {
                     </button>
 
                     {/* Enable / Disable Switch */}
-                    <button
-                      type="button"
-                      onClick={() => toggleShortcutEnabled(s.id)}
+                    <Switch checked={s.isEnabled}
+                      onCheckedChange={() => toggleShortcutEnabled(s.id)}
                       title={s.isEnabled ? 'Disable shortcut' : 'Enable shortcut'}
-                      className={cn(
-                        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
-                        s.isEnabled ? 'bg-amber-500' : 'bg-muted-foreground/30'
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
-                          s.isEnabled ? 'translate-x-4' : 'translate-x-0'
-                        )}
-                      />
-                    </button>
+                     />
 
                     {/* Reset to Default */}
                     {s.isCustomized && !s.isCustom && (
@@ -554,25 +541,13 @@ export default function KeyboardShortcutsSection() {
                 Display a subtle floating badge at the bottom-right confirming the action when a key is pressed.
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() =>
+            <Switch checked={preferences.showHudNotification}
+              onCheckedChange={() =>
                 updatePreferences({
                   showHudNotification: !preferences.showHudNotification,
                 })
               }
-              className={cn(
-                'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
-                preferences.showHudNotification ? 'bg-amber-500' : 'bg-muted-foreground/30'
-              )}
-            >
-              <span
-                className={cn(
-                  'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
-                  preferences.showHudNotification ? 'translate-x-4' : 'translate-x-0'
-                )}
-              />
-            </button>
+             />
           </div>
 
           <div className="pt-3 border-t border-border/60 flex items-center justify-between gap-4">
@@ -585,18 +560,18 @@ export default function KeyboardShortcutsSection() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <select
+              <NativeSelect
                 value={preferences.sequenceTimeoutMs}
                 onChange={(e) =>
                   updatePreferences({ sequenceTimeoutMs: Number(e.target.value) })
                 }
-                className="h-8 px-2 text-xs rounded-lg border border-border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-amber-500"
+                className="h-8 text-xs"
               >
                 <option value={750}>Fast (750 ms)</option>
                 <option value={1000}>Normal (1000 ms)</option>
                 <option value={1500}>Relaxed (1500 ms)</option>
                 <option value={2000}>Generous (2000 ms)</option>
-              </select>
+              </NativeSelect>
             </div>
           </div>
         </CardContent>
@@ -624,12 +599,12 @@ export default function KeyboardShortcutsSection() {
                   </p>
                 </div>
               </div>
-              <button
+              <Button aria-label="Close"
                 onClick={closeRecorder}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground"
+                variant="ghost" size="icon-xs" className="text-muted-foreground"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
 
             {/* Live Key Recorder Display */}
@@ -639,7 +614,7 @@ export default function KeyboardShortcutsSection() {
               </div>
               <div className="min-h-12 flex items-center justify-center gap-2 flex-wrap">
                 {recordedKeys.length === 0 ? (
-                  <span className="text-sm text-muted-foreground/60 italic animate-pulse">
+                  <span className="text-sm text-muted-foreground italic animate-pulse">
                     Waiting for keystrokes...
                   </span>
                 ) : (
@@ -653,7 +628,7 @@ export default function KeyboardShortcutsSection() {
                   ))
                 )}
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Supports combinations like <kbd className="font-mono px-1 rounded border">Ctrl</kbd> + <kbd className="font-mono px-1 rounded border">Shift</kbd> + <kbd className="font-mono px-1 rounded border">P</kbd> or <kbd className="font-mono px-1 rounded border">Alt</kbd> + <kbd className="font-mono px-1 rounded border">K</kbd>
               </p>
             </div>
@@ -733,18 +708,18 @@ export default function KeyboardShortcutsSection() {
                   </p>
                 </div>
               </div>
-              <button
+              <Button aria-label="Close"
                 onClick={() => setIsAddCustomOpen(false)}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground"
+                variant="ghost" size="icon-xs" className="text-muted-foreground"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
 
             <form onSubmit={handleSaveCustom} className="space-y-4">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Shortcut Name / Label</Label>
-                <Input
+                <Label htmlFor="keyboard-shortcuts-section-shortcut-name-label" className="text-xs font-semibold">Shortcut Name / Label</Label>
+                <Input id="keyboard-shortcuts-section-shortcut-name-label"
                   required
                   placeholder="e.g. Pending Pappu Dispatches"
                   value={customForm.label}
@@ -754,23 +729,23 @@ export default function KeyboardShortcutsSection() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Target Route / URL</Label>
-                <Input
+                <Label htmlFor="keyboard-shortcuts-section-target-route-url" className="text-xs font-semibold">Target Route / URL</Label>
+                <Input id="keyboard-shortcuts-section-target-route-url"
                   required
                   placeholder="e.g. /sales/pappu?status=PENDING or /reports/freight-dues"
                   value={customForm.targetUrl}
                   onChange={(e) => setCustomForm({ ...customForm, targetUrl: e.target.value })}
                   className="h-9 text-xs font-mono"
                 />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Can be any internal route with parameters
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Category</Label>
-                  <select
+                  <Label htmlFor="keyboard-shortcuts-section-category" className="text-xs font-semibold">Category</Label>
+                  <NativeSelect id="keyboard-shortcuts-section-category"
                     value={customForm.category}
                     onChange={(e) =>
                       setCustomForm({
@@ -778,19 +753,19 @@ export default function KeyboardShortcutsSection() {
                         category: e.target.value as ShortcutCategory,
                       })
                     }
-                    className="w-full h-9 px-3 text-xs rounded-lg border border-border bg-card text-foreground"
+                    className="w-full h-9 text-xs"
                   >
                     <option value="navigation">Navigation</option>
                     <option value="sales">Sales</option>
                     <option value="purchases">Purchases</option>
                     <option value="reports">Reports</option>
                     <option value="custom">Custom</option>
-                  </select>
+                  </NativeSelect>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Key Combination</Label>
-                  <Input
+                  <Label htmlFor="keyboard-shortcuts-section-key-combination" className="text-xs font-semibold">Key Combination</Label>
+                  <Input id="keyboard-shortcuts-section-key-combination"
                     required
                     placeholder="e.g. Alt, p or Ctrl, Shift, S"
                     value={customForm.keys.join(', ')}
@@ -809,8 +784,8 @@ export default function KeyboardShortcutsSection() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Description (Optional)</Label>
-                <Input
+                <Label htmlFor="keyboard-shortcuts-section-description-optional" className="text-xs font-semibold">Description (Optional)</Label>
+                <Input id="keyboard-shortcuts-section-description-optional"
                   placeholder="Optional notes or context"
                   value={customForm.description}
                   onChange={(e) => setCustomForm({ ...customForm, description: e.target.value })}

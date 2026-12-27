@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { ReceiptText, Plus, Pencil, Trash2 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { ScreenshotUpload, nameKey, type ExtractedTransaction } from '@/components/ScreenshotUpload';
@@ -21,7 +22,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -566,26 +567,25 @@ export default function ReceiptsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Receipts</h1>
-          <p className="text-muted-foreground">
-            Record cash or bank receipts from buyers (accounts receivable collection) or other income. Automatically generates general ledger journal entries.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportButtons
-            filename="Receipts"
-            title="Receipts Register"
-            subtitle={`${total} receipt(s)`}
-            columns={RECEIPT_EXPORT_COLUMNS}
-            rows={() => api<Receipt[]>(`/receipts?all=true&excludeSetOffs=true${searchParam}`)}
-          />
-          <Button onClick={() => { setEditing(null); resetForm(); setOpen(true); }}>
-            <Plus className="h-4 w-4" /> Record Receipt
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={ReceiptText}
+        title="Receipts"
+        description="Record cash or bank receipts from buyers (accounts receivable collection) or other income. Automatically generates general ledger journal entries."
+        actions={
+          <div className="flex items-center gap-2">
+            <ExportButtons
+              filename="Receipts"
+              title="Receipts Register"
+              subtitle={`${total} receipt(s)`}
+              columns={RECEIPT_EXPORT_COLUMNS}
+              rows={() => api<Receipt[]>(`/receipts?all=true&excludeSetOffs=true${searchParam}`)}
+            />
+            <Button onClick={() => { setEditing(null); resetForm(); setOpen(true); }}>
+              <Plus className="h-4 w-4" /> Record Receipt
+            </Button>
+          </div>
+        }
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SearchInput
@@ -636,7 +636,7 @@ export default function ReceiptsPage() {
                   <TableCell>{shortDate(r.date)}</TableCell>
                   <TableCell className="font-semibold text-xs text-muted-foreground">
                     {typeLabel}
-                    {managedIn && <span className="ml-1.5 font-normal italic text-[10px]">· via {managedIn}</span>}
+                    {managedIn && <span className="ml-1.5 font-normal italic text-xs">· via {managedIn}</span>}
                   </TableCell>
                   <TableCell className="font-medium">
                     {receivedFromText}
@@ -645,7 +645,7 @@ export default function ReceiptsPage() {
                         applied to one. */}
                     {r.type === 'BUYER' && !r.saleDispatchId && (
                       <span
-                        className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/60 dark:text-amber-400"
+                        className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-950/60 dark:text-amber-400"
                         title="Not applied to any invoice - edit it to tick the bill it settles"
                       >
                         On account
@@ -657,7 +657,7 @@ export default function ReceiptsPage() {
                   <TableCell className="text-right font-bold text-emerald-600 dark:text-emerald-400">{rupees(r.amount)}</TableCell>
                   <TableCell className="text-right">
                     {managedIn ? (
-                      <span className="text-[10px] text-muted-foreground pr-1" title={`Edit or delete this on the ${managedIn}`}>-</span>
+                      <span className="text-xs text-muted-foreground pr-1" title={`Edit or delete this on the ${managedIn}`}>-</span>
                     ) : (
                       <div className="flex items-center justify-end">
                         <Button
@@ -697,7 +697,7 @@ export default function ReceiptsPage() {
           </DialogHeader>
           <div className="space-y-4">
             {editing ? (
-              <p className="rounded-md bg-muted/60 px-3 py-2 text-[11px] text-muted-foreground">
+              <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
                 Saving re-posts this receipt's ledger entry from the corrected values. No new WhatsApp notification is sent.
                 {editing.saleDispatchId
                   ? ' Restate the cash, the TDS and the shortage below; the money stays on the same invoice - to move it to a different bill, reverse it and record it again.'
@@ -731,19 +731,19 @@ export default function ReceiptsPage() {
                   className={allocatedIds.length > 0 ? 'bg-muted/60' : undefined}
                 />
                 {allocatedIds.length > 0 && (
-                  <p className="text-[10px] text-muted-foreground">Sum of the cash allocated below.</p>
+                  <p className="text-xs text-muted-foreground">Sum of the cash allocated below.</p>
                 )}
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label>Receipt Type</Label>
+              <Label htmlFor="receipts-receipt-type">Receipt Type</Label>
               <Select
                 value={type}
                 disabled={invoiceLocked}
                 onValueChange={(val: any) => { setType(val); setPartyId(''); setPayer(''); setAllocs({}); setEnableTds(false); }}
               >
-                <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+                <SelectTrigger id="receipts-receipt-type"><SelectValue placeholder="Select type" /></SelectTrigger>
                 <SelectContent>
                   {RECEIPT_TYPE_GROUPS.map((g) => (
                     <SelectGroup key={g.label}>
@@ -759,8 +759,8 @@ export default function ReceiptsPage() {
 
             {type === 'BUYER' && (
               <div className="space-y-2">
-                <Label>Buyer</Label>
-                <Combobox
+                <Label htmlFor="receipts-buyer">Buyer</Label>
+                <Combobox id="receipts-buyer"
                   options={buyers.map(b => ({ value: b.id, label: b.name }))}
                   value={partyId}
                   disabled={invoiceLocked}
@@ -776,7 +776,7 @@ export default function ReceiptsPage() {
             {type === 'BUYER' && partyId && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
-                  <Label>{invoiceLocked ? 'Invoice Settled' : editing ? 'Apply To Invoice' : 'Settle Against Invoices'}</Label>
+                  <FieldCaption>{invoiceLocked ? 'Invoice Settled' : editing ? 'Apply To Invoice' : 'Settle Against Invoices'}</FieldCaption>
                   {visibleInvoices.length > 0 && (
                     <label className="flex cursor-pointer items-center gap-2">
                       <input
@@ -791,7 +791,7 @@ export default function ReceiptsPage() {
                 </div>
 
                 {visibleInvoices.length === 0 ? (
-                  <p className="text-[10px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {!editSplitPending
                       ? 'No outstanding invoices for this buyer - this will be recorded as an advance / on-account receipt.'
                       : invoiceDataReady
@@ -801,19 +801,19 @@ export default function ReceiptsPage() {
                 ) : (
                   <>
                     <div className="rounded-md border overflow-x-auto">
-                      <table className="w-full text-xs">
-                        <thead className="bg-muted/60 text-muted-foreground">
-                          <tr>
-                            <th className="w-10 p-2.5" />
-                            <th className="p-2.5 text-left font-medium">Invoice</th>
-                            <th className="p-2.5 text-right font-medium">Due</th>
-                            <th className="p-2.5 text-right font-medium">Cash</th>
-                            {enableTds && <th className="p-2.5 text-right font-medium">TDS</th>}
-                            <th className="p-2.5 text-right font-medium">Shortage</th>
-                            <th className="p-2.5 text-right font-medium">Balance</th>
-                          </tr>
-                        </thead>
-                        <tbody>
+                      <Table className="w-full text-xs">
+                        <TableHeader className="bg-muted/60 text-muted-foreground">
+                          <TableRow>
+                            <TableHead className="w-10 p-2.5" />
+                            <TableHead className="p-2.5 text-left font-medium">Invoice</TableHead>
+                            <TableHead className="p-2.5 text-right font-medium">Due</TableHead>
+                            <TableHead className="p-2.5 text-right font-medium">Cash</TableHead>
+                            {enableTds && <TableHead className="p-2.5 text-right font-medium">TDS</TableHead>}
+                            <TableHead className="p-2.5 text-right font-medium">Shortage</TableHead>
+                            <TableHead className="p-2.5 text-right font-medium">Balance</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
                           {visibleInvoices.map((inv) => {
                             const a = allocs[inv.id];
                             const on = !!a;
@@ -822,14 +822,14 @@ export default function ReceiptsPage() {
                               : 0;
                             const balance = round2(inv.remaining - cleared);
                             return (
-                              <tr
+                              <TableRow
                                 key={inv.id}
                                 ref={inv.id === highlightId ? collectRow : undefined}
                                 className={`border-t ${on ? 'bg-primary/5' : ''} ${
                                   inv.id === highlightId ? 'ring-1 ring-inset ring-primary/40' : ''
                                 }`}
                               >
-                                <td className="p-2.5">
+                                <TableCell className="p-2.5">
                                   <input
                                     type="checkbox"
                                     className="h-4 w-4 accent-primary"
@@ -839,14 +839,14 @@ export default function ReceiptsPage() {
                                     disabled={invoiceLocked}
                                     onChange={(e) => toggleInvoice(inv, e.target.checked)}
                                   />
-                                </td>
-                                <td className="p-2.5">
+                                </TableCell>
+                                <TableCell className="p-2.5">
                                   <div className="font-medium text-sm">{inv.invoiceNumber ?? 'No invoice'}</div>
-                                  <div className="text-[11px] text-muted-foreground">{shortDate(inv.billDate)}</div>
-                                </td>
-                                <td className="p-2.5 text-right whitespace-nowrap font-medium text-sm">{rupees(inv.remaining)}</td>
-                                <td className="p-2.5">
-                                  <Input
+                                  <div className="text-xs text-muted-foreground">{shortDate(inv.billDate)}</div>
+                                </TableCell>
+                                <TableCell className="p-2.5 text-right whitespace-nowrap font-medium text-sm">{rupees(inv.remaining)}</TableCell>
+                                <TableCell className="p-2.5">
+                                  <Input aria-label={`Amount for invoice dated ${shortDate(inv.billDate)}`}
                                     type="number"
                                     step="1"
                                     className="h-9 w-36 text-right font-mono"
@@ -854,9 +854,9 @@ export default function ReceiptsPage() {
                                     value={a?.cash ?? ''}
                                     onChange={(e) => patchAlloc(inv, { cash: e.target.value })}
                                   />
-                                </td>
+                                </TableCell>
                                 {enableTds && (
-                                  <td className="p-2.5">
+                                  <TableCell className="p-2.5">
                                     <Input
                                       type="number"
                                       step="1"
@@ -865,9 +865,9 @@ export default function ReceiptsPage() {
                                       value={a?.tds ?? ''}
                                       onChange={(e) => patchAlloc(inv, { tds: e.target.value })}
                                     />
-                                  </td>
+                                  </TableCell>
                                 )}
-                                <td className="p-2.5">
+                                <TableCell className="p-2.5">
                                   <Input
                                     type="number"
                                     step="1"
@@ -877,8 +877,8 @@ export default function ReceiptsPage() {
                                     value={a?.shortage ?? ''}
                                     onChange={(e) => patchAlloc(inv, { shortage: e.target.value })}
                                   />
-                                </td>
-                                <td className="p-2.5 text-right whitespace-nowrap font-medium text-sm">
+                                </TableCell>
+                                <TableCell className="p-2.5 text-right whitespace-nowrap font-medium text-sm">
                                   {!on ? (
                                     <span className="text-muted-foreground">-</span>
                                   ) : Math.abs(balance) < 1 ? (
@@ -888,14 +888,14 @@ export default function ReceiptsPage() {
                                       {balance > 0 ? rupees(balance) : `+${rupees(-balance)}`}
                                     </span>
                                   )}
-                                </td>
-                              </tr>
+                                </TableCell>
+                              </TableRow>
                             );
                           })}
-                        </tbody>
-                      </table>
+                        </TableBody>
+                      </Table>
                     </div>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {invoiceLocked
                         ? "Due is this invoice's balance before this receipt. Shortage is the goods value of the buyer's kata cut (5% GST added if applicable)."
                         : editing
@@ -948,7 +948,7 @@ export default function ReceiptsPage() {
               <div className="space-y-2">
                 <Label htmlFor="payer">Received From / Payer</Label>
                 <Input id="payer" value={payer} onChange={(e) => setPayer(e.target.value)} placeholder="e.g. gunny bag buyer, scrap dealer" />
-                <p className="text-[10px] text-muted-foreground">Optional - the person or party this money came from.</p>
+                <p className="text-xs text-muted-foreground">Optional - the person or party this money came from.</p>
               </div>
             )}
 

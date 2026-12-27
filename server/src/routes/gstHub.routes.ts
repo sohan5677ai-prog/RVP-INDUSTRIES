@@ -5,6 +5,7 @@ import { getCompanyProfileRow } from '../controllers/settings.controller.js';
 import { GstPortal, GstPortalError, getGstHubConfig, liveCallsThisMonth, liveRenewalsThisMonth, sessionState } from '../services/gstPortal.service.js';
 import { autoRenewOn } from '../jobs/gstHubJobs.js';
 import { cached } from '../lib/computeCache.js';
+import { setTag, TagError } from '../services/gstr2bTag.service.js';
 import {
   computeBills,
   summarize,
@@ -178,6 +179,19 @@ router.post(
 router.post(
   '/chaser/manual',
   handle(async (req, res) => { res.json(await recordManualReminder(String(req.body?.partyId || ''), await userName(req))); }),
+);
+
+// Tag a 2B invoice that has no ERP purchase (machinery, travel, blocked 17(5)...).
+router.put(
+  '/tag',
+  handle(async (req, res) => {
+    try {
+      res.json({ tag: await setTag(req.body ?? {}, await userName(req)) });
+    } catch (e) {
+      if (e instanceof TagError) throw new GstPortalError(e.message);
+      throw e;
+    }
+  }),
 );
 
 router.get('/suppliers', handle(async (_req, res) => { res.json({ suppliers: await supplierHealthList() }); }));

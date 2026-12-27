@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, getErrorMessage } from '@/lib/api';
+import { promptDialog } from '@/lib/confirm';
 import { useAuth } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -320,15 +321,16 @@ export default function AuditTrail() {
                       size="sm"
                       variant="outline"
                       disabled={release.isPending}
-                      onClick={() => {
-                        const reason = window.prompt(
-                          'Why are you reopening this period? This is recorded against your name.'
-                        );
+                      onClick={async () => {
+                        const reason = await promptDialog({
+                          title: 'Reopen this period?',
+                          description: 'The reason is recorded against your name.',
+                          label: 'Why are you reopening it?',
+                          multiline: true,
+                          confirmLabel: 'Reopen',
+                          validate: (v) => (v.trim().length < 3 ? 'Give a reason of at least three characters.' : null),
+                        });
                         if (reason === null) return;
-                        if (reason.trim().length < 3) {
-                          toast.error('Give a reason of at least three characters.');
-                          return;
-                        }
                         release.mutate({ id: l.id, reason: reason.trim() });
                       }}
                     >
@@ -396,7 +398,7 @@ export default function AuditTrail() {
                 Filter
               </Button>
               {anyFilter && (
-                <Button size="sm" variant="outline" onClick={() => apply(EMPTY_FILTERS)}>
+                <Button aria-label="Clear filters" size="sm" variant="outline" onClick={() => apply(EMPTY_FILTERS)}>
                   <X className="h-3.5 w-3.5" />
                 </Button>
               )}
@@ -409,13 +411,13 @@ export default function AuditTrail() {
                 Showing one request: <span className="font-mono">{filters.requestId}</span> — every
                 row written while serving it.
               </span>
-              <button
+              <Button
                 type="button"
-                className="underline underline-offset-2"
+                variant="link" size="inline"
                 onClick={() => apply({ ...filters, requestId: '' })}
               >
                 clear
-              </button>
+              </Button>
             </div>
           )}
 
@@ -499,15 +501,15 @@ export default function AuditTrail() {
                               this id, so one action that touched four tables
                               reads as one event. */}
                           {row.requestId && (
-                            <button
+                            <Button
                               type="button"
-                              className="text-xs underline underline-offset-2"
+                              variant="link" size="inline" className="text-xs"
                               onClick={() =>
                                 apply({ ...EMPTY_FILTERS, requestId: row.requestId as string })
                               }
                             >
                               Show the whole request ({row.requestId})
-                            </button>
+                            </Button>
                           )}
                         </div>
                       )}

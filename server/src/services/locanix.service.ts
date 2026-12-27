@@ -4,6 +4,7 @@ import {
   parsePingRecord,
   normaliseVehicleNumber,
   ACTIVE_DISPATCH_DAYS,
+  TRACK_PURCHASE_LORRIES,
   type ParsedPing,
 } from '../controllers/gps.controller.js';
 
@@ -116,7 +117,13 @@ let polling = false;
 /** Set when the provider rate-limits us, so the next tick stands down. */
 let notBefore = 0;
 
-let activePlates: { at: number; plates: Set<string> } | null = null;
+interface PlateSets {
+  /** Our own trips: stored at full resolution. */
+  ours: Set<string>;
+  /** Purchase lorries while TRACK_PURCHASE_LORRIES is off: not stored at all. */
+  ignored: Set<string>;
+}
+let activePlates: ({ at: number } & PlateSets) | null = null;
 
 export function getLocanixStatus() {
   const cfg = locanixConfig();
@@ -160,8 +167,8 @@ export function metresBetween(aLat: number, aLng: number, bLat: number, bLng: nu
  * approach rings that are supposed to fire at ten km and at the gate would both
  * be stepped straight over. The rings are only as good as this set.
  */
-async function getActiveDispatchPlates(): Promise<Set<string>> {
-  if (activePlates && Date.now() - activePlates.at < ACTIVE_PLATES_TTL_MS) return activePlates.plates;
+async function getActiveDispatchPlates(): Promise<PlateSets> {
+  if (activePlates && Date.now() - activePlates.at < ACTIVE_PLATES_TTL_MS) return activePlates;
   const [dispatches, arrivals, loadingSlots] = await Promise.all([
     prisma.saleDispatch.findMany({
       where: {
@@ -220,12 +227,20 @@ async function getActiveDispatchPlates(): Promise<Set<string>> {
     const plate = normaliseVehicleNumber(r.vehicleNumber ?? '');
     if (plate) plates.add(plate);
   }
-  for (const r of [...arrivals, ...loadingSlots]) {
+  for (const r of TRACK_PURCHASE_LORRIES ? [...arrivals, ...loadingSlots] : loadingSlots) {
     const plate = normaliseVehicleNumber(r.lorryNumber ?? '');
     if (plate) plates.add(plate);
   }
-  activePlates = { at: Date.now(), plates };
-  return plates;
+  const ignored = new Set<string>();
+  if (!TRACK_PURCHASE_LORRIES) {
+    for (const r of arrivals) {
+      const plate = normaliseVehicleNumber(r.lorryNumber ?? '');
+      // The same lorry may also be carrying a sale load - that one we track.
+      if (plate && !plates.has(plate)) ignored.add(plate);
+    }
+  }
+  activePlates = { at: Date.now(), ours: plates, ignored };
+  return activePlates;
 }
 
 /**
@@ -342,7 +357,7 @@ export async function pollLocanix(opts: { force?: boolean } = {}): Promise<Locan
   try {
     const feed = await fetchLocanixFleet();
     const vehicles = Array.isArray(feed.vehicles) ? feed.vehicles : [];
-    const ours = await getActiveDispatchPlates();
+    const { ours, ignored } = await getActiveDispatchPlates();
     const now = new Date();
 
     const rejected: { vehicle: string; reason: string }[] = [];
@@ -358,6 +373,7 @@ export async function pollLocanix(opts: { force?: boolean } = {}): Promise<Locan
       }
       parsed += 1;
       const ping = result.ping;
+      if (ignored.has(ping.vehicleNumber)) continue;
       const isOurs = ours.has(ping.vehicleNumber);
       if (isOurs) onDispatch += 1;
       const status = typeof row.status === 'string' ? row.status : undefined;

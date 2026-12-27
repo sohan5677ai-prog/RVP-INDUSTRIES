@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Loader2, Square } from 'lucide-react';
-import { api, getErrorMessage, getToken } from '@/lib/api';
+import { api, getErrorMessage, authFetch } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -78,9 +78,7 @@ export const dateTime = (iso: string) =>
 
 /** Fetch a PDF with the auth header and open it in a new tab. */
 export async function openPdf(path: string) {
-  const base = import.meta.env.VITE_API_URL ?? '/api';
-  const token = getToken();
-  const res = await fetch(`${base}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await authFetch(path);
   if (!res.ok) {
     let msg = 'Could not open the PDF';
     try { msg = (await res.json())?.error ?? msg; } catch { /* not JSON */ }

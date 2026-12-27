@@ -26,6 +26,7 @@ import { SetOffDialog } from '@/components/SetOffDialog';
 import { ExpandPanel, PanelLabel, PanelStack, PanelCard, PanelTitle, PanelMeta, Figure, PanelEmpty } from '@/components/ExpandPanel';
 import { cn } from '@/lib/utils';
 import type { ExportColumn } from '@/lib/export';
+import { confirmDialog } from '@/lib/confirm';
 
 // Payment-status tabs. "Unpaid" catches anything with even ₹1 still outstanding
 // (i.e. both fully-unpaid and partially-paid bills).
@@ -612,7 +613,7 @@ export default function PurchaseDuesPage() {
           containerClassName="w-full sm:w-80"
           className="h-9"
         />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Label htmlFor="purchase-from" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
             Purchase Date
           </Label>
@@ -662,7 +663,7 @@ export default function PurchaseDuesPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{rupees(totalBillingAll)}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">Across {shownPurchases.length} bills</div>
+                <div className="mt-1 text-xs text-muted-foreground">Across {shownPurchases.length} bills</div>
               </CardContent>
             </Card>
             <Card className="bg-card/50 border shadow-sm">
@@ -671,7 +672,7 @@ export default function PurchaseDuesPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{rupees(totalPaymentsAll)}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">Paid against bills, oldest first</div>
+                <div className="mt-1 text-xs text-muted-foreground">Paid against bills, oldest first</div>
               </CardContent>
             </Card>
             <Card className="bg-card/50 border shadow-sm">
@@ -681,7 +682,7 @@ export default function PurchaseDuesPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">{rupees(totalOutstandingBills)}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">Unpaid bill balances</div>
+                <div className="mt-1 text-xs text-muted-foreground">Unpaid bill balances</div>
               </CardContent>
             </Card>
             <Card className="bg-card/50 border shadow-sm">
@@ -693,7 +694,7 @@ export default function PurchaseDuesPage() {
                 <div className={cn('text-2xl font-bold', reconciledLedgerPayable >= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400')}>
                   {rupees(Math.abs(reconciledLedgerPayable))} {reconciledLedgerPayable >= 0 ? 'CR' : 'DR'}
                 </div>
-                <div className="mt-1 text-[11px] text-muted-foreground truncate" title={`Matches Party Ledger: Bills (${rupees(totalOutstandingBills)}) ${visibleUnallocatedAdvances > 0 ? `- Advances (${rupees(visibleUnallocatedAdvances)})` : ''} ${visibleOpeningTotal !== 0 ? `± Opening (${rupees(Math.abs(visibleOpeningTotal))} ${visibleOpeningTotal >= 0 ? 'CR' : 'DR'})` : ''}`}>
+                <div className="mt-1 text-xs text-muted-foreground truncate" title={`Matches Party Ledger: Bills (${rupees(totalOutstandingBills)}) ${visibleUnallocatedAdvances > 0 ? `- Advances (${rupees(visibleUnallocatedAdvances)})` : ''} ${visibleOpeningTotal !== 0 ? `± Opening (${rupees(Math.abs(visibleOpeningTotal))} ${visibleOpeningTotal >= 0 ? 'CR' : 'DR'})` : ''}`}>
                   Matches Party Ledger {visibleUnallocatedAdvances > 0 ? `· Less ${rupees(visibleUnallocatedAdvances)} advance` : ''}
                 </div>
               </CardContent>
@@ -767,18 +768,18 @@ export default function PurchaseDuesPage() {
                             <div className="flex items-center gap-2">
                               {bill.partyName}
                               {bill.kind === 'DUST' && (
-                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-950 dark:text-amber-300">
                                   Dust / Byproduct
                                 </span>
                               )}
                               {bill.kind === 'UNFIXED' && (
-                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-rose-700 dark:bg-rose-950 dark:text-rose-300">
                                   Price fixed
                                 </span>
                               )}
                               {bill.unfixed && bill.status !== 'Paid' && (
                                 <span
-                                  className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-700 dark:bg-sky-950 dark:text-sky-300"
+                                  className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-sky-700 dark:bg-sky-950 dark:text-sky-300"
                                   title={`Unfixed contract ${bill.unfixed.contractNo}: the balance is held until the party fixes (deadline ${shortDate(bill.unfixed.fixDeadline)})`}
                                 >
                                   Unfixed · held
@@ -786,7 +787,7 @@ export default function PurchaseDuesPage() {
                               )}
                             </div>
                             {unallocatedAdvancesBySupplier.has(bill.partyId) && (
-                              <div className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                              <div className="text-xs text-amber-600 dark:text-amber-400 font-medium">
                                 Advance: {rupees(unallocatedAdvancesBySupplier.get(bill.partyId)!.amount)}
                               </div>
                             )}
@@ -837,9 +838,9 @@ export default function PurchaseDuesPage() {
                                 variant="ghost"
                                 className="text-rose-600 hover:text-rose-700 dark:text-rose-400"
                                 disabled={undoMutation.isPending}
-                                onClick={(e) => {
+                                onClick={async (e) => {
                                   e.stopPropagation();
-                                  if (window.confirm(`Undo payment for ${bill.partyName}${bill.invoiceNumber ? ` (${bill.invoiceNumber})` : ''}? This deletes the payment and its ledger entry.`)) {
+                                  if (await confirmDialog(`Undo payment for ${bill.partyName}${bill.invoiceNumber ? ` (${bill.invoiceNumber})` : ''}? This deletes the payment and its ledger entry.`)) {
                                     undoMutation.mutate(bill.deletablePaymentIds);
                                   }
                                 }}
@@ -857,7 +858,7 @@ export default function PurchaseDuesPage() {
                             <PanelStack>
                               {bill.appliedPayments.map((ap, idx) => (
                                 <PanelCard
-                                  key={idx}
+                                  key={`${ap.date}-${ap.amount}-${idx}`}
                                   icon={IndianRupee}
                                   identity={
                                     <>
@@ -927,9 +928,9 @@ export default function PurchaseDuesPage() {
                 <p className="text-xs text-muted-foreground">Outstanding: {rupees(payDialog.bill.amount)}</p>
               </div>
               <div className="space-y-1">
-                <Label>Mode of Payment</Label>
+                <Label htmlFor="purchase-dues-mode-of-payment">Mode of Payment</Label>
                 <Select value={payDialog.mode} onValueChange={(val) => setPayDialog((d) => d && ({ ...d, mode: val }))}>
-                  <SelectTrigger>
+                  <SelectTrigger id="purchase-dues-mode-of-payment">
                     <SelectValue placeholder="Select mode" />
                   </SelectTrigger>
                   <SelectContent>

@@ -312,7 +312,7 @@ function StateDot({ state, className }: { state: MapState; className?: string })
 function StateBadge({ state }: { state: MapState }) {
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+      className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
       style={{ backgroundColor: `${STATE_COLOURS[state]}1f`, color: STATE_COLOURS[state] }}
     >
       <StateDot state={state} />
@@ -357,7 +357,7 @@ function VehicleRow({
             {d.buyer}
             {d.destination && <span className="text-muted-foreground"> &middot; {d.destination}</span>}
           </div>
-          <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+          <div className="mt-0.5 truncate text-xs text-muted-foreground">
             {d.product} &middot; {tonnes(d.weightKg)}
             {j?.remainingKm != null && <> &middot; {j.remainingKm} km to go</>}
           </div>
@@ -366,14 +366,14 @@ function VehicleRow({
               centre has to say so, or the board quietly overstates what it
               knows. */}
           {j?.remainingKm != null && j.source !== 'PIN_ROUTED' && (
-            <div className="mt-0.5 truncate text-[10px] text-muted-foreground/80">
+            <div className="mt-0.5 truncate text-xs text-muted-foreground">
               {SOURCE_NOTE[j.source] ?? j.source}
             </div>
           )}
           {/* The signal straight-line distance could never give: he is not on
               the road he was given. */}
           {j?.offRoute && (
-            <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning">
+            <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-warning/15 px-1.5 py-0.5 text-xs font-semibold text-warning">
               <AlertTriangle className="h-3 w-3" />
               {j.offRouteKm} km off route
             </div>
@@ -388,7 +388,7 @@ function VehicleRow({
           )}
         </div>
       ) : (
-        <div className="mt-1.5 truncate text-[11px] text-muted-foreground">
+        <div className="mt-1.5 truncate text-xs text-muted-foreground">
           {vehicle.state === 'NO_SIGNAL'
             ? 'On a dispatch but never reported'
             : `No consignment · ${vehicle.distanceFromFactoryKm ?? '-'} km from the factory`}
@@ -435,7 +435,7 @@ function ArrivalRow({
           </span>
           <span
             className={cn(
-              'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold',
+              'shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold',
               PHASE_TONE[a.phase]
             )}
           >
@@ -451,7 +451,7 @@ function ArrivalRow({
             {a.fromPlace && <span className="text-muted-foreground"> &middot; {a.fromPlace}</span>}
             {a.destination && <span className="text-muted-foreground"> &middot; to {a.destination}</span>}
           </div>
-          <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+          <div className="mt-0.5 truncate text-xs text-muted-foreground">
             {/* An empty lorry is labelled as one. The load is what it has come
                 for, not what it is carrying, and a yard reading "Pappu 35 MT"
                 on an inbound row would go looking for a load that is not
@@ -482,7 +482,7 @@ function ArrivalRow({
             </div>
           )}
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {a.etaAt && (
               <span className="inline-flex items-center gap-1">
                 <TimerReset className="h-3 w-3" />
@@ -527,13 +527,13 @@ function ArrivalRow({
         <div className="mt-2 flex items-center gap-2 border-t border-border/50 pt-2">
           <a
             href={`tel:${a.driverPhone}`}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-accent/60 px-2 py-1 font-mono text-[11px] font-medium hover:bg-accent"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-accent/60 px-2 py-1 font-mono text-xs font-medium hover:bg-accent"
           >
             <Phone className="h-3 w-3" /> {a.driverPhone}
           </a>
-          {a.driverName && <span className="truncate text-[11px] text-muted-foreground">{a.driverName}</span>}
+          {a.driverName && <span className="truncate text-xs text-muted-foreground">{a.driverName}</span>}
           {a.briefSentAt && (
-            <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">briefed</span>
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">briefed</span>
           )}
         </div>
       )}
@@ -546,9 +546,9 @@ function ArrivalRow({
 function DetailStat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-xl border border-border/60 bg-card/40 p-3">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
       <div className="mt-1 font-mono text-base font-medium tabular-nums text-foreground">{value}</div>
-      {hint && <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{hint}</div>}
+      {hint && <div className="mt-0.5 truncate text-xs text-muted-foreground">{hint}</div>}
     </div>
   );
 }
@@ -779,14 +779,14 @@ function VehicleDetailDialog({
 
                   {j?.progressPct != null && (
                     <div className="mt-3">
-                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <span>{factoryName}</span>
                         <span>{j.destination}</span>
                       </div>
                       <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                         <div className="h-full rounded-full bg-primary" style={{ width: `${j.progressPct}%` }} />
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                      <div className="mt-1.5 flex items-center justify-between text-xs">
                         <span className="font-mono tabular-nums text-muted-foreground">
                           {j.coveredKm} / {j.totalKm} km
                         </span>
@@ -796,7 +796,7 @@ function VehicleDetailDialog({
                           </span>
                         )}
                       </div>
-                      <p className="mt-1.5 text-[10.5px] leading-snug text-muted-foreground">
+                      <p className="mt-1.5 text-xs leading-snug text-muted-foreground">
                         Straight-line distance &times; 1.25 at 40 km/h average. A planning figure, not a routed ETA.
                       </p>
                     </div>
@@ -1090,7 +1090,7 @@ export default function VehicleTracking() {
           hint={
             arrivalCounts && (arrivalCounts.atGate || arrivalCounts.approaching)
               ? `${arrivalCounts.atGate} at the gate, ${arrivalCounts.approaching} within ${rings.approachKm} km`
-              : 'booked purchase lorries on their way'
+              : 'lorries coming to load'
           }
         />
         <StatCard label="On dispatch" value={counts?.onDispatch ?? '-'} icon={Truck} tone="forest" hint="carrying one of our loads" />
@@ -1167,7 +1167,7 @@ export default function VehicleTracking() {
                 {!arrivalsQuery.isLoading && shownArrivals.length === 0 && (
                   <div className="rounded-xl border border-dashed border-border/70 p-6 text-center text-sm text-muted-foreground">
                     {arrivals.length === 0
-                      ? 'No lorry is on its way in. A row appears here as soon as a transporter quotes a requirement code back on WhatsApp - a purchase lorry against its order, or an empty one against its loading slot.'
+                      ? 'No lorry is on its way in. A row appears here as soon as a transporter confirms an empty lorry against its loading slot on WhatsApp.'
                       : 'No arriving lorry matches this search.'}
                   </div>
                 )}
@@ -1238,7 +1238,7 @@ export default function VehicleTracking() {
             fitKey={`${filter}-${wholeFleet ? 'all' : 'ours'}-${mapVehicles.length}`}
             className="h-[560px] w-full overflow-hidden rounded-2xl border border-border/60 lg:h-[704px]"
           />
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-muted-foreground">
             {(['MOVING', 'IDLING', 'PARKED', 'OFFLINE', 'NO_SIGNAL'] as MapState[]).map((s) => (
               <span key={s} className="inline-flex items-center gap-1.5">
                 <StateDot state={s} /> {STATE_LABEL[s]}

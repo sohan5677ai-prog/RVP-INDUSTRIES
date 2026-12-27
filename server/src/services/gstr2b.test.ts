@@ -16,6 +16,9 @@ const mockPrisma = {
   stockIn: {
     findMany: vi.fn(),
   },
+  gstr2bTag: {
+    findMany: vi.fn().mockResolvedValue([]),
+  },
   party: {
     findMany: vi.fn(),
   },
@@ -254,6 +257,17 @@ describe('GSTR-2B Purchase ITC Automated Reconciliation', () => {
       expect(summary.matchedItc).toBe(5000);
       expect(summary.missingIn2bItc).toBe(10000); // At-Risk ITC
       expect(summary.missingInBooksItc).toBe(2500); // Discovered unclaimed ITC
+
+      // Tagged as machinery: no longer "unclaimed", counted as non-stock credit.
+      mockPrisma.gstr2bTag.findMany.mockResolvedValueOnce([
+        { supplierGstin: '37XYZAB1111H1Z2', invoiceKey: 'OM999', category: 'CAPITAL_GOODS', note: null, taggedBy: null, updatedAt: new Date() },
+      ]);
+      const tagged = await Gstr2bReconciliationService.reconcile('082026');
+      expect(tagged.rows.find((r) => r.status === 'MISSING_IN_BOOKS')?.tag?.category).toBe('CAPITAL_GOODS');
+      expect(tagged.missingInBooksItc).toBe(0);
+      expect(tagged.taggedNonStockItc).toBe(2500);
+      expect(tagged.counts.missingInBooks).toBe(0);
+      expect(tagged.counts.tagged).toBe(1);
     });
   });
 

@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { requireRole, requireScaleManager } from '../middleware/auth.js';
 import { messageLimiter } from '../middleware/rateLimit.js';
 import { checkWeighbridgeInput } from '../lib/weighbridgeInput.js';
-import { requireScaleManager } from '../middleware/auth.js';
+import { findInwardEwbsForVehicle, maybeSyncInwardEwb, resolveScannedCode, runInwardEwbSync } from '../services/inwardEwb.service.js';
 import {
   getNextTicketNumberHandler,
   getTicketsHandler,
@@ -66,6 +67,22 @@ router.get('/tickets/match', asyncHandler(matchTicketHandler));
 router.post('/internal-weight', asyncHandler(recordInternalWeightHandler));
 router.get('/internal-weight/match', asyncHandler(matchInternalWeightHandler));
 router.get('/internal-weights', asyncHandler(listInternalWeightsHandler));
+// Inward e-way bills: unused EWBs whose Part-B vehicle is this lorry, for
+// filling the party at the first weight. Nudges a due sync in the background.
+router.get('/inward-ewb/match', asyncHandler(async (req, res) => {
+  maybeSyncInwardEwb();
+  res.json(await findInwardEwbsForVehicle(String(req.query.vehicle ?? '')));
+}));
+// QR scanned off the driver's e-way bill / e-invoice at the kata. An EWB not
+// yet held costs one GetEwayBill credit; works for bills raised today.
+router.post('/inward-ewb/scan', asyncHandler(async (req, res) => {
+  const code = typeof req.body?.code === 'string' ? req.body.code.slice(0, 4000) : '';
+  res.json(await resolveScannedCode(code));
+}));
+// Pull now (spends TaxPro credits). force=true re-pulls even fresh days.
+router.post('/inward-ewb/sync', requireRole('ADMIN', 'OWNER', 'DEVELOPER'), asyncHandler(async (req, res) => {
+  res.json(await runInwardEwbSync({ force: req.body?.force === true }));
+}));
 router.get('/pending', asyncHandler(getPendingSecondWeightHandler));
 router.get('/tickets/pending', asyncHandler(getPendingSecondWeightHandler));
 router.post('/tickets', asyncHandler(createTicketHandler));

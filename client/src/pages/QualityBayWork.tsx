@@ -224,7 +224,7 @@ export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang:
                 <button key={d} type="button" onClick={() => openDay(d)}
                   className={`rounded-xl px-2 py-3 text-sm font-bold leading-tight ${date === d ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-800'}`}>
                   {i === 0 ? t('today') : t('yesterday')}
-                  <span className={`block text-[11px] font-normal ${date === d ? 'text-slate-300' : 'text-slate-500'}`}>{fmtDate(d)}</span>
+                  <span className={`block text-xs font-normal ${date === d ? 'text-slate-300' : 'text-slate-500'}`}>{fmtDate(d)}</span>
                 </button>
               ))}
               <input aria-label={t('date')} type="date" value={date} min={oldest || undefined} max={today || undefined} onChange={(e) => openDay(e.target.value)}
@@ -246,7 +246,7 @@ export default function QualityBayWork({ bayKey, lang }: { bayKey: string; lang:
                   <label key={r.type} className="flex items-center gap-3 py-2">
                     <span className="min-w-0 flex-1">
                       <span className="block text-base font-semibold leading-tight">{r[lang]}</span>
-                      {lang !== 'en' && <span className="block text-[11px] text-slate-500">{r.en}</span>}
+                      {lang !== 'en' && <span className="block text-xs text-slate-500">{r.en}</span>}
                       {r.type === 'PAPPU_TRANSFER' && r.num > 0 && (
                         <span className="block text-xs text-slate-500">= {((r.num * 50) / 1000).toFixed(2)} t → KNM Multi</span>
                       )}

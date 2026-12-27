@@ -1,3 +1,4 @@
+import { clockTime } from '@/lib/format';
 import { lazy, Suspense } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -77,7 +78,7 @@ export default function Dashboard() {
       />
 
       <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span>{dataUpdatedAt ? `Updated ${new Date(dataUpdatedAt).toLocaleTimeString()}` : 'Loading dashboard'}</span>
+        <span>{dataUpdatedAt ? `Updated ${clockTime(dataUpdatedAt)}` : 'Loading dashboard'}</span>
         <Button variant="outline" size="sm" disabled={refreshing} onClick={() => void refresh()}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button>
       </div>
       {error && <div role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">
@@ -94,7 +95,7 @@ export default function Dashboard() {
       ) : data ? (
         <div className="space-y-7">
           {/* KPI row */}
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 stagger">
+          <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-4 stagger">
             <StatCard label="Pending POs" value={data.pendingPOs} icon={ClipboardList} tone="clay" hint="awaiting arrival" />
             <StatCard label="Arriving" value={data.arrivedPOs} icon={Truck} tone="gold" hint="in pipeline" />
             <StatCard label="Black stock" value={kg(data.blackStockOnHandKg)} icon={Boxes} tone="amber" hint="on hand" />

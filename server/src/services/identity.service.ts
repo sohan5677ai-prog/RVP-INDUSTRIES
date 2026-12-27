@@ -31,7 +31,7 @@ import { forgetSession, touchSession } from '../middleware/auth.js';
 
 /** Issue an access/refresh pair and attach them to a session row. */
 export async function issueSessionTokens(params: {
-  user: Pick<User, 'id' | 'role' | 'passwordChangedAt'>;
+  user: Pick<User, 'id' | 'role' | 'passwordChangedAt' | 'mustChangePassword'>;
   sessionId: string;
   mfaSatisfied: boolean;
   /** Fresh sign-in starts the 12-hour clock; a refresh keeps the original. */
@@ -40,7 +40,7 @@ export async function issueSessionTokens(params: {
 }): Promise<{ accessToken: string; refreshToken: string; absoluteExpiresAt: Date }> {
   const now = params.now ?? new Date();
   const absoluteExpiresAt = params.absoluteExpiresAt ?? absoluteExpiryFrom(now);
-  const refresh = mintRefreshToken();
+  const refresh = mintRefreshToken(params.sessionId);
 
   const session = await prisma.userSession.update({
     where: { id: params.sessionId },
@@ -51,7 +51,7 @@ export async function issueSessionTokens(params: {
     },
     select: { id: true, lastSeenAt: true },
   });
-  touchSession(session.id, session.lastSeenAt);
+  touchSession(session.id, session.lastSeenAt, params.user.mustChangePassword);
 
   const payload: AccessTokenPayload = {
     userId: params.user.id,

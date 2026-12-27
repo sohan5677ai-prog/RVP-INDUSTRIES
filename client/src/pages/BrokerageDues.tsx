@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { Broker, SaleOrder, Payment } from '@/lib/types';
@@ -158,19 +159,20 @@ export default function BrokerageDuesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Brokerage Dues</h1>
-          <p className="text-muted-foreground font-medium">Outstanding commissions list displaying each broker's flat fee per sale order matched with payments via FIFO.</p>
-        </div>
-        <ExportButtons
-          filename="Brokerage_Dues"
-          title="Brokerage Dues"
-          subtitle={`${outstandingBrokerage.length} due(s)`}
-          columns={BROKERAGE_DUES_COLUMNS}
-          rows={outstandingBrokerage}
-        />
-      </div>
+      <PageHeader
+        icon={Handshake}
+        title="Brokerage Dues"
+        description={<>Outstanding commissions list displaying each broker's flat fee per sale order matched with payments via FIFO.</>}
+        actions={
+          <ExportButtons
+            filename="Brokerage_Dues"
+            title="Brokerage Dues"
+            subtitle={`${outstandingBrokerage.length} due(s)`}
+            columns={BROKERAGE_DUES_COLUMNS}
+            rows={outstandingBrokerage}
+          />
+        }
+      />
 
       {isLoading ? (
         <div className="flex items-center justify-center h-48">

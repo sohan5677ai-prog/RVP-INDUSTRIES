@@ -6,8 +6,8 @@ import type { MaintenanceStatus } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Lock, Mail, Loader2, ArrowRight, Eye, EyeOff, Wrench, Clock, ShieldAlert } from 'lucide-react';
-import { BrandLogo } from '@/components/BrandLogo';
+import { Lock, User, Loader2, ArrowRight, Eye, EyeOff, Wrench, Clock, ShieldAlert } from 'lucide-react';
+import { AuthError, AuthShell } from '@/components/AuthShell';
 
 /**
  * Where to go after signing in: the page ProtectedRoute bounced us from, if it
@@ -138,58 +138,37 @@ export default function Login() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-zinc-950">
-      {/* Premium Background Gradients */}
-      <div className="absolute -top-[20%] -left-[10%] w-[50%] h-[50%] rounded-full bg-violet-600/30 blur-[120px]" />
-      <div className="absolute -bottom-[20%] -right-[10%] w-[50%] h-[50%] rounded-full bg-amber-600/20 blur-[120px]" />
-      <div className="absolute top-[20%] right-[10%] w-[30%] h-[30%] rounded-full bg-emerald-600/20 blur-[100px]" />
-
-      <div className="relative z-10 w-full max-w-md p-6 sm:p-10">
-        {/* Brand Header */}
-        <div className="flex flex-col items-center text-center mb-8">
-          <BrandLogo
-            tone="dark"
-            className="h-28 sm:h-32 mb-5 drop-shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
-          />
-          <p className="text-zinc-400 text-xs sm:text-sm tracking-[0.22em] uppercase">Enterprise Resource Planning</p>
-        </div>
-
-        {/* Maintenance Banner on Login */}
-        {maintenance?.isUnderMaintenance && (
-          <div className="mb-6 rounded-2xl bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-amber-600/20 border border-amber-500/40 p-4 shadow-xl backdrop-blur-xl animate-in fade-in slide-in-from-top-2">
-            <div className="flex items-start gap-3">
-              <div className="h-9 w-9 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center shrink-0 text-amber-400 mt-0.5">
-                <Wrench className="h-4 w-4" />
+    <AuthShell
+      title="Sign in"
+      top={maintenance?.isUnderMaintenance && (
+          <div className="mb-5 flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/12 p-4">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-700">
+              <Wrench className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-amber-700">
+                <span className="flex items-center gap-1.5"><ShieldAlert className="size-3.5" /> Maintenance in progress</span>
+                <span className="flex items-center gap-1 font-mono"><Clock className="size-3" /> {timeStr} left</span>
               </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                    <ShieldAlert className="h-3.5 w-3.5" />
-                    Maintenance Active
-                  </span>
-                  <span className="font-mono text-xs font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30 px-2 py-0.5 rounded-md">
-                    <Clock className="inline h-3 w-3 mr-1 -mt-0.5" />
-                    {timeStr} Left
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-300 mt-1.5 leading-relaxed line-clamp-3">
-                  {maintenance.message || 'System maintenance in progress. Non-developer logins are temporarily paused.'}
-                </p>
-                <div className="mt-2 text-[10.5px] text-amber-200/70">
-                  Developer accounts can still sign in below.
-                </div>
-              </div>
+              <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-foreground">
+                {maintenance.message || 'System maintenance in progress. Non-developer logins are temporarily paused.'}
+              </p>
+              <p className="mt-1.5 text-xs text-muted-foreground">Developer accounts can still sign in below.</p>
             </div>
           </div>
         )}
-
-        {/* Glass Card */}
-        <div className="backdrop-blur-xl bg-zinc-900/50 border border-white/10 rounded-3xl p-8 shadow-2xl">
+      footer={
+        <p className="mt-7 text-center text-xs text-muted-foreground">
+          Secure access restricted to authorized personnel only.<br />
+          &copy; {new Date().getFullYear()} RVP Industries.
+        </p>
+      }
+    >
           {challenge ? (
             <form onSubmit={onSubmitCode} className="space-y-6">
               <div className="space-y-2 text-center">
-                <h2 className="text-lg font-semibold text-white">Two-factor authentication</h2>
-                <p className="text-sm text-zinc-400">
+                <h2 className="text-xl font-semibold text-foreground">Two-factor authentication</h2>
+                <p className="text-sm text-muted-foreground">
                   {useRecoveryCode
                     ? 'Enter one of the recovery codes you saved when you set this up.'
                     : 'Enter the 6-digit code from your authenticator app.'}
@@ -197,7 +176,7 @@ export default function Login() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="mfa-code" className="text-zinc-300 ml-1">
+                <Label htmlFor="mfa-code" className="ml-1">
                   {useRecoveryCode ? 'Recovery code' : 'Authentication code'}
                 </Label>
                 <Input
@@ -211,19 +190,17 @@ export default function Login() {
                   onChange={(e) => setCode(e.target.value)}
                   required
                   placeholder={useRecoveryCode ? 'ABCDE-FGHJK' : '123456'}
-                  className="login-field h-12 !bg-zinc-950/70 border-white/10 !text-white placeholder:text-zinc-500 focus-visible:ring-amber-500/50 rounded-xl text-center tracking-[0.3em] text-lg"
+                  className="login-field h-12 text-center tracking-[0.3em] text-lg"
                 />
               </div>
 
               {error && (
-                <div className="p-3 text-sm text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg text-center animate-in fade-in slide-in-from-top-1">
-                  {error}
-                </div>
+                <AuthError>{error}</AuthError>
               )}
 
               <Button
                 type="submit"
-                className="w-full h-12 bg-white text-zinc-950 hover:bg-zinc-200 rounded-xl font-semibold tracking-wide flex items-center justify-center gap-2 transition-all hover:gap-3"
+                className="h-12 w-full"
                 disabled={submitting}
               >
                 {submitting ? (
@@ -237,14 +214,14 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => { setUseRecoveryCode(!useRecoveryCode); setCode(''); setError(null); }}
-                  className="text-zinc-400 hover:text-zinc-200 underline underline-offset-4"
+                  className="text-muted-foreground hover:text-foreground underline underline-offset-4"
                 >
                   {useRecoveryCode ? 'Use my authenticator app' : 'Use a recovery code'}
                 </button>
                 <button
                   type="button"
                   onClick={abandonMfa}
-                  className="text-zinc-500 hover:text-zinc-300"
+                  className="text-muted-foreground hover:text-foreground"
                 >
                   Start again
                 </button>
@@ -254,39 +231,41 @@ export default function Login() {
           <form onSubmit={onSubmit} className="space-y-6">
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="username" className="text-zinc-300 ml-1">Username</Label>
+                <Label htmlFor="username" className="ml-1">Username</Label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-zinc-500" />
+                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                   <Input
                     id="username"
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     required
-                    placeholder="admin"
-                    className="login-field pl-10 h-12 !bg-zinc-950/70 border-white/10 !text-white placeholder:text-zinc-500 focus-visible:ring-amber-500/50 rounded-xl"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="login-field pl-10 h-12"
                   />
                 </div>
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between ml-1">
-                  <Label htmlFor="password" className="text-zinc-300">Password</Label>
+                  <Label htmlFor="password">Password</Label>
                 </div>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-zinc-500" />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                   <Input
                     id="password"
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    placeholder="••••••••"
-                    className="login-field pl-10 pr-10 h-12 !bg-zinc-950/70 border-white/10 !text-white placeholder:text-zinc-500 focus-visible:ring-amber-500/50 rounded-xl"
+                    autoComplete="current-password"
+                    className="login-field pl-10 pr-10 h-12"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 focus:outline-none"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                     aria-label={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? (
@@ -300,14 +279,12 @@ export default function Login() {
             </div>
 
             {error && (
-              <div className="p-3 text-sm text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg text-center animate-in fade-in slide-in-from-top-1">
-                {error}
-              </div>
+              <AuthError>{error}</AuthError>
             )}
 
             <Button 
               type="submit" 
-              className="w-full h-12 bg-white text-zinc-950 hover:bg-zinc-200 rounded-xl font-semibold tracking-wide flex items-center justify-center gap-2 transition-all hover:gap-3" 
+              className="h-12 w-full" 
               disabled={submitting}
             >
               {submitting ? (
@@ -318,32 +295,24 @@ export default function Login() {
             </Button>
 
             <div className="flex items-center justify-between text-xs">
-              <label className="flex items-center gap-2 text-zinc-400 cursor-pointer select-none">
+              <label className="flex items-center gap-2 text-muted-foreground cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={remember}
                   onChange={(e) => setRemember(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-white/20 bg-zinc-950/70 accent-amber-500"
+                  className="h-4 w-4"
                 />
                 Remember this device
               </label>
               <Link
                 to="/forgot-password"
-                className="text-zinc-400 hover:text-zinc-200 underline underline-offset-4"
+                className="text-muted-foreground hover:text-foreground underline underline-offset-4"
               >
                 Forgot password?
               </Link>
             </div>
           </form>
           )}
-        </div>
-
-        {/* Footer */}
-        <p className="text-center text-xs text-zinc-500 mt-8">
-          Secure access restricted to authorized personnel only.<br />
-          &copy; {new Date().getFullYear()} RVP Industries.
-        </p>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

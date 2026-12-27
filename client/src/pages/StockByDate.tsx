@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { ExportButtons } from '@/components/ExportButtons';
 import { PageHeader } from '@/components/PageHeader';
 import type { ExportColumn } from '@/lib/export';
+import { Button } from '@/components/ui/button';
 
 interface BlackSeedRow {
   purchaseId: string;
@@ -256,7 +257,7 @@ export default function StockByDate() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-primary">{toTonnes(totalRemWeightKg).toFixed(2)} MT</div>
-            <p className="text-[10px] text-muted-foreground mt-1">After FIFO depletion by pappu sold</p>
+            <p className="text-xs text-muted-foreground mt-1">After FIFO depletion by pappu sold</p>
           </CardContent>
         </Card>
         <Card>
@@ -266,7 +267,7 @@ export default function StockByDate() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-emerald-600">{rupees(totalRemValue)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Seed cost + freight (if BASE price, excl. GST)</p>
+            <p className="text-xs text-muted-foreground mt-1">Seed cost + freight (if BASE price, excl. GST)</p>
           </CardContent>
         </Card>
         <Card>
@@ -276,7 +277,7 @@ export default function StockByDate() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-rose-600">{rupees(overallAvg)}/kg</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Across all remaining stock</p>
+            <p className="text-xs text-muted-foreground mt-1">Across all remaining stock</p>
           </CardContent>
         </Card>
       </div>
@@ -305,13 +306,13 @@ export default function StockByDate() {
           <Input id="to-date" type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className="w-40" />
         </div>
         {(search || fromDate || toDate) && (
-          <button
+          <Button
             type="button"
             onClick={() => { setSearch(''); setFromDate(''); setToDate(''); }}
-            className="text-xs text-muted-foreground underline-offset-2 hover:underline pb-2.5"
+            variant="link" size="inline" className="text-xs text-muted-foreground pb-2.5"
           >
             Clear
-          </button>
+          </Button>
         )}
       </div>
 
@@ -341,24 +342,24 @@ export default function StockByDate() {
               const depleted = r.remWeightKg === 0;
               const partial = !depleted && r.remWeightKg < r.recvWeightKg;
               return (
-                <TableRow key={`${r.date}-${idx}`} className={depleted ? 'opacity-50' : undefined}>
+                <TableRow key={`${r.date}-${r.recvWeightKg}-${idx}`} className={depleted ? 'opacity-50' : undefined}>
                   <TableCell>
                     {shortDate(r.date)}
-                    {r.isTransferredIn && <Badge variant="outline" className="ml-2 text-[10px] text-blue-600">Transferred in</Badge>}
-                    {depleted && <Badge variant="outline" className="ml-2 text-[10px]">Sold through</Badge>}
-                    {partial && <Badge variant="outline" className="ml-2 text-[10px] text-amber-600">Partial</Badge>}
+                    {r.isTransferredIn && <Badge variant="outline" className="ml-2 text-xs text-blue-600">Transferred in</Badge>}
+                    {depleted && <Badge variant="outline" className="ml-2 text-xs">Sold through</Badge>}
+                    {partial && <Badge variant="outline" className="ml-2 text-xs text-amber-600">Partial</Badge>}
                   </TableCell>
                   <TableCell className="text-right font-medium">{r.lorries > 0 ? r.lorries : '-'}</TableCell>
                   <TableCell className="text-right font-semibold">
                     {toTonnes(r.remWeightKg).toFixed(2)} MT
                     {r.remWeightKg !== r.recvWeightKg && (
-                      <span className="block text-[10px] text-muted-foreground font-normal">of {toTonnes(r.recvWeightKg).toFixed(2)} received</span>
+                      <span className="block text-xs text-muted-foreground font-normal">of {toTonnes(r.recvWeightKg).toFixed(2)} received</span>
                     )}
                   </TableCell>
                   <TableCell className="text-right font-semibold text-emerald-600">
                     {rupees(r.remValue)}
                     {r.remValue !== r.recvValue && r.recvValue > 0 && (
-                      <span className="block text-[10px] text-muted-foreground font-normal">of {rupees(r.recvValue)} received</span>
+                      <span className="block text-xs text-muted-foreground font-normal">of {rupees(r.recvValue)} received</span>
                     )}
                   </TableCell>
                   <TableCell className="text-right font-medium">{rupees(r.avgPrice)}/kg</TableCell>

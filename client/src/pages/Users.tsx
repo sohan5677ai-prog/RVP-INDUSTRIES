@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Shield, Plus, Trash2, Monitor } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /** One signed-in device, as reported by GET /users. */
 type Device = {
@@ -48,6 +49,7 @@ function lastSeen(iso: string): string {
 }
 
 export default function Users() {
+  const fieldId = useId();
   const { user: currentUser } = useAuth();
   const isDeveloper = currentUser?.role === 'DEVELOPER';
   const qc = useQueryClient();
@@ -105,9 +107,9 @@ export default function Users() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <PageHeader icon={Shield} title="Users" description="Manage access and roles across the ERP." />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ExportButtons filename="Users" title="Users" subtitle={`${visibleUsers?.length ?? 0} user(s)`} columns={USER_COLUMNS} rows={visibleUsers ?? []} />
           <Button onClick={() => setOpen(true)} className="gap-2"><Plus className="h-4 w-4" /> Add User</Button>
         </div>
@@ -143,7 +145,7 @@ export default function Users() {
                           <Monitor className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                           <span className="font-medium">{d.label}</span>
                           <span className="font-mono text-muted-foreground">#{d.tag}</span>
-                          {d.current && <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">this device</Badge>}
+                          {d.current && <Badge variant="secondary" className="px-1.5 py-0 text-xs">this device</Badge>}
                           <span className="text-muted-foreground">· {lastSeen(d.lastSeenAt)}</span>
                         </div>
                       ))}
@@ -203,21 +205,21 @@ export default function Users() {
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label>Full Name</Label>
-              <Input required value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} />
+              <Label htmlFor={`${fieldId}-full-name`}>Full Name</Label>
+              <Input id={`${fieldId}-full-name`} required value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} />
             </div>
             <div className="space-y-2">
-              <Label>Username</Label>
-              <Input type="text" required value={formData.username} onChange={e => setFormData({ ...formData, username: e.target.value })} />
+              <Label htmlFor={`${fieldId}-username`}>Username</Label>
+              <Input id={`${fieldId}-username`} type="text" required value={formData.username} onChange={e => setFormData({ ...formData, username: e.target.value })} />
             </div>
             <div className="space-y-2">
-              <Label>Password</Label>
-              <Input type="password" required minLength={6} value={formData.password} onChange={e => setFormData({ ...formData, password: e.target.value })} />
+              <Label htmlFor={`${fieldId}-password`}>Password</Label>
+              <Input id={`${fieldId}-password`} type="password" required minLength={6} value={formData.password} onChange={e => setFormData({ ...formData, password: e.target.value })} />
             </div>
             <div className="space-y-2">
-              <Label>Role</Label>
-              <select 
-                className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
+              <Label htmlFor={`${fieldId}-role`}>Role</Label>
+              <NativeSelect id={`${fieldId}-role`} 
+                className="w-full h-10"
                 value={formData.role} 
                 onChange={e => setFormData({ ...formData, role: e.target.value })}
               >
@@ -225,7 +227,7 @@ export default function Users() {
                 <option value="USER">User</option>
                 {(isDeveloper || currentUser?.role === 'OWNER') && <option value="OWNER">Owner</option>}
                 {isDeveloper && <option value="DEVELOPER">Developer</option>}
-              </select>
+              </NativeSelect>
             </div>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>

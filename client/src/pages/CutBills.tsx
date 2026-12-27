@@ -17,12 +17,15 @@ import { PaginationBar } from '@/components/ui/pagination-bar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Combobox } from '@/components/ui/combobox';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SearchInput } from '@/components/ui/search-input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { confirmDialog } from '@/lib/confirm';
+import { Switch } from '@/components/ui/switch';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // Cut Bill: RVP's purchase invoice (+ inward E-Way Bill) for a farmer (URP)
 // purchase, on the approximate weight/price known when the lorry leaves the
@@ -535,8 +538,8 @@ export default function CutBills() {
                   <TableRow key={b.id} className={cancelled ? 'opacity-60' : ''}>
                     <TableCell className="whitespace-nowrap">
                       <span className="font-mono text-sm font-semibold">{b.billNumber}</span>
-                      <span className="ml-1 text-[11px] text-muted-foreground">{b.billFy}</span>
-                      {cancelled && <Badge variant="destructive" className="ml-2 text-[10px]">Cancelled</Badge>}
+                      <span className="ml-1 text-xs text-muted-foreground">{b.billFy}</span>
+                      {cancelled && <Badge variant="destructive" className="ml-2 text-xs">Cancelled</Badge>}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{shortDate(b.billDate)}</TableCell>
                     <TableCell>
@@ -553,16 +556,16 @@ export default function CutBills() {
                     <TableCell>
                       {b.ewbNumber ? (
                         <div className="flex flex-col gap-0.5">
-                          <Badge variant={b.ewbStatus === 'CANCELLED' ? 'destructive' : 'success'} className="w-fit font-mono text-[10px]">
+                          <Badge variant={b.ewbStatus === 'CANCELLED' ? 'destructive' : 'success'} className="w-fit font-mono text-xs">
                             {b.ewbNumber}
                           </Badge>
                           {renderEwbCountdown(b.ewbValidUpto, b.ewbStatus === 'CANCELLED')}
                           {b.apmc?.portalPermitId && (
-                            <Badge variant="success" className="w-fit font-mono text-[10px]">APMC {b.apmc.portalPermitId}</Badge>
+                            <Badge variant="success" className="w-fit font-mono text-xs">APMC {b.apmc.portalPermitId}</Badge>
                           )}
                         </div>
                       ) : (
-                        <Badge variant="secondary" className="text-[10px] font-normal">No EWB</Badge>
+                        <Badge variant="secondary" className="text-xs font-normal">No EWB</Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-right">
@@ -596,8 +599,8 @@ export default function CutBills() {
                               variant="ghost"
                               title="Cancel invoice"
                               disabled={cancelBill.isPending}
-                              onClick={() => {
-                                if (window.confirm(`Cancel invoice ${b.billNumber}? The number is kept and it drops out of the GST report.`)) cancelBill.mutate(b.id);
+                              onClick={async () => {
+                                if (await confirmDialog(`Cancel invoice ${b.billNumber}? The number is kept and it drops out of the GST report.`)) cancelBill.mutate(b.id);
                               }}
                             >
                               <Ban className="h-3.5 w-3.5 text-rose-600" />
@@ -630,19 +633,19 @@ export default function CutBills() {
           <div className="space-y-6">
             <section className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <Label>Invoice No.</Label>
+                <FieldCaption>Invoice No.</FieldCaption>
                 <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 font-mono font-semibold">
                   {form.invoiceNo || '…'}
                   {!editing && nextNo.data && <span className="ml-2 text-xs font-normal text-muted-foreground">FY {nextNo.data.fy}, automatic</span>}
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label>Date</Label>
-                <Input type="date" value={form.billDate} onChange={(e) => set('billDate', e.target.value)} />
+                <Label htmlFor="cut-bills-date">Date</Label>
+                <Input id="cut-bills-date" type="date" value={form.billDate} onChange={(e) => set('billDate', e.target.value)} />
               </div>
               <div className="space-y-1.5">
-                <Label>Pick from Parties (optional)</Label>
-                <Combobox options={partyOptions} value={form.partyId} onChange={pickParty} placeholder="Or type the farmer below" searchPlaceholder="Search party…" className="w-full" />
+                <Label htmlFor="cut-bills-pick-from-parties-optional">Pick from Parties (optional)</Label>
+                <Combobox id="cut-bills-pick-from-parties-optional" options={partyOptions} value={form.partyId} onChange={pickParty} placeholder="Or type the farmer below" searchPlaceholder="Search party…" className="w-full" />
               </div>
             </section>
 
@@ -650,20 +653,20 @@ export default function CutBills() {
               <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Supplier (Bill from)</h3>
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-1.5">
-                  <Label>Farmer name</Label>
-                  <Input value={form.farmerName} onChange={(e) => set('farmerName', e.target.value)} />
+                  <Label htmlFor="cut-bills-farmer-name">Farmer name</Label>
+                  <Input id="cut-bills-farmer-name" value={form.farmerName} onChange={(e) => set('farmerName', e.target.value)} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Village (dispatch from)</Label>
-                  <Input value={form.farmerAddress} onChange={(e) => set('farmerAddress', e.target.value)} />
+                  <Label htmlFor="cut-bills-village-dispatch-from">Village (dispatch from)</Label>
+                  <Input id="cut-bills-village-dispatch-from" value={form.farmerAddress} onChange={(e) => set('farmerAddress', e.target.value)} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Town</Label>
-                  <Input value={form.farmerPlace} onChange={(e) => set('farmerPlace', e.target.value)} />
+                  <Label htmlFor="cut-bills-town">Town</Label>
+                  <Input id="cut-bills-town" value={form.farmerPlace} onChange={(e) => set('farmerPlace', e.target.value)} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Pincode</Label>
-                  <Input
+                  <Label htmlFor="cut-bills-pincode">Pincode</Label>
+                  <Input id="cut-bills-pincode"
                     inputMode="numeric"
                     maxLength={6}
                     value={form.farmerPincode}
@@ -675,8 +678,8 @@ export default function CutBills() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>State</Label>
-                  <Combobox
+                  <Label htmlFor="cut-bills-state">State</Label>
+                  <Combobox id="cut-bills-state"
                     options={STATE_OPTIONS}
                     value={form.farmerStateCode}
                     onChange={(v) => v && set('farmerStateCode', v)}
@@ -698,16 +701,11 @@ export default function CutBills() {
                   {(!editing || editing.whatsappHeld) && (
                     <div className="flex items-center justify-between gap-3 pt-1">
                       <Label htmlFor="cb-wa-party" className="cursor-pointer">Send WhatsApp to party</Label>
-                      <button
+                      <Switch
                         id="cb-wa-party"
-                        type="button"
-                        role="switch"
-                        aria-checked={waParty}
-                        onClick={() => setWaParty((v) => !v)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${waParty ? 'bg-emerald-600' : 'bg-muted-foreground/40'}`}
-                      >
-                        <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${waParty ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-                      </button>
+                        checked={waParty}
+                        onCheckedChange={() => setWaParty((v) => !v)}
+                       />
                     </div>
                   )}
                   <p className="text-xs text-muted-foreground">
@@ -725,15 +723,15 @@ export default function CutBills() {
               <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tamarind Seed (HSN 1207, nil-rated)</h3>
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-1.5">
-                  <Label>Weight (kg)</Label>
-                  <Input inputMode="numeric" value={form.weightKg} onChange={(e) => set('weightKg', e.target.value.replace(/\D/g, ''))} />
+                  <Label htmlFor="cut-bills-weight-kg">Weight (kg)</Label>
+                  <Input id="cut-bills-weight-kg" inputMode="numeric" value={form.weightKg} onChange={(e) => set('weightKg', e.target.value.replace(/\D/g, ''))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Rate (Rs/kg)</Label>
-                  <Input inputMode="decimal" value={form.ratePerKg} onChange={(e) => set('ratePerKg', e.target.value.replace(/[^\d.]/g, ''))} />
+                  <Label htmlFor="cut-bills-rate-rs-kg">Rate (Rs/kg)</Label>
+                  <Input id="cut-bills-rate-rs-kg" inputMode="decimal" value={form.ratePerKg} onChange={(e) => set('ratePerKg', e.target.value.replace(/[^\d.]/g, ''))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Amount</Label>
+                  <FieldCaption>Amount</FieldCaption>
                   <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 font-mono font-semibold">{rupees(amount)}</div>
                 </div>
               </div>
@@ -743,14 +741,14 @@ export default function CutBills() {
               <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lorry (needed for the E-Way Bill and APMC)</h3>
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-1.5">
-                  <Label>Vehicle number</Label>
-                  <Input value={form.vehicleNumber} onChange={(e) => setVehicle(e.target.value)} />
+                  <Label htmlFor="cut-bills-vehicle-number">Vehicle number</Label>
+                  <Input id="cut-bills-vehicle-number" value={form.vehicleNumber} onChange={(e) => setVehicle(e.target.value)} />
                   {knmVehicle && <p className="text-xs text-muted-foreground">{knmVehicle.driverPhone ? 'KNM lorry: driver filled in from Settings.' : 'KNM lorry, but Settings has no driver number for it.'}</p>}
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Distance to RVP (km)</Label>
+                  <Label htmlFor="cut-bills-distance-to-rvp-km">Distance to RVP (km)</Label>
                   <div className="relative">
-                    <Input
+                    <Input id="cut-bills-distance-to-rvp-km"
                       inputMode="numeric"
                       value={form.distanceKm}
                       onChange={(e) => { setDistanceTyped(true); set('distanceKm', e.target.value.replace(/\D/g, '')); }}
@@ -760,7 +758,7 @@ export default function CutBills() {
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {distanceTyped
-                      ? <>Typed by hand. <button type="button" className="text-primary hover:underline" onClick={() => { setDistanceTyped(false); if (distanceQ.data?.km) set('distanceKm', String(distanceQ.data.km)); }}>Use automatic</button></>
+                      ? <>Typed by hand. <Button type="button" variant="link" size="inline" onClick={() => { setDistanceTyped(false); if (distanceQ.data?.km) set('distanceKm', String(distanceQ.data.km)); }}>Use automatic</Button></>
                       : distanceQ.data?.km
                         ? `Automatic: ${distanceQ.data.detail}`
                         : pinReady && !distanceQ.isFetching
@@ -792,21 +790,21 @@ export default function CutBills() {
                   {busy === 'invoice' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
                   <div>
                     <div className="font-medium">Invoice only</div>
-                    <div className="text-[11px] font-normal text-muted-foreground">E-Way Bill can be raised later</div>
+                    <div className="text-xs font-normal text-muted-foreground">E-Way Bill can be raised later</div>
                   </div>
                 </Button>
                 <Button className="h-auto py-2 text-left bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => void submit('both')} disabled={!!busy}>
                   {busy === 'both' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                   <div>
                     <div className="font-medium">Invoice + E-Way Bill</div>
-                    <div className="text-[11px] font-normal text-white/80">Raises both in one go</div>
+                    <div className="text-xs font-normal text-white/80">Raises both in one go</div>
                   </div>
                 </Button>
                 <Button className="h-auto py-2 text-left" onClick={() => void submit('all')} disabled={!!busy || !!apmcBlocked}>
                   {busy === 'all' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Stamp className="h-4 w-4" />}
                   <div>
                     <div className="font-medium">Invoice + E-Way Bill + APMC</div>
-                    <div className="text-[11px] font-normal opacity-80">{apmcBlocked ?? 'All three, in one PDF'}</div>
+                    <div className="text-xs font-normal opacity-80">{apmcBlocked ?? 'All three, in one PDF'}</div>
                   </div>
                 </Button>
               </div>
@@ -826,8 +824,8 @@ export default function CutBills() {
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label>Vehicle number</Label>
-                  <Input value={ewbVehicle} onChange={(e) => setEwbVehicle(e.target.value.toUpperCase().replace(/\s+/g, ''))} />
+                  <Label htmlFor="cut-bills-vehicle-number-2">Vehicle number</Label>
+                  <Input id="cut-bills-vehicle-number-2" value={ewbVehicle} onChange={(e) => setEwbVehicle(e.target.value.toUpperCase().replace(/\s+/g, ''))} />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="ewb-distance">Distance to RVP (km)</Label>
@@ -840,7 +838,7 @@ export default function CutBills() {
                   />
                   <p className="text-xs text-muted-foreground">
                     {ewbDistanceTyped
-                      ? <>Typed by hand. <button type="button" className="text-primary hover:underline" onClick={() => setEwbDistanceTyped(false)}>Use automatic</button></>
+                      ? <>Typed by hand. <Button type="button" variant="link" size="inline" onClick={() => setEwbDistanceTyped(false)}>Use automatic</Button></>
                       : ewbAutoKm
                         ? `Filled in from pincode ${ewbPin}.`
                         : ewbDistanceQ.isFetching
@@ -903,17 +901,17 @@ export default function CutBills() {
           <div className="space-y-4 text-sm">
             <p className="text-muted-foreground">An E-Way Bill can only be cancelled within 24 hours of generating it. The invoice stays; edit or cancel it afterwards.</p>
             <div className="space-y-1.5">
-              <Label>Reason</Label>
-              <select value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+              <Label htmlFor="cut-bills-reason">Reason</Label>
+              <NativeSelect id="cut-bills-reason" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} className="h-9 w-full">
                 <option value="1">Duplicate</option>
                 <option value="2">Order cancelled</option>
                 <option value="3">Data entry mistake</option>
                 <option value="4">Others</option>
-              </select>
+              </NativeSelect>
             </div>
             <div className="space-y-1.5">
-              <Label>Remarks</Label>
-              <Input value={cancelRemarks} onChange={(e) => setCancelRemarks(e.target.value)} />
+              <Label htmlFor="cut-bills-remarks">Remarks</Label>
+              <Input id="cut-bills-remarks" value={cancelRemarks} onChange={(e) => setCancelRemarks(e.target.value)} />
             </div>
           </div>
           <DialogFooter>

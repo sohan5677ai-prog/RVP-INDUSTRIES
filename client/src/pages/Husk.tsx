@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useId, useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Layers, Plus, Trash2, ArrowRight, Package, TrendingDown, Warehouse } from 'lucide-react';
@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label';
 import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
 import SalesProduct from './SalesProduct';
+import { confirmDialog } from '@/lib/confirm';
 
 const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
@@ -97,6 +98,7 @@ export default function Husk() {
 
 // ── Transfers: move our own husk to storage locations and track balances ─────
 function TransfersPanel() {
+  const fieldId = useId();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
 
@@ -279,7 +281,7 @@ function TransfersPanel() {
                   </div>
                   <div>
                     <span className="font-semibold text-sm">{loc.location}</span>
-                    <span className="block text-[11px] text-muted-foreground">
+                    <span className="block text-xs text-muted-foreground">
                       {loc.inKg > 0 ? `${loc.pctLeft.toFixed(0)}% available` : 'No transfers'}
                     </span>
                   </div>
@@ -302,11 +304,11 @@ function TransfersPanel() {
 
               <div className="grid grid-cols-2 gap-2 pt-1 border-t border-border/40 text-xs">
                 <div>
-                  <span className="text-[11px] text-muted-foreground block">Transferred In</span>
+                  <span className="text-xs text-muted-foreground block">Transferred In</span>
                   <span className="font-mono font-medium">{toTonnes(loc.inKg).toFixed(2)} MT</span>
                 </div>
                 <div className="text-right">
-                  <span className="text-[11px] text-muted-foreground block">Sold Out</span>
+                  <span className="text-xs text-muted-foreground block">Sold Out</span>
                   <span className="font-mono font-medium text-amber-700 dark:text-amber-400">
                     {toTonnes(loc.soldKg).toFixed(2)} MT
                   </span>
@@ -385,15 +387,15 @@ function TransfersPanel() {
                     </TableCell>
                     <TableCell className="text-right">
                       {rem === 0 ? (
-                        <Badge variant="secondary" className="font-mono text-[11px] opacity-80">
+                        <Badge variant="secondary" className="font-mono text-xs opacity-80">
                           0 kg (Sold out)
                         </Badge>
                       ) : rem < t.weightKg ? (
-                        <Badge variant="warning" className="font-mono text-[11px]">
+                        <Badge variant="warning" className="font-mono text-xs">
                           {kg(rem)} left
                         </Badge>
                       ) : (
-                        <Badge variant="success" className="font-mono text-[11px]">
+                        <Badge variant="success" className="font-mono text-xs">
                           {kg(rem)} full
                         </Badge>
                       )}
@@ -407,8 +409,8 @@ function TransfersPanel() {
                         size="icon-sm"
                         className="opacity-60 transition-opacity group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
                         title={sold > 0 ? 'Warning: Stock has already been sold from this location.' : 'Reverse transfer'}
-                        onClick={() => {
-                          if (confirm(`Reverse this transfer? ${t.weightKg} kg of husk leaves ${t.toLocation}.`)) {
+                        onClick={async () => {
+                          if (await confirmDialog(`Reverse this transfer? ${t.weightKg} kg of husk leaves ${t.toLocation}.`)) {
                             deleteMutation.mutate(t.id);
                           }
                         }}
@@ -482,7 +484,7 @@ function TransfersPanel() {
                       −{toTonnes(s.transferWeightKg).toFixed(2)} MT
                     </span>
                     {s.transferWeightKg < s.totalWeightKg && (
-                      <span className="block text-[10px] text-muted-foreground font-normal">
+                      <span className="block text-xs text-muted-foreground font-normal">
                         of {toTonnes(s.totalWeightKg).toFixed(2)} MT total lorry
                       </span>
                     )}
@@ -505,8 +507,8 @@ function TransfersPanel() {
           <DialogHeader><DialogTitle>Record Husk Transfer</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Storage location</Label>
-              <Combobox
+              <Label htmlFor={`${fieldId}-storage-location`}>Storage location</Label>
+              <Combobox id={`${fieldId}-storage-location`}
                 options={HUSK_STORAGES.map((s) => ({ value: s, label: s }))}
                 value={toLocation}
                 onChange={setToLocation}

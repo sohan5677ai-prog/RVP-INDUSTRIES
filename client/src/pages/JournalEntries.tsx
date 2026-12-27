@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useQuery } from '@tanstack/react-query';
-import { FileSpreadsheet, RefreshCcw, Tag, Search, X } from 'lucide-react';
+import { BookOpen, FileSpreadsheet, RefreshCcw, Tag, Search, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePagedRows } from '@/lib/usePagedRows';
 import { useDebounce } from '@/lib/useDebounce';
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 
 // One flattened row per journal line, carrying the voucher context - the export
 // is a flat ledger, not the nested voucher cards shown on screen.
@@ -78,38 +80,39 @@ export default function JournalEntries() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">General Journal</h1>
-          <p className="text-muted-foreground">Audit log of all double-entry transaction journals posted by the system</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportButtons
-            filename="Journal_Vouchers"
-            title="General Journal"
-            subtitle={`${entries?.length ?? 0} voucher(s)`}
-            columns={JOURNAL_EXPORT_COLUMNS}
-            rows={journalRows}
-          />
-          <Button
-            variant="outline"
-            onClick={() => refetch()}
-            disabled={isLoading || isRefetching}
-            className="gap-1.5"
-          >
-            <RefreshCcw className={`h-4 w-4 ${isRefetching ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={BookOpen}
+        title="General Journal"
+        description="Audit log of all double-entry transaction journals posted by the system"
+        actions={
+          <div className="flex items-center gap-2">
+            <ExportButtons
+              filename="Journal_Vouchers"
+              title="General Journal"
+              subtitle={`${entries?.length ?? 0} voucher(s)`}
+              columns={JOURNAL_EXPORT_COLUMNS}
+              rows={journalRows}
+            />
+            <Button
+              variant="outline"
+              onClick={() => refetch()}
+              disabled={isLoading || isRefetching}
+              className="gap-1.5"
+            >
+              <RefreshCcw className={`h-4 w-4 ${isRefetching ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+          </div>
+        }
+      />
 
       {/* Filter Toolbar */}
       <div className="flex flex-wrap items-end gap-3 p-4 bg-card rounded-lg border shadow-sm">
         <div className="flex-1 min-w-[220px] space-y-1">
-          <Label className="text-xs text-muted-foreground">Search Vouchers</Label>
+          <Label htmlFor="journal-entries-search-vouchers" className="text-xs text-muted-foreground">Search Vouchers</Label>
           <div className="relative">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
+            <Input id="journal-entries-search-vouchers"
               placeholder="Search description, reference, account..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -119,8 +122,8 @@ export default function JournalEntries() {
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">From Date</Label>
-          <Input
+          <Label htmlFor="journal-entries-from-date" className="text-xs text-muted-foreground">From Date</Label>
+          <Input id="journal-entries-from-date"
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
@@ -129,8 +132,8 @@ export default function JournalEntries() {
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">To Date</Label>
-          <Input
+          <Label htmlFor="journal-entries-to-date" className="text-xs text-muted-foreground">To Date</Label>
+          <Input id="journal-entries-to-date"
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
@@ -160,9 +163,9 @@ export default function JournalEntries() {
 
       {!isLoading && entries?.length === 0 && (
         <div className="text-center border rounded-lg bg-card text-muted-foreground py-16">
-          <FileSpreadsheet className="h-10 w-10 mx-auto text-muted-foreground/50 mb-3" />
+          <FileSpreadsheet className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
           <p>No journal entries have been recorded yet.</p>
-          <p className="text-xs text-muted-foreground/70 mt-1">Verify a purchase or complete a milling run to trigger automatic postings.</p>
+          <p className="text-xs text-muted-foreground mt-1">Verify a purchase or complete a milling run to trigger automatic postings.</p>
         </div>
       )}
 
@@ -180,7 +183,7 @@ export default function JournalEntries() {
               </div>
               <div className="text-left sm:text-right shrink-0">
                 {entry.reference && (
-                  <Badge variant="outline" className="font-mono text-[10px] uppercase bg-card">
+                  <Badge variant="outline" className="font-mono text-xs uppercase bg-card">
                     Ref: {entry.reference}
                   </Badge>
                 )}
@@ -189,47 +192,47 @@ export default function JournalEntries() {
 
             {/* Account ledger breakdown table */}
             <div className="p-0 overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr className="bg-card text-xs font-semibold text-muted-foreground border-b text-left uppercase tracking-wider">
-                    <th className="p-3 pl-4 w-32">Account Code</th>
-                    <th className="p-3">Account Name</th>
-                    <th className="p-3 w-40">Cost Center</th>
-                    <th className="p-3 text-right w-32">Debit (Dr)</th>
-                    <th className="p-3 pr-4 text-right w-32">Credit (Cr)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
+              <Table className="w-full text-sm border-collapse">
+                <TableHeader>
+                  <TableRow className="bg-card text-xs font-semibold text-muted-foreground border-b text-left uppercase tracking-wider">
+                    <TableHead className="p-3 pl-4 w-32">Account Code</TableHead>
+                    <TableHead className="p-3">Account Name</TableHead>
+                    <TableHead className="p-3 w-40">Cost Center</TableHead>
+                    <TableHead className="p-3 text-right w-32">Debit (Dr)</TableHead>
+                    <TableHead className="p-3 pr-4 text-right w-32">Credit (Cr)</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-y">
                   {entry.lines.map((line) => {
                     const isDebit = Number(line.debit) > 0;
                     return (
-                      <tr key={line.id} className="hover:bg-muted/10 font-medium">
-                        <td className="p-3 pl-4 font-mono text-xs text-muted-foreground">{line.account?.code}</td>
-                        <td className="p-3 text-foreground font-semibold">
+                      <TableRow key={line.id} className="hover:bg-muted/10 font-medium">
+                        <TableCell className="p-3 pl-4 font-mono text-xs text-muted-foreground">{line.account?.code}</TableCell>
+                        <TableCell className="p-3 text-foreground font-semibold">
                           {isDebit ? '' : '\u00A0\u00A0\u00A0\u00A0To\u00A0'}
                           {line.account?.name}
-                        </td>
-                        <td className="p-3">
+                        </TableCell>
+                        <TableCell className="p-3">
                           {line.costCenter ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-muted-foreground uppercase border rounded px-1.5 py-0.5 bg-muted/40">
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-muted-foreground uppercase border rounded px-1.5 py-0.5 bg-muted/40">
                               <Tag className="h-2.5 w-2.5" />
                               {line.costCenter}
                             </span>
                           ) : (
-                            <span className="text-muted-foreground/30">-</span>
+                            <span className="text-muted-foreground">-</span>
                           )}
-                        </td>
-                        <td className="p-3 text-right font-mono text-xs text-emerald-600 dark:text-emerald-500">
+                        </TableCell>
+                        <TableCell className="p-3 text-right font-mono text-xs text-emerald-600 dark:text-emerald-500">
                           {isDebit ? rupees(Number(line.debit)) : ''}
-                        </td>
-                        <td className="p-3 pr-4 text-right font-mono text-xs text-indigo-500">
+                        </TableCell>
+                        <TableCell className="p-3 pr-4 text-right font-mono text-xs text-indigo-500">
                           {!isDebit ? rupees(Number(line.credit)) : ''}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </div>
         ))}

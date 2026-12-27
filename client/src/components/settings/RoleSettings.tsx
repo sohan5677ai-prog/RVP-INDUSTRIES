@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { AlertTriangle, Eye, Loader2, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 
 /**
  * Role permissions and the audit-mode log.
@@ -242,26 +243,26 @@ export default function RoleSettings() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-                    <th className="py-2 pr-4">Role</th>
-                    <th className="py-2 pr-4">Permission</th>
-                    <th className="py-2 pr-4">Request</th>
-                    <th className="py-2 pr-4 text-right">Times</th>
-                    <th className="py-2">Outcome</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {denials.map((d, i) => (
-                    <tr key={i} className="border-b last:border-0">
-                      <td className="py-2 pr-4 font-medium">{d.role}</td>
-                      <td className="py-2 pr-4 font-mono text-xs">{d.permission}</td>
-                      <td className="py-2 pr-4 font-mono text-xs text-muted-foreground">
+              <Table className="w-full text-sm">
+                <TableHeader>
+                  <TableRow className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
+                    <TableHead className="py-2 pr-4">Role</TableHead>
+                    <TableHead className="py-2 pr-4">Permission</TableHead>
+                    <TableHead className="py-2 pr-4">Request</TableHead>
+                    <TableHead className="py-2 pr-4 text-right">Times</TableHead>
+                    <TableHead className="py-2">Outcome</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {denials.map((d) => (
+                    <TableRow key={`${d.role}-${d.permission}-${d.method}-${d.path}`} className="border-b last:border-0">
+                      <TableCell className="py-2 pr-4 font-medium">{d.role}</TableCell>
+                      <TableCell className="py-2 pr-4 font-mono text-xs">{d.permission}</TableCell>
+                      <TableCell className="py-2 pr-4 font-mono text-xs text-muted-foreground">
                         {d.method} {d.path}
-                      </td>
-                      <td className="py-2 pr-4 text-right tabular-nums">{d.count}</td>
-                      <td className="py-2">
+                      </TableCell>
+                      <TableCell className="py-2 pr-4 text-right tabular-nums">{d.count}</TableCell>
+                      <TableCell className="py-2">
                         {d.enforced ? (
                           <span className="inline-flex items-center gap-1 text-rose-500">
                             <AlertTriangle className="h-3.5 w-3.5" /> blocked
@@ -269,11 +270,11 @@ export default function RoleSettings() {
                         ) : (
                           <span className="text-muted-foreground">allowed (audit)</span>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           )}
         </CardContent>

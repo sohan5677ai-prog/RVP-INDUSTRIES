@@ -1,3 +1,4 @@
+import { useRowKeys } from '@/lib/useRowKeys';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -36,6 +37,9 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { confirmDialog } from '@/lib/confirm';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
 
 type PurchaseRow = Purchase & {
   verification?: WeightVerification | null;
@@ -69,7 +73,7 @@ interface QualityLink {
   partyName: string; partyPhone: string | null;
 }
 const QUALITY_GRADE_CLS: Record<string, string> = {
-  A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-500 text-white', D: 'bg-red-600 text-white',
+  A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-600 text-white', D: 'bg-red-600 text-white',
 };
 const QUALITY_STATUS_LABEL: Record<QualityStatus, string> = {
   AWAITING_UPLOAD: 'awaiting upload', RESHOOT: 're-shoot', SUBMITTED: 'to review',
@@ -159,6 +163,8 @@ export default function Verification() {
   // Bill addables: extra costs added on top of the seed value (loading,
   // brokerage, misc). Each row is a label + rupee amount.
   const [addables, setAddables] = useState<{ label: string; amount: string }[]>([]);
+  const adjustmentKeys = useRowKeys(adjustments.length);
+  const addableKeys = useRowKeys(addables.length);
 
   const { data: purchases, isLoading } = useQuery({
     queryKey: ['purchases'],
@@ -513,15 +519,15 @@ export default function Verification() {
                 <h3 className="text-sm font-semibold flex items-center gap-1.5"><Calculator className="h-4 w-4 text-muted-foreground" /> Weight Reconciliation</h3>
                 <div className="grid grid-cols-3 gap-2">
                   <div className="rounded-md border p-2 text-center bg-card">
-                    <p className="text-[10px] text-muted-foreground uppercase font-medium">Billing (Inv)</p>
+                    <p className="text-xs text-muted-foreground uppercase font-medium">Billing (Inv)</p>
                     <p className="text-sm font-semibold mt-0.5">{kg(calc.billingWeightKg)}</p>
                   </div>
                   <div className="rounded-md border p-2 text-center bg-card">
-                    <p className="text-[10px] text-muted-foreground uppercase font-medium">Party Kata</p>
+                    <p className="text-xs text-muted-foreground uppercase font-medium">Party Kata</p>
                     <p className="text-sm font-semibold mt-0.5">{kg(calc.partyKataKg)}</p>
                   </div>
                   <div className="rounded-md border p-2 text-center bg-muted/30">
-                    <p className="text-[10px] text-muted-foreground uppercase font-medium">RVP Net Kata</p>
+                    <p className="text-xs text-muted-foreground uppercase font-medium">RVP Net Kata</p>
                     <p className="text-sm font-semibold mt-0.5 text-primary">{kg(calc.rvpKataKg)}</p>
                   </div>
                 </div>
@@ -533,7 +539,7 @@ export default function Verification() {
                 <div className="flex justify-between items-start gap-4 border-b pb-2">
                   <div>
                     <span className="font-semibold text-foreground">Step 1: Determine Reference Weight</span>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       {calc.billingWeightKg === calc.partyKataKg
                         ? 'Party Kata matches Invoice Billing weight.'
                         : 'Party Kata differs from Invoice Billing weight. Using Party Kata.'}
@@ -546,7 +552,7 @@ export default function Verification() {
                 <div className="flex justify-between items-start gap-4 border-b pb-2">
                   <div>
                     <span className="font-semibold text-foreground">Step 2: Compare with RVP Weight</span>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       Difference is {kg(calc.diffKg)}. Allowed exemption limit is {kg(80)}.
                     </p>
                   </div>
@@ -583,25 +589,25 @@ export default function Verification() {
                 <div className="space-y-3 border-t pt-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold flex items-center gap-1.5"><ReceiptText className="h-4 w-4 text-muted-foreground" /> Quality Adjustments</h3>
-                    <button
+                    <Button
                       type="button"
                       onClick={() => setAdjustments((rows) => [...rows, { mode: 'WEIGHT', label: '', value: '' }])}
-                      className="text-xs font-medium text-primary hover:underline"
+                      variant="link" size="inline" className="text-xs font-medium"
                     >
                       + Add deduction
-                    </button>
+                    </Button>
                   </div>
-                  <p className="text-[11px] text-muted-foreground -mt-1">
+                  <p className="text-xs text-muted-foreground -mt-1">
                     Deductions off the party's payable. Add as many as you need - the same mode can repeat.
                   </p>
                   {adjustments.length === 0 ? (
-                    <p className="text-[11px] text-muted-foreground italic">No deductions added.</p>
+                    <p className="text-xs text-muted-foreground italic">No deductions added.</p>
                   ) : (
                     <div className="space-y-2">
                       {adjustments.map((row, i) => (
-                        <div key={i} className="space-y-1">
+                        <div key={adjustmentKeys.keys[i]} className="space-y-1">
                           <div className="flex items-center gap-2">
-                            <select
+                            <NativeSelect
                               value={row.mode}
                               onChange={(e) =>
                                 setAdjustments((rows) =>
@@ -610,55 +616,58 @@ export default function Verification() {
                                   ),
                                 )
                               }
-                              className="w-40 shrink-0 h-9 rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              className="w-40 shrink-0 h-9"
                             >
                               {ADJUSTMENT_MODES.map((m) => (
                                 <option key={m} value={m}>
                                   {QUALITY_ADJUSTMENT_LABELS[m]} {unitOf(m)}
                                 </option>
                               ))}
-                            </select>
-                            <input
+                            </NativeSelect>
+                            <Input
                               type="number"
                               step="any"
                               value={row.value}
                               onChange={(e) =>
                                 setAdjustments((rows) => rows.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))
                               }
-                              className="w-24 shrink-0 h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              className="w-24 shrink-0 h-9"
                               placeholder={row.mode === 'WEIGHT' ? 'kg' : '0.00'}
                             />
-                            <input
+                            <Input
                               type="text"
                               value={row.label}
                               onChange={(e) =>
                                 setAdjustments((rows) => rows.map((r, j) => (j === i ? { ...r, label: e.target.value } : r)))
                               }
-                              className="flex-1 min-w-0 h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              className="flex-1 min-w-0 h-9"
                               placeholder={
                                 row.mode === 'EXPENSE' ? 'Note (e.g. Unloading)'
                                 : row.mode === 'FREIGHT' ? 'Note (e.g. Lorry freight)'
                                 : 'Note (optional)'
                               }
                             />
-                            <button
+                            <Button
                               type="button"
-                              onClick={() => setAdjustments((rows) => rows.filter((_, j) => j !== i))}
-                              className="h-9 w-9 shrink-0 rounded-md border border-input text-muted-foreground hover:text-destructive hover:border-destructive/50 transition-colors"
+                              onClick={() => {
+                                adjustmentKeys.remove(i);
+                                setAdjustments((rows) => rows.filter((_, j) => j !== i));
+                              }}
+                              variant="outline" size="icon" className="text-muted-foreground hover:text-destructive"
                               aria-label="Remove deduction"
                             >
                               ×
-                            </button>
+                            </Button>
                           </div>
                           {row.mode === 'FREIGHT' && (
-                            <p className="text-[11px] text-muted-foreground pl-1">
+                            <p className="text-xs text-muted-foreground pl-1">
                               Recovered from the party and owed to the lorry instead - lands on Freight Dues →{' '}
                               <span className="font-medium text-foreground">{freightDestination}</span>
                               {selectedPurchase.stockIn?.lorryNumber ? ` (${selectedPurchase.stockIn.lorryNumber})` : ''}.
                             </p>
                           )}
                           {row.mode === 'EXPENSE' && (
-                            <p className="text-[11px] text-muted-foreground pl-1">
+                            <p className="text-xs text-muted-foreground pl-1">
                               Cost the party bears - lowers their payable and the seed's landed cost.
                             </p>
                           )}
@@ -673,44 +682,47 @@ export default function Verification() {
                       <h4 className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
                         <ReceiptText className="h-3.5 w-3.5 text-muted-foreground" /> Bill Addables
                       </h4>
-                      <button
+                      <Button
                         type="button"
                         onClick={() => setAddables((rows) => [...rows, { label: '', amount: '' }])}
-                        className="text-xs font-medium text-primary hover:underline"
+                        variant="link" size="inline" className="text-xs font-medium"
                       >
                         + Add cost
-                      </button>
+                      </Button>
                     </div>
-                    <p className="text-[11px] text-muted-foreground -mt-1">Extra costs (loading, brokerage, misc) added on top of the seed value.</p>
+                    <p className="text-xs text-muted-foreground -mt-1">Extra costs (loading, brokerage, misc) added on top of the seed value.</p>
                     {addables.length === 0 ? (
-                      <p className="text-[11px] text-muted-foreground italic">No extra costs added.</p>
+                      <p className="text-xs text-muted-foreground italic">No extra costs added.</p>
                     ) : (
                       <div className="space-y-2">
                         {addables.map((row, i) => (
-                          <div key={i} className="flex items-center gap-2">
-                            <input
+                          <div key={addableKeys.keys[i]} className="flex items-center gap-2">
+                            <Input
                               type="text"
                               value={row.label}
                               onChange={(e) => setAddables((rows) => rows.map((r, j) => (j === i ? { ...r, label: e.target.value } : r)))}
-                              className="flex-1 h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              className="flex-1 h-9"
                               placeholder="Cost name (e.g. Loading)"
                             />
-                            <input
+                            <Input
                               type="number"
                               step="any"
                               value={row.amount}
                               onChange={(e) => setAddables((rows) => rows.map((r, j) => (j === i ? { ...r, amount: e.target.value } : r)))}
-                              className="w-28 h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              className="w-28 h-9"
                               placeholder="₹ amount"
                             />
-                            <button
+                            <Button
                               type="button"
-                              onClick={() => setAddables((rows) => rows.filter((_, j) => j !== i))}
-                              className="h-9 w-9 shrink-0 rounded-md border border-input text-muted-foreground hover:text-destructive hover:border-destructive/50 transition-colors"
+                              onClick={() => {
+                                addableKeys.remove(i);
+                                setAddables((rows) => rows.filter((_, j) => j !== i));
+                              }}
+                              variant="outline" size="icon" className="text-muted-foreground hover:text-destructive"
                               aria-label="Remove cost"
                             >
                               ×
-                            </button>
+                            </Button>
                           </div>
                         ))}
                       </div>
@@ -731,7 +743,7 @@ export default function Verification() {
                       <div key={i} className="flex justify-between gap-4">
                         <span className="text-muted-foreground">
                           {r.label}
-                          <span className="ml-1 text-[10px] uppercase tracking-wide">
+                          <span className="ml-1 text-xs uppercase tracking-wide">
                             ({QUALITY_ADJUSTMENT_LABELS[r.mode]} {r.value}
                             {r.mode === 'WEIGHT' ? ' kg' : r.mode === 'PRICE' ? ' ₹/kg' : ''})
                           </span>
@@ -761,7 +773,7 @@ export default function Verification() {
                     <div key={i} className="flex justify-between gap-4 text-amber-600 font-semibold">
                       <span>
                         {r.label}
-                        <span className="ml-1 font-normal text-[11px] text-muted-foreground">
+                        <span className="ml-1 font-normal text-xs text-muted-foreground">
                           {r.mode === 'WEIGHT' ? `${kg(r.value)} @ ${rupees(calc.pricePerKg)}/kg`
                             : r.mode === 'PRICE' ? `${rupees(r.value)}/kg on ${kg(qa.payableWeightKg)}`
                             : QUALITY_ADJUSTMENT_LABELS[r.mode]}
@@ -863,10 +875,10 @@ export default function Verification() {
                         )}
                         {quality.data.status === 'APPROVED' || quality.data.status === 'SENT_TO_PARTY' ? (
                           <Button size="sm" className="gap-1.5" disabled={sendQuality.isPending}
-                            onClick={() => {
+                            onClick={async () => {
                               const d = quality.data!;
                               const again = d.status === 'SENT_TO_PARTY';
-                              if (confirm(`${again ? 'Send again' : 'Send'} the quality report to ${d.partyName}${d.partyPhone ? ` (${d.partyPhone})` : ''} on WhatsApp?${again ? ' The earlier gallery link will stop working.' : ''}`)) sendQuality.mutate(d.id);
+                              if (await confirmDialog(`${again ? 'Send again' : 'Send'} the quality report to ${d.partyName}${d.partyPhone ? ` (${d.partyPhone})` : ''} on WhatsApp?${again ? ' The earlier gallery link will stop working.' : ''}`)) sendQuality.mutate(d.id);
                             }}>
                             {sendQuality.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <WhatsAppIcon className="h-4 w-4" />}
                             {quality.data.status === 'SENT_TO_PARTY' ? 'Send again' : 'Send to party'}
@@ -898,8 +910,8 @@ export default function Verification() {
                     <Button
                       variant="destructive"
                       size="sm"
-                      onClick={() => {
-                        if (confirm('Remove this verification so it can be recalculated?')) {
+                      onClick={async () => {
+                        if (await confirmDialog('Remove this verification so it can be recalculated?')) {
                           unverifyMutation.mutate(selectedPurchase.verification!.id);
                         }
                       }}

@@ -1,7 +1,8 @@
 import { Fragment, useState } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Trash2, ChevronRight, Check, IndianRupee } from 'lucide-react';
+import { Landmark, Plus, Trash2, ChevronRight, Check, IndianRupee } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import type { LoansResponse, BankLoan } from '@/lib/types';
 import { loanInterest, daysBetween } from '@/lib/calc';
@@ -20,6 +21,7 @@ import { ExportButtons } from '@/components/ExportButtons';
 import { ExpandPanel, PanelLabel, PanelStack, PanelCard, PanelTitle, PanelMeta, Figure, PanelEmpty } from '@/components/ExpandPanel';
 import { cn } from '@/lib/utils';
 import type { ExportColumn } from '@/lib/export';
+import { confirmDialog } from '@/lib/confirm';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -200,23 +202,21 @@ export default function BankLoansPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Bank Loans</h1>
-          <p className="text-muted-foreground">
-            Working-capital loans taken against stored stock. Interest accrues on the outstanding
-            balance and is capitalised into black seed when it moves from storage to the process.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportButtons filename="Bank_Loans" title="Bank Loans" subtitle={`${loans.length} loan(s)`} columns={loanColumns} rows={loans} />
-          <Button onClick={() => { resetLoanForm(); setLoanOpen(true); }}>
-            <Plus className="h-4 w-4" /> Add Loan
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={Landmark}
+        title="Bank Loans"
+        description="Working-capital loans taken against stored stock. Interest accrues on the outstanding balance and is capitalised into black seed when it moves from storage to the process."
+        actions={
+          <div className="flex items-center gap-2">
+            <ExportButtons filename="Bank_Loans" title="Bank Loans" subtitle={`${loans.length} loan(s)`} columns={loanColumns} rows={loans} />
+            <Button onClick={() => { resetLoanForm(); setLoanOpen(true); }}>
+              <Plus className="h-4 w-4" /> Add Loan
+            </Button>
+          </div>
+        }
+      />
 
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-lg border bg-card p-4">
           <div className="text-sm text-muted-foreground">Total Outstanding</div>
           <div className="text-xl font-bold">{rupees(summary?.totalOutstanding ?? 0)}</div>
@@ -313,9 +313,9 @@ export default function BankLoansPage() {
                   onClick={() => toggle(loan.id)}
                 >
                   <TableCell onClick={(e) => e.stopPropagation()}>
-                    <button onClick={() => toggle(loan.id)} className="text-muted-foreground">
+                    <Button aria-label="Show or hide details" onClick={() => toggle(loan.id)} variant="ghost" size="icon-xs" className="text-muted-foreground">
                       <ChevronRight className={cn('h-4 w-4 transition-transform duration-200', expanded[loan.id] && 'rotate-90 text-primary')} />
-                    </button>
+                    </Button>
                   </TableCell>
                   <TableCell>{shortDate(loan.drawdownDate)}</TableCell>
                   <TableCell>
@@ -350,11 +350,11 @@ export default function BankLoansPage() {
                           Repay
                         </Button>
                       )}
-                      <Button
+                      <Button aria-label="Delete"
                         variant="ghost"
                         size="icon"
-                        onClick={() => {
-                          if (confirm('Delete this loan? Only allowed when it has no repayments.')) {
+                        onClick={async () => {
+                          if (await confirmDialog('Delete this loan? Only allowed when it has no repayments.')) {
                             deleteLoanMutation.mutate(loan.id);
                           }
                         }}
@@ -394,8 +394,8 @@ export default function BankLoansPage() {
                                 size="sm"
                                 variant="ghost"
                                 className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                                onClick={() => {
-                                  if (confirm('Reverse this repayment?')) deleteRepayMutation.mutate(r.id);
+                                onClick={async () => {
+                                  if (await confirmDialog('Reverse this repayment?')) deleteRepayMutation.mutate(r.id);
                                 }}
                               >
                                 <Trash2 className="h-3.5 w-3.5" /> Reverse
@@ -507,13 +507,13 @@ export default function BankLoansPage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="ramount">Principal (₹)</Label>
-                    <button
+                    <Button
                       type="button"
-                      className="text-xs text-primary hover:underline"
+                      variant="link" size="inline" className="text-xs"
                       onClick={() => setRepayAmount(String(repayLoan.outstanding))}
                     >
                       Full
-                    </button>
+                    </Button>
                   </div>
                   <Input id="ramount" type="number" value={repayAmount} onChange={(e) => setRepayAmount(e.target.value)} placeholder="500000" />
                   <p className="text-xs text-muted-foreground">reduces the outstanding loan</p>

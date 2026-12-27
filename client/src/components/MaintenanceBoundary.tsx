@@ -3,7 +3,10 @@ import { Outlet } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { api } from '@/lib/api';
 import type { MaintenanceStatus } from '@/lib/types';
-import MaintenanceScreen from '@/pages/MaintenanceScreen';
+import { lazy } from 'react';
+
+// Rarely shown, so not part of what every visit downloads.
+const MaintenanceScreen = lazy(() => import('@/pages/MaintenanceScreen'));
 
 export default function MaintenanceBoundary() {
   const { user } = useAuth();

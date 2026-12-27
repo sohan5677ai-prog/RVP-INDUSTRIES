@@ -128,7 +128,7 @@ export function Gstr9Tab({ sessionActive, goSettings }: { sessionActive: boolean
         </Button>
         {!sessionActive && (
           <span className="text-sm text-muted-foreground">
-            Portal button needs a login: <button className="text-primary hover:underline" onClick={goSettings}>Login & Settings</button>.
+            Portal button needs a login: <Button variant="link" size="inline" onClick={goSettings}>Login & Settings</Button>.
           </span>
         )}
       </div>

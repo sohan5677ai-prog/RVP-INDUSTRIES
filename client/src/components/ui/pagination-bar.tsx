@@ -46,7 +46,7 @@ export function PaginationBar({ page, setPage, pageSize, setPageSize, totalPages
       <div className="flex items-center gap-3">
         <span>{start}–{end} of {total}</span>
         <div className="flex items-center gap-1">
-          <Button
+          <Button aria-label="Previous page"
             variant="outline"
             size="icon"
             className="h-8 w-8"
@@ -55,7 +55,7 @@ export function PaginationBar({ page, setPage, pageSize, setPageSize, totalPages
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <Button
+          <Button aria-label="Next page"
             variant="outline"
             size="icon"
             className="h-8 w-8"

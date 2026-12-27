@@ -5,7 +5,7 @@ import {
   Area, AreaChart, Brush, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import {
-  BellRing, CalendarPlus, CheckCircle2, Clock, Download, FlaskConical, LineChart as LineChartIcon, Loader2, Pencil, Trash2, TrendingDown, TrendingUp, Upload, XCircle,
+  CalendarPlus, Download, FlaskConical, LineChart as LineChartIcon, Loader2, Pencil, Trash2, TrendingDown, TrendingUp, Upload, XCircle,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -21,13 +21,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { usePagedRows } from '@/lib/usePagedRows';
 import MarketInsights from './MarketInsights';
+import { confirmDialog } from '@/lib/confirm';
+import { NativeSelect } from '@/components/ui/native-select';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { Textarea } from '@/components/ui/textarea';
 
 /**
  * Market Prices: the daily black-seed and white-pappu market price, kept for
- * every year. Entered here or by replying on WhatsApp to the 11/12/1/2 o'clock
- * reminder. Two stacked charts share one time axis (never two y-scales on one
- * chart): market line, a moving average, the same days last year, and our own
- * buying / selling prices as dots.
+ * every year. Entered here or by replying on WhatsApp. Two stacked charts share
+ * one time axis (never two y-scales on one chart): market line, a moving
+ * average, the same days last year, and our own buying / selling prices as dots.
  */
 
 type Commodity = 'BLACK_SEED' | 'WHITE_PAPPU';
@@ -39,7 +42,6 @@ interface PriceRow {
 }
 interface PriceEvent { id: string; day: string; title: string; note: string | null; createdBy: string | null }
 interface OwnPoint { day: string; rate: number; kg: number; orders: number }
-interface ReminderSent { slot: number; ok: boolean; error: string | null; recipients: number; sentAt: string; missing: string }
 interface DestinationInfo { destination: string; freightPerKg: number; premium: number; samples: number; orders: number }
 interface Quote { day: string; destination: string; rate: number; source: Source; enteredBy: string | null }
 interface MarketData {
@@ -50,7 +52,6 @@ interface MarketData {
   own: { buying: OwnPoint[]; selling: OwnPoint[]; sellingByDest: Record<string, OwnPoint[]> };
   destinations: DestinationInfo[];
   quotes: Quote[];
-  reminder: { slots: number[]; missing: Commodity[]; sent: ReminderSent[]; ownTemplate: boolean; cronEnabled: boolean };
   sanityLimitPct: number;
 }
 
@@ -70,8 +71,6 @@ function addDays(day: string, n: number): string {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
-const slotLabel = (h: number) => `${h > 12 ? h - 12 : h} ${h >= 12 ? 'PM' : 'AM'}`;
-
 // Chart roles (reference palette, light + dark steps): market = slot 1 blue,
 // our trades = slot 2 orange, average = slot 3 aqua; last year is neutral ink.
 const VIZ_CSS = `
@@ -252,8 +251,6 @@ export default function MarketPrices() {
 
       <DestinationPanel data={data} day={activeDay} onDone={refresh} />
 
-      <ReminderStrip data={data} onSent={refresh} />
-
       <div className="mp-viz glass space-y-3 rounded-2xl p-4">
         <div className="flex flex-wrap items-center gap-2">
           <Segmented<RangeKey>
@@ -285,9 +282,9 @@ export default function MarketPrices() {
               ownLabel={pappuDest ? `Our ${pappuDest} sale price` : 'Our sale price (net of freight)'}
               data={view} k="wp" events={visibleEvents} showLy={showLy} showOwn={showOwn} showEst={showEst}
               right={
-                <select
+                <NativeSelect
                   aria-label="Pappu price basis"
-                  className="h-7 rounded-md border border-input bg-background px-2 text-xs"
+                  className="h-7 text-xs"
                   value={pappuDest ?? ''}
                   onChange={(e) => setPappuDest(e.target.value || null)}
                 >
@@ -295,7 +292,7 @@ export default function MarketPrices() {
                   {data.destinations.filter((d) => d.orders > 0 || data.quotes.some((q) => q.destination === d.destination)).map((d) => (
                     <option key={d.destination} value={d.destination}>Delivered {d.destination}</option>
                   ))}
-                </select>
+                </NativeSelect>
               }
             />
             <Navigator series={series} win={win} setWin={setWin} />
@@ -381,7 +378,7 @@ function TodayPanel({ data, day, setDay, onDone }: { data: MarketData; day: stri
           <div key={c} className="space-y-1">
             <Label htmlFor={`mp-${c}`} className="text-xs">{LABEL[c]}{c === 'WHITE_PAPPU' ? ' ex-factory' : ''} ₹/kg</Label>
             <Input id={`mp-${c}`} type="number" step="0.01" min="0" inputMode="decimal" className="h-9 font-mono" value={v} onChange={(e) => set(e.target.value)} />
-            {warn(c, v) && <p className="text-[11px] text-amber-700 dark:text-amber-400">{warn(c, v)}</p>}
+            {warn(c, v) && <p className="text-xs text-amber-700 dark:text-amber-400">{warn(c, v)}</p>}
           </div>
         ))}
       </div>
@@ -475,7 +472,7 @@ function DestinationPanel({ data, day, onDone }: { data: MarketData; day: string
                 <TableRow key={r.destination}>
                   <TableCell className="whitespace-nowrap font-medium">
                     {r.destination}
-                    {best && r.destination === best.destination && <Badge variant="outline" className="ml-2 border-emerald-600/50 text-[10px] text-emerald-700 dark:text-emerald-400">Best today</Badge>}
+                    {best && r.destination === best.destination && <Badge variant="outline" className="ml-2 border-emerald-600/50 text-xs text-emerald-700 dark:text-emerald-400">Best today</Badge>}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums text-muted-foreground">{fmt(r.freightPerKg)}</TableCell>
                   <TableCell className="text-right font-mono tabular-nums text-muted-foreground" title={r.samples ? `Learned from ${r.samples} sale order(s)` : 'Not enough recent sales - assumed 0'}>
@@ -503,67 +500,16 @@ function DestinationPanel({ data, day, onDone }: { data: MarketData; day: string
   );
 }
 
-function ReminderStrip({ data, onSent }: { data: MarketData; onSent: () => void }) {
-  const r = data.reminder;
-  const nowHour = Number(new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(11, 13));
-  const remind = useMutation({
-    mutationFn: () => api<{ status: string; recipients: number; error?: string }>('/market-prices/remind-now', { method: 'POST' }),
-    onSuccess: (res) => {
-      if (res.status === 'sent') toast.success(`Reminder sent to ${res.recipients} member(s)`);
-      else if (res.status === 'not-needed') toast.info('Both prices are already in for today');
-      else toast.error(`Reminder not sent: ${res.error ?? res.status}`);
-      onSent();
-    },
-    onError: (e: Error) => toast.error(getErrorMessage(e)),
-  });
-  const done = r.missing.length === 0;
-  return (
-    <div className="glass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-sm">
-      <span className="flex items-center gap-1.5 font-semibold">
-        <BellRing className="h-4 w-4 text-primary" />WhatsApp reminders
-      </span>
-      {done ? (
-        <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-4 w-4" />Both prices in for today - no more reminders</span>
-      ) : (
-        <span className="text-muted-foreground">Still needed: <b className="text-foreground">{r.missing.map((c) => LABEL[c]).join(' & ')}</b></span>
-      )}
-      <div className="flex flex-wrap gap-1.5">
-        {r.slots.map((h) => {
-          const sent = r.sent.find((s) => s.slot === h);
-          const state = sent ? (sent.ok ? 'sent' : 'failed') : done ? 'skipped' : nowHour > h ? 'missed' : 'due';
-          return (
-            <Badge key={h} variant="outline" className="gap-1 font-normal" title={sent?.error ?? undefined}>
-              {state === 'sent' && <CheckCircle2 className="h-3 w-3 text-emerald-600" />}
-              {state === 'failed' && <XCircle className="h-3 w-3 text-rose-600" />}
-              {(state === 'due' || state === 'missed') && <Clock className="h-3 w-3 text-muted-foreground" />}
-              {slotLabel(h)} · {state === 'sent' ? `sent to ${sent!.recipients}` : state === 'failed' ? 'failed' : state === 'skipped' ? 'not needed' : state === 'missed' ? 'not sent' : 'scheduled'}
-            </Badge>
-          );
-        })}
-      </div>
-      <div className="ml-auto flex items-center gap-2">
-        {!r.cronEnabled && <span className="text-xs text-amber-700 dark:text-amber-400">Scheduled reminders are off on this server (WHATSAPP_CRON_ENABLED)</span>}
-        {!r.ownTemplate && <span className="text-xs text-muted-foreground" title="Until the market-price template is approved, reminders use the approved inbound alert template.">Using alert template</span>}
-        <Button size="sm" variant="outline" disabled={done || remind.isPending} onClick={() => remind.mutate()}>
-          {remind.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}Remind now
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 // ── Charts ───────────────────────────────────────────────────────────────────
 
 function Toggle({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
+    <ToggleChip
       onClick={() => set(!on)}
-      className={`rounded-lg border px-2.5 py-1 text-xs transition-colors ${on ? 'border-primary/50 bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'}`}
+      active={on}
     >
       {label}
-    </button>
+    </ToggleChip>
   );
 }
 
@@ -603,8 +549,8 @@ function PriceChart({ title, ownLabel, data, k, events, showLy, showOwn, showEst
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} syncId="market-prices" margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
               <CartesianGrid stroke="var(--border)" strokeOpacity={0.6} vertical={false} />
-              <XAxis dataKey="day" tickFormatter={dayLabel} minTickGap={40} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis domain={['auto', 'auto']} width={48} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickFormatter={(v: number) => v.toFixed(0)} axisLine={false} tickLine={false} />
+              <XAxis dataKey="day" tickFormatter={dayLabel} minTickGap={40} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} axisLine={false} tickLine={false} />
+              <YAxis domain={['auto', 'auto']} width={48} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} tickFormatter={(v: number) => v.toFixed(0)} axisLine={false} tickLine={false} />
               <Tooltip
                 cursor={{ stroke: 'var(--muted-foreground)', strokeOpacity: 0.4 }}
                 content={({ active, payload }) => {
@@ -633,7 +579,7 @@ function PriceChart({ title, ownLabel, data, k, events, showLy, showOwn, showEst
               />
               {events.map((e) => (
                 <ReferenceLine key={e.id} x={e.day} stroke="var(--muted-foreground)" strokeDasharray="2 3" strokeOpacity={0.7}
-                  label={{ value: e.title.slice(0, 18), position: 'insideTopLeft', fill: 'var(--muted-foreground)', fontSize: 10 }} />
+                  label={{ value: e.title.slice(0, 18), position: 'insideTopLeft', fill: 'var(--muted-foreground)', fontSize: 12 }} />
               ))}
               {showLy && <Line dataKey={key('Ly')} stroke="var(--mp-ly)" strokeWidth={1.5} strokeDasharray="4 3" dot={false} connectNulls isAnimationActive={false} />}
               {showEst && <Line dataKey={key('Est')} stroke="var(--mp-market)" strokeOpacity={0.6} strokeWidth={2} strokeDasharray="4 3" dot={false} connectNulls isAnimationActive={false} />}
@@ -745,13 +691,13 @@ function HistoryTable({ data, isAdmin, onEdit, onChanged }: { data: MarketData; 
     return (
       <div className="flex items-center gap-2">
         <span className={`font-mono tabular-nums ${r.source === 'ESTIMATED' ? 'italic text-muted-foreground' : ''}`}>{fmt(r.rate)}</span>
-        {ch != null && <span className={`text-[11px] tabular-nums ${ch >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>{ch >= 0 ? '▲' : '▼'} {Math.abs(ch).toFixed(1)}%</span>}
-        {r.status === 'PENDING' && <Badge variant="outline" className="border-amber-500/60 text-[10px] text-amber-700 dark:text-amber-400">Awaiting YES</Badge>}
+        {ch != null && <span className={`text-xs tabular-nums ${ch >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>{ch >= 0 ? '▲' : '▼'} {Math.abs(ch).toFixed(1)}%</span>}
+        {r.status === 'PENDING' && <Badge variant="outline" className="border-amber-500/60 text-xs text-amber-700 dark:text-amber-400">Awaiting YES</Badge>}
         {isAdmin && (
-          <button type="button" className="text-muted-foreground hover:text-rose-600" title="Remove this price" aria-label={`Remove ${LABEL[c]} price for ${r.day}`}
-            onClick={() => { if (confirm(`Remove the ${LABEL[c]} price for ${dayLabel(r.day)}?`)) remove.mutate({ day: r.day, c }); }}>
+          <Button type="button" variant="ghost" size="icon-xs" className="text-muted-foreground hover:text-rose-600" title="Remove this price" aria-label={`Remove ${LABEL[c]} price for ${r.day}`}
+            onClick={async () => { if (await confirmDialog(`Remove the ${LABEL[c]} price for ${dayLabel(r.day)}?`)) remove.mutate({ day: r.day, c }); }}>
             <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         )}
       </div>
     );
@@ -774,11 +720,11 @@ function HistoryTable({ data, isAdmin, onEdit, onChanged }: { data: MarketData; 
             options={[{ label: 'All', value: 'all' }, { label: 'Real', value: 'real' }, { label: 'Estimated', value: 'est' }, { label: 'Awaiting YES', value: 'pending' }]}
           />
           <Button size="sm" variant="outline" disabled={estimate.isPending}
-            onClick={() => { if (confirm('Draw the estimated line from our own orders - PO prices for black seed, pappu sale prices for white pappu - carried forward on days with no trade, from the first order to today? Real prices are left untouched; estimates are marked Estimated.')) estimate.mutate(); }}>
+            onClick={async () => { if (await confirmDialog('Draw the estimated line from our own orders - PO prices for black seed, pappu sale prices for white pappu - carried forward on days with no trade, from the first order to today? Real prices are left untouched; estimates are marked Estimated.')) estimate.mutate(); }}>
             <FlaskConical className="mr-1.5 h-4 w-4" />Fill from our orders
           </Button>
           {isAdmin && data.rows.some((r) => r.source === 'ESTIMATED') && (
-            <Button size="sm" variant="ghost" disabled={clearEst.isPending} onClick={() => { if (confirm('Remove every estimated price?')) clearEst.mutate(); }}>
+            <Button size="sm" variant="ghost" disabled={clearEst.isPending} onClick={async () => { if (await confirmDialog('Remove every estimated price?')) clearEst.mutate(); }}>
               Remove estimates
             </Button>
           )}
@@ -806,7 +752,7 @@ function HistoryTable({ data, isAdmin, onEdit, onChanged }: { data: MarketData; 
                 <TableCell className="whitespace-nowrap">
                   <div>{dayLabel(d.day)}</div>
                   {(eventsByDay.get(d.day) ?? []).map((e) => (
-                    <div key={e.id} className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <div key={e.id} className="flex items-center gap-1 text-xs text-muted-foreground">
                       📌 {e.title}
                       {isAdmin && <button type="button" aria-label="Remove note" className="hover:text-rose-600" onClick={() => delEvent.mutate(e.id)}><XCircle className="h-3 w-3" /></button>}
                     </div>
@@ -905,8 +851,8 @@ function ImportDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenCha
           const f = e.target.files?.[0];
           if (f) void f.text().then(setText);
         }} />
-        <textarea
-          className="h-48 w-full rounded-md border border-input bg-background p-2 font-mono text-xs"
+        <Textarea
+          className="h-48 w-full p-2 font-mono text-xs"
           placeholder={'date,black seed,white pappu\n15-08-2024,88.5,121\n16-08-2024,89,'}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -921,7 +867,7 @@ function ImportDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenCha
           </label>
         </div>
         {parsed.errors.length > 0 && (
-          <div className="max-h-24 overflow-auto rounded-md bg-muted/50 p-2 text-[11px] text-muted-foreground">
+          <div className="max-h-24 overflow-auto rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">
             {parsed.errors.slice(0, 20).map((e) => <div key={e}>{e}</div>)}
           </div>
         )}

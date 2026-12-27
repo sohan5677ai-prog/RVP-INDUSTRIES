@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Scale, Calculator, ArrowRightLeft, Percent, Truck, Package, Factory, Leaf } from 'lucide-react';
@@ -155,10 +156,11 @@ export default function PappuCalculator() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Pappu Calculator</h1>
-        <p className="text-muted-foreground">Calculate the effective cost and target selling prices for White Pappu based on raw material costs and byproduct credits</p>
-      </div>
+      <PageHeader
+        icon={Calculator}
+        title="Pappu Calculator"
+        description="Calculate the effective cost and target selling prices for White Pappu based on raw material costs and byproduct credits"
+      />
 
       {/* Live Stock Projections */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -280,7 +282,7 @@ export default function PappuCalculator() {
                 </SelectContent>
               </Select>
               {freightRatePerTonne > 0 && (
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {rupees(freightRatePerTonne)}/tonne × {pappuWeight} kg pappu = <span className="font-semibold text-blue-600">{rupees(freightAmount)}</span> added to cost
                 </p>
               )}
@@ -298,11 +300,11 @@ export default function PappuCalculator() {
                   <ArrowRightLeft className="h-5 w-5" />
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Effective Pappu Cost</span>
+                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Effective Pappu Cost</span>
                   <div className="text-3xl font-extrabold text-primary tracking-tight mt-1">
                     {rupees(effectiveCostPerKg)} <span className="text-sm font-semibold text-muted-foreground">/ kg</span>
                   </div>
-                  <p className="text-[10px] text-muted-foreground mt-1">Equals {rupees(effectiveCostPerTonne)} per Tonne · incl. freight</p>
+                  <p className="text-xs text-muted-foreground mt-1">Equals {rupees(effectiveCostPerTonne)} per Tonne · incl. freight</p>
                 </div>
               </CardContent>
             </Card>
@@ -313,7 +315,7 @@ export default function PappuCalculator() {
                   <Percent className="h-5 w-5" />
                 </div>
                 <div className="flex-1">
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Target Base Price ({marginPct}%)</span>
+                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Target Base Price ({marginPct}%)</span>
                   <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-500 tracking-tight mt-1">
                     {rupees(targetBasePricePerKg)} <span className="text-sm font-semibold text-muted-foreground">/ kg</span>
                   </div>
@@ -384,7 +386,7 @@ export default function PappuCalculator() {
                   <div className="flex justify-between items-center text-muted-foreground">
                     <span className="flex items-center gap-1.5">
                       <Truck className="h-3 w-3" /> Freight to {selectedRate?.destination}
-                      <span className="text-[10px] bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 font-bold px-1.5 py-0.5 rounded">{rupees(freightRatePerTonne)}/t × {pappuWeight} kg</span>
+                      <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 font-bold px-1.5 py-0.5 rounded">{rupees(freightRatePerTonne)}/t × {pappuWeight} kg</span>
                     </span>
                     <span className="font-semibold text-blue-600 dark:text-blue-400">+{rupees(freightAmount)}</span>
                   </div>

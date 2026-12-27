@@ -77,6 +77,9 @@ function DeferredReminders({ userKey }: { userKey: string }) {
   );
 }
 
+/** Below this the menu slides over the page instead of sitting beside it. */
+const WIDE_SCREEN = '(min-width: 1024px)';
+
 export default function Layout() {
   const { user, logout } = useAuth();
   const location = useLocation();
@@ -91,7 +94,7 @@ export default function Layout() {
     if (crumbSection) setOpenSection(crumbSection);
   }, [crumbSection, location.pathname]);
   const { toggleCommandPalette, toggleCheatSheet } = useShortcuts();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.matchMedia(WIDE_SCREEN).matches);
   const toggle = (heading: string) => setOpenSection((prev) => (prev === heading ? null : heading));
 
   useEffect(() => {
@@ -100,13 +103,38 @@ export default function Layout() {
     return () => window.removeEventListener('rvp:toggle-sidebar', onToggleSidebar);
   }, []);
 
+  // Turning a tablet or resizing the window: go back to that size's default.
+  useEffect(() => {
+    const wide = window.matchMedia(WIDE_SCREEN);
+    const onChange = () => setSidebarOpen(wide.matches);
+    wide.addEventListener('change', onChange);
+    return () => wide.removeEventListener('change', onChange);
+  }, []);
+
+  // On a phone, choosing a page should show that page, not the menu over it.
+  useEffect(() => {
+    if (!window.matchMedia(WIDE_SCREEN).matches) setSidebarOpen(false);
+  }, [location.pathname, location.search]);
+
+  // Names the browser tab, so several open ERP tabs can be told apart.
+  useEffect(() => {
+    document.title = `${pageLabel} · RVP ERP`;
+  }, [pageLabel]);
+
   const initials = (user?.name ?? 'U').slice(0, 2).toUpperCase();
 
   return (
     <div className="flex h-screen overflow-hidden">
       {/* One queue, one popup on screen at a time - mounted after initial route load */}
       <DeferredReminders key={user?.id ?? 'anon'} userKey={user?.id ?? 'anon'} />
-      <aside className={cn('w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border relative', sidebarOpen ? 'flex' : 'hidden')}>
+      {sidebarOpen && (
+        <div
+          aria-hidden
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+        />
+      )}
+      <aside className={cn('w-64 max-w-[85vw] shrink-0 flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border fixed inset-y-0 left-0 z-40 lg:relative lg:z-auto', sidebarOpen ? 'flex' : 'hidden')}>
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(125%_40%_at_0%_0%,rgba(232,169,63,0.11),transparent_62%)]" />
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/[0.025] via-transparent to-black/25" />
         <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-px bg-gradient-to-b from-white/10 via-white/[0.04] to-transparent" />
@@ -114,7 +142,7 @@ export default function Layout() {
           <BrandMark className="h-9 w-9" />
           <div className="min-w-0 leading-tight">
             <div className="font-display font-semibold text-[15px] text-amber-50/95 truncate tracking-tight">RVP Industries</div>
-            <div className="text-[10.5px] uppercase tracking-[0.16em] text-sidebar-foreground/55">Tamarind Seed Processing</div>
+            <div className="text-xs uppercase tracking-[0.16em] text-sidebar-foreground/55">Tamarind Seed Processing</div>
           </div>
           <button
             onClick={() => setSidebarOpen(false)}
@@ -126,7 +154,7 @@ export default function Layout() {
           </button>
         </div>
 
-        <p className="relative z-10 px-5 pt-5 pb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/55">
+        <p className="relative z-10 px-5 pt-5 pb-2 text-xs font-bold uppercase tracking-[0.2em] text-sidebar-foreground/55">
           Navigation
         </p>
 
@@ -143,7 +171,7 @@ export default function Layout() {
                     onClick={() => toggle(section.heading!)}
                     aria-expanded={isOpen}
                     className={cn(
-                      'group/h mt-1 w-full flex items-center gap-2 px-3 py-2 rounded-lg text-[11px] font-bold uppercase tracking-[0.14em] transition-colors',
+                      'group/h mt-1 w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-[0.14em] transition-colors',
                       isOpen
                         ? 'text-amber-200'
                         : 'text-sidebar-foreground/80 hover:text-white'
@@ -212,7 +240,7 @@ export default function Layout() {
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-white text-xs font-semibold truncate">{user?.name}</div>
-              <div className="text-sidebar-foreground/55 text-[10px] truncate capitalize">{user?.role}</div>
+              <div className="text-sidebar-foreground/55 text-xs truncate capitalize">{user?.role}</div>
             </div>
             <button
               onClick={logout}
@@ -228,29 +256,25 @@ export default function Layout() {
       {/* ── Main ────────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Topbar */}
-        <header className="h-16 shrink-0 sticky top-0 z-30 flex items-center justify-between gap-4 px-8 bg-card border-b border-border/80 shadow-[0_1px_0_color-mix(in_srgb,var(--card)_90%,transparent)]">
-          <div className="flex items-baseline gap-2.5 min-w-0">
+        <header className="h-16 shrink-0 sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:gap-4 sm:px-8 bg-card border-b border-border/80 shadow-[0_1px_0_color-mix(in_srgb,var(--card)_90%,transparent)]">
+          <div className="flex items-center gap-2.5 min-w-0">
             {!sidebarOpen && (
               <button
                 onClick={() => setSidebarOpen(true)}
                 title="Open sidebar"
                 aria-label="Open sidebar"
-                className="self-center -ml-2 mr-1 p-2 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0"
+                className="self-center sm:-ml-2 sm:mr-1 p-2 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0"
               >
                 <Menu className="h-5 w-5" />
               </button>
             )}
-            {crumbSection && (
-              <span className="hidden 2xl:inline text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80 shrink-0">
-                {crumbSection}
-                <span className="mx-2 text-border">/</span>
-              </span>
-            )}
-            <span className="hidden xl:inline font-display text-lg font-semibold tracking-tight text-foreground truncate">
-              {pageLabel}
+            {/* Where you are, not what the page is called: the page's own header
+                says that, and saying it twice only cost room. */}
+            <span className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              {crumbSection ?? 'RVP Industries'}
             </span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Quick Command Palette Button */}
             <button
               type="button"
@@ -258,8 +282,8 @@ export default function Layout() {
               className="hidden md:flex items-center gap-2 h-9 px-3 rounded-lg border border-border bg-card/60 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors text-xs"
             >
               <Search className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>Search or Ctrl+K</span>
-              <kbd className="ml-1.5 font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded border border-border bg-muted/60 text-muted-foreground">
+              <span className="hidden xl:inline">Search or Ctrl+K</span>
+              <kbd className="ml-1.5 font-mono text-xs font-semibold px-1.5 py-0.5 rounded border border-border bg-muted/60 text-muted-foreground">
                 Ctrl K
               </kbd>
             </button>
@@ -270,7 +294,7 @@ export default function Layout() {
               title="Keyboard Shortcuts (?)"
               aria-label="Keyboard shortcuts reference"
               onClick={toggleCheatSheet}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card/60 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card/60 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               <Keyboard className="h-4 w-4" />
             </button>
@@ -284,7 +308,7 @@ export default function Layout() {
         </header>
 
         <main className="flex-1 overflow-auto premium-bg">
-          <div className="mx-auto max-w-7xl px-8 py-8 animate-fade-in">
+          <div className="mx-auto max-w-7xl px-4 py-5 sm:px-8 sm:py-8 animate-fade-in">
             <TwoStepReminder />
             <PageDataGate>
               <Suspense fallback={<PageLoader />}>

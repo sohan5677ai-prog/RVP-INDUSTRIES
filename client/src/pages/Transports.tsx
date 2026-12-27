@@ -1,3 +1,4 @@
+import { useRowKeys } from '@/lib/useRowKeys';
 import { useState, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -52,6 +53,7 @@ import type { ExportColumn } from '@/lib/export';
 import { rupees } from '@/lib/format';
 import { WISH_CATEGORY_LABELS } from '@/lib/types';
 import type { WishCategory } from '@/lib/types';
+import { confirmDialog } from '@/lib/confirm';
 
 const TRANSPORT_COLUMNS: ExportColumn<Transport>[] = [
   { header: 'Transport Name', value: (t) => t.name },
@@ -126,6 +128,7 @@ export default function Transports() {
       forTonnageKg: string;
     }[]
   >([]);
+  const rateKeys = useRowKeys(rateRows.length);
 
   const { data: transports, isLoading } = useQuery({
     queryKey: ['transports'],
@@ -363,7 +366,7 @@ export default function Transports() {
                     <div className="font-semibold text-foreground flex items-center gap-2">
                       {t.name}
                       {t.code && (
-                        <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0">
+                        <Badge variant="outline" className="text-xs font-mono px-1.5 py-0">
                           {t.code}
                         </Badge>
                       )}
@@ -436,9 +439,9 @@ export default function Transports() {
                         variant="ghost"
                         size="icon"
                         className="text-destructive hover:text-destructive"
-                        onClick={() => {
+                        onClick={async () => {
                           if (
-                            window.confirm(
+                            await confirmDialog(
                               `Are you sure you want to delete ${t.name}?`
                             )
                           ) {
@@ -571,7 +574,7 @@ export default function Transports() {
                   </p>
                 ) : (
                   <div className="mt-3 space-y-2 overflow-x-auto">
-                    <div className="grid min-w-[680px] grid-cols-[minmax(200px,1fr)_130px_130px_120px_110px_36px] gap-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <div className="grid min-w-[680px] grid-cols-[minmax(200px,1fr)_130px_130px_120px_110px_36px] gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       <span>Destination</span>
                       <span>Full lorry ₹</span>
                       <span>30 t lorry ₹</span>
@@ -581,7 +584,7 @@ export default function Transports() {
                     </div>
                     {rateRows.map((row, i) => (
                       <div
-                        key={i}
+                        key={rateKeys.keys[i]}
                         className="grid min-w-[680px] grid-cols-[minmax(200px,1fr)_130px_130px_120px_110px_36px] items-center gap-2"
                       >
                         <Input
@@ -643,14 +646,17 @@ export default function Transports() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          onClick={() => setRateRows((rows) => rows.filter((_, j) => j !== i))}
+                          onClick={() => {
+                            rateKeys.remove(i);
+                            setRateRows((rows) => rows.filter((_, j) => j !== i));
+                          }}
                           aria-label="Remove this lane"
                         >
                           <X className="h-4 w-4" />
                         </Button>
                       </div>
                     ))}
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       A lorry of 34 t or more is paid the full-lorry figure, 30 t to 34 t the
                       30 t figure, and anything under 30 t its weight times the per-tonne
                       figure. The tonnage box is the lorry size the top rate was agreed for -
@@ -684,7 +690,7 @@ export default function Transports() {
                       <FormControl>
                         <Input {...field} placeholder="e.g. Manish Shah (Owner)" />
                       </FormControl>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         Both numbers get every WhatsApp message about this agency.
                       </p>
                       <FormMessage />

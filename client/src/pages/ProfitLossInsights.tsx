@@ -15,6 +15,8 @@ import { rupees, rupeesShort, shortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ProfitLossOrder, ProfitLossSeries, ProfitLossSeriesPoint } from '@/lib/types';
 import { VIZ_CSS, axisRupees, axisProps, TipBox, Legend, Card, fmtTable, pct } from './profitLossVizKit';
+import { Button } from '@/components/ui/button';
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 
 const perKg = (v: number) => `₹${v.toFixed(2)}`;
 const perT = (v: number) => (v < 0 ? `(${rupees(Math.round(-v))})` : rupees(Math.round(v)));
@@ -115,7 +117,7 @@ function MarketVsOurs({ points }: { points: ProfitLossSeriesPoint[] }) {
       }}
     >
       {!hasMarket && (
-        <p className="px-3 pb-1 text-[11px] text-muted-foreground">No market quotes recorded for this period yet - add them on the Market Prices page.</p>
+        <p className="px-3 pb-1 text-xs text-muted-foreground">No market quotes recorded for this period yet - add them on the Market Prices page.</p>
       )}
       <Legend items={series.map((s) => ({ label: s.name, color: s.color, kind: 'line' as const }))} />
       <div className="h-[220px]">
@@ -134,7 +136,7 @@ function MarketVsOurs({ points }: { points: ProfitLossSeriesPoint[] }) {
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <div className="px-3 pt-1 text-[11px] font-medium text-muted-foreground">Pappu margin %</div>
+      <div className="px-3 pt-1 text-xs font-medium text-muted-foreground">Pappu margin %</div>
       <div className="h-[110px]">
         <ResponsiveContainer>
           <LineChart data={data} syncId="pl-market" margin={{ top: 6, right: 12, left: 4, bottom: 0 }}>
@@ -233,7 +235,7 @@ function OrderDistribution({ orders }: { orders: ProfitLossOrder[] }) {
             <div className="mx-3 mt-2 rounded-lg border">
               <div className="flex items-center justify-between border-b px-3 py-1.5 text-xs font-semibold text-foreground">
                 {picked.count} order{picked.count === 1 ? '' : 's'} at {perKg(picked.from)} to {perKg(picked.to)}/kg
-                <button type="button" onClick={() => setSel(null)} aria-label="Close" className="text-muted-foreground hover:text-foreground"><X className="h-3.5 w-3.5" /></button>
+                <Button type="button" onClick={() => setSel(null)} aria-label="Close" variant="ghost" size="icon-xs" className="text-muted-foreground"><X className="h-3.5 w-3.5" /></Button>
               </div>
               <OrderList orders={[...picked.orders].sort((a, b) => a.marginPerKg - b.marginPerKg)} />
             </div>
@@ -247,33 +249,33 @@ function OrderDistribution({ orders }: { orders: ProfitLossOrder[] }) {
 function OrderList({ orders }: { orders: ProfitLossOrder[] }) {
   return (
     <div className="max-h-[240px] overflow-auto">
-      <table className="w-full text-xs">
-        <thead className="sticky top-0 bg-card text-muted-foreground">
-          <tr>
-            <th className="px-3 py-1.5 text-left font-semibold">Order</th>
-            <th className="px-2 py-1.5 text-left font-semibold">Buyer</th>
-            <th className="hidden px-2 py-1.5 text-left font-semibold sm:table-cell">Route</th>
-            <th className="px-2 py-1.5 text-right font-semibold">Tonnes</th>
-            <th className="px-2 py-1.5 text-right font-semibold">Profit</th>
-            <th className="px-3 py-1.5 text-right font-semibold">₹/kg</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border/60">
+      <Table className="w-full text-xs">
+        <TableHeader className="sticky top-0 bg-card text-muted-foreground">
+          <TableRow>
+            <TableHead className="px-3 py-1.5 text-left font-semibold">Order</TableHead>
+            <TableHead className="px-2 py-1.5 text-left font-semibold">Buyer</TableHead>
+            <TableHead className="hidden px-2 py-1.5 text-left font-semibold sm:table-cell">Route</TableHead>
+            <TableHead className="px-2 py-1.5 text-right font-semibold">Tonnes</TableHead>
+            <TableHead className="px-2 py-1.5 text-right font-semibold">Profit</TableHead>
+            <TableHead className="px-3 py-1.5 text-right font-semibold">₹/kg</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody className="divide-y divide-border/60">
           {orders.map((o) => (
-            <tr key={o.orderId}>
-              <td className="px-3 py-1.5 font-mono">
+            <TableRow key={o.orderId}>
+              <TableCell className="px-3 py-1.5 font-mono">
                 {o.orderNumber ?? shortDate(o.saleDate)}
-                {o.excessOutKg > 0 && <span className="ml-1 rounded bg-muted px-1 text-[10px] text-muted-foreground" title="Includes excess-out tonnage with no seed cost">XS</span>}
-              </td>
-              <td className="max-w-[160px] truncate px-2 py-1.5">{o.buyer}</td>
-              <td className="hidden max-w-[140px] truncate px-2 py-1.5 text-muted-foreground sm:table-cell">{o.destination}</td>
-              <td className="px-2 py-1.5 text-right font-mono tabular-nums">{(o.kg / 1000).toFixed(1)}</td>
-              <td className={cn('px-2 py-1.5 text-right font-mono tabular-nums', o.margin < 0 && 'text-rose-600 dark:text-rose-400')}>{fmtTable(o.margin)}</td>
-              <td className="px-3 py-1.5 text-right font-mono tabular-nums">{perKg(o.marginPerKg)}</td>
-            </tr>
+                {o.excessOutKg > 0 && <span className="ml-1 rounded bg-muted px-1 text-xs text-muted-foreground" title="Includes excess-out tonnage with no seed cost">XS</span>}
+              </TableCell>
+              <TableCell className="max-w-[160px] truncate px-2 py-1.5">{o.buyer}</TableCell>
+              <TableCell className="hidden max-w-[140px] truncate px-2 py-1.5 text-muted-foreground sm:table-cell">{o.destination}</TableCell>
+              <TableCell className="px-2 py-1.5 text-right font-mono tabular-nums">{(o.kg / 1000).toFixed(1)}</TableCell>
+              <TableCell className={cn('px-2 py-1.5 text-right font-mono tabular-nums', o.margin < 0 && 'text-rose-600 dark:text-rose-400')}>{fmtTable(o.margin)}</TableCell>
+              <TableCell className="px-3 py-1.5 text-right font-mono tabular-nums">{perKg(o.marginPerKg)}</TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }
@@ -319,41 +321,41 @@ function Leaders({ orders }: { orders: ProfitLossOrder[] }) {
         <div className="flex h-[200px] items-center justify-center text-sm text-muted-foreground">No orders locked in this period.</div>
       ) : (
         <div className="overflow-x-auto px-3">
-          <table className="w-full text-xs">
-            <thead className="text-muted-foreground">
-              <tr>
-                <th className="py-1.5 text-left font-semibold">#</th>
-                <th className="py-1.5 text-left font-semibold">{dim === 'buyer' ? 'Buyer' : dim === 'route' ? 'Route' : 'Order'}</th>
-                {dim !== 'order' && <th className="py-1.5 text-right font-semibold">Orders</th>}
-                <th className="py-1.5 text-right font-semibold">Tonnes</th>
-                <th className="hidden py-1.5 text-right font-semibold sm:table-cell">Sales</th>
-                <th className="py-1.5 text-right font-semibold">Profit</th>
-                <th className="py-1.5 text-right font-semibold">Margin</th>
-                <th className="py-1.5 text-right font-semibold">₹/kg</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
+          <Table className="w-full text-xs">
+            <TableHeader className="text-muted-foreground">
+              <TableRow>
+                <TableHead className="py-1.5 text-left font-semibold">#</TableHead>
+                <TableHead className="py-1.5 text-left font-semibold">{dim === 'buyer' ? 'Buyer' : dim === 'route' ? 'Route' : 'Order'}</TableHead>
+                {dim !== 'order' && <TableHead className="py-1.5 text-right font-semibold">Orders</TableHead>}
+                <TableHead className="py-1.5 text-right font-semibold">Tonnes</TableHead>
+                <TableHead className="hidden py-1.5 text-right font-semibold sm:table-cell">Sales</TableHead>
+                <TableHead className="py-1.5 text-right font-semibold">Profit</TableHead>
+                <TableHead className="py-1.5 text-right font-semibold">Margin</TableHead>
+                <TableHead className="py-1.5 text-right font-semibold">₹/kg</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-border/60">
               {rows.map((r, i) => (
-                <tr key={`${r.name}-${i}`}>
-                  <td className="py-1.5 text-muted-foreground">{i + 1}</td>
-                  <td className="max-w-[220px] py-1.5">
+                <TableRow key={`${r.name}-${i}`}>
+                  <TableCell className="py-1.5 text-muted-foreground">{i + 1}</TableCell>
+                  <TableCell className="max-w-[220px] py-1.5">
                     <div className="truncate text-foreground">{r.name}</div>
-                    {r.sub && <div className="truncate text-[10.5px] text-muted-foreground">{r.sub}</div>}
+                    {r.sub && <div className="truncate text-xs text-muted-foreground">{r.sub}</div>}
                     {/* Thin profit bar: magnitude cue, sign carried by colour AND the bracketed figure. */}
                     <div className="mt-0.5 h-1 w-full max-w-[160px] rounded-full bg-muted">
                       <div className="h-1 rounded-full" style={{ width: `${(Math.abs(r.margin) / maxAbs) * 100}%`, background: r.margin >= 0 ? 'var(--pos)' : 'var(--neg)' }} />
                     </div>
-                  </td>
-                  {dim !== 'order' && <td className="py-1.5 text-right font-mono tabular-nums">{r.orders}</td>}
-                  <td className="py-1.5 text-right font-mono tabular-nums">{(r.kg / 1000).toFixed(1)}</td>
-                  <td className="hidden py-1.5 text-right font-mono tabular-nums sm:table-cell">{rupeesShort(r.revenue)}</td>
-                  <td className={cn('py-1.5 text-right font-mono tabular-nums', r.margin < 0 && 'text-rose-600 dark:text-rose-400')}>{fmtTable(r.margin)}</td>
-                  <td className="py-1.5 text-right font-mono tabular-nums">{r.revenue > 0 ? `${((r.margin / r.revenue) * 100).toFixed(1)}%` : '-'}</td>
-                  <td className="py-1.5 text-right font-mono tabular-nums">{r.kg > 0 ? perKg(r.margin / r.kg) : '-'}</td>
-                </tr>
+                  </TableCell>
+                  {dim !== 'order' && <TableCell className="py-1.5 text-right font-mono tabular-nums">{r.orders}</TableCell>}
+                  <TableCell className="py-1.5 text-right font-mono tabular-nums">{(r.kg / 1000).toFixed(1)}</TableCell>
+                  <TableCell className="hidden py-1.5 text-right font-mono tabular-nums sm:table-cell">{rupeesShort(r.revenue)}</TableCell>
+                  <TableCell className={cn('py-1.5 text-right font-mono tabular-nums', r.margin < 0 && 'text-rose-600 dark:text-rose-400')}>{fmtTable(r.margin)}</TableCell>
+                  <TableCell className="py-1.5 text-right font-mono tabular-nums">{r.revenue > 0 ? `${((r.margin / r.revenue) * 100).toFixed(1)}%` : '-'}</TableCell>
+                  <TableCell className="py-1.5 text-right font-mono tabular-nums">{r.kg > 0 ? perKg(r.margin / r.kg) : '-'}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
     </ChartCard>
@@ -415,7 +417,7 @@ function InterestCost({ points }: { points: ProfitLossSeriesPoint[] }) {
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <div className="grid grid-cols-2 gap-2 px-3 pt-2 text-[11px] sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 px-3 pt-2 text-xs sm:grid-cols-4">
         {[
           ['Capitalised', tot.cap], ['Storage paid', tot.paid], ['CC + term', tot.bank], ['Unabsorbed', tot.unabs],
         ].map(([k, v]) => (

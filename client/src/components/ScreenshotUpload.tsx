@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Sparkles, UploadCloud, FileText, ClipboardPaste, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '@/lib/api';
-import { Label } from '@/components/ui/label';
+import { FieldCaption } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { usePasteImage, readImageFromClipboard } from '@/lib/usePasteImage';
 
@@ -96,9 +96,9 @@ export function ScreenshotUpload({
 
   return (
     <div className="space-y-1.5">
-      <Label className="flex items-center gap-1 text-xs text-muted-foreground">
+      <FieldCaption className="flex items-center gap-1 text-xs text-muted-foreground">
         {endpoint ? <Sparkles className="h-3 w-3" /> : <FileText className="h-3 w-3" />} {label}
-      </Label>
+      </FieldCaption>
       <div
         role="button"
         tabIndex={0}
@@ -124,13 +124,13 @@ export function ScreenshotUpload({
               <FileText className="h-5 w-5 text-primary" />
             )}
             <p className="max-w-[200px] truncate text-xs font-medium">{name}</p>
-            <p className="text-[10px] text-muted-foreground">Click to replace</p>
+            <p className="text-xs text-muted-foreground">Click to replace</p>
           </>
         ) : (
           <>
             <UploadCloud className="h-5 w-5 text-muted-foreground" />
             <p className="text-xs font-medium">{hint}</p>
-            <p className="text-[10px] text-muted-foreground">or press Ctrl+V to paste a screenshot</p>
+            <p className="text-xs text-muted-foreground">or press Ctrl+V to paste a screenshot</p>
           </>
         )}
       </div>

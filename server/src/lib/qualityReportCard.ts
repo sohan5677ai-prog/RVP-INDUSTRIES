@@ -1,15 +1,26 @@
 import sharp from './sharpInstance.js';
+import { brandLogo } from './brandAssets.js';
+import { pngSize } from './signatureAssets.js';
 
 /**
  * The Quality Report Card: one 1080x1350 JPEG (WhatsApp's portrait image
- * shape) carrying the grade, a 2x2 grid of the best photos, a bar per rating
- * and the bag counts / deduction. It is the image header of the party's
- * WhatsApp message and the owners' review alert, so a template that can hold
- * only ONE image still shows the whole inspection at a glance.
+ * shape). It is the image header of the owners' review alert (and the image
+ * the party gallery offers), so a template that can hold only ONE image still
+ * shows the whole inspection.
+ *
+ * Laid out in the same house style as the party's PDF report
+ * (qualityReportPdf.ts): white letterhead with the RVP logo, "QUALITY
+ * INSPECTION REPORT" + lorry/PO/date on the right, a brand rule, the
+ * Report-for / Consignment / Result panels, the dark-banded assessment table,
+ * the bag / deduction boxes, then the photos - large and whole, never cropped
+ * (each carries the lorry/time stamp taken at unloading).
+ *
+ * Photos only: videos go out as their own WhatsApp messages right after, so no
+ * video frame is drawn here.
  *
  * Drawn as SVG over a sharp canvas - the same approach as the weighbridge slip,
- * which already renders on Render's free instance with its system fonts.
- * ~150-250 KB out, so it is cheap to store and to send.
+ * which renders on Render with its system fonts. No ₹ glyph (the system font
+ * may lack it): amounts read "Rs".
  */
 
 export const CARD_W = 1080;
@@ -22,12 +33,21 @@ export interface CardRating {
   higherIsBetter?: boolean;
 }
 
+export interface CardCompany {
+  address?: string | null;
+  gstin?: string | null;
+  contact?: string | null;
+}
+
 export interface CardInput {
   companyName: string;
+  company?: CardCompany;
   partyName: string;
+  partyPhone?: string | null;
   lorryNumber: string;
   poNumber: string | null;
-  dateLabel: string; // already IST-formatted
+  dateLabel: string; // already IST-formatted (unloaded / submitted)
+  approvedLabel?: string | null;
   grade: string | null;
   score: number | null;
   ratings: CardRating[];
@@ -35,21 +55,36 @@ export interface CardInput {
   damagedBags: number | null;
   wetBags?: number | null; // no longer shown
   deductionLabel: string;
-  photos: Array<{ buffer: Buffer; label: string }>; // up to 4
+  deductionKg?: number | null;
+  deductionAmount?: number | null;
+  photos: Array<{ buffer: Buffer; label: string }>; // up to 4, photos only
   draft?: boolean; // owner-review copy, before approval
 }
 
-const GRADE_COLOR: Record<string, string> = { A: '#059669', B: '#65a30d', C: '#d97706', D: '#dc2626' };
-/** Bar colour for a 0-100 % rating, banded like the grade. */
-export function ratingColor(v: number | null): string {
-  if (v === null) return '#94a3b8';
-  if (v >= 85) return '#059669';
-  if (v >= 70) return '#84cc16';
-  if (v >= 50) return '#f59e0b';
-  if (v >= 30) return '#f97316';
-  return '#dc2626';
+// Palette shared with qualityReportPdf.ts / statementPdf.ts.
+const INK = '#111827';
+const SUB = '#374151';
+const MUTED = '#6b7280';
+const HAIR = '#d1d5db';
+const BRAND = '#ad4f0a';
+const BAND = '#1f2937';
+const ZEBRA = '#fafafa';
+const TRACK = '#e5e7eb';
+
+const GRADE_COLOR: Record<string, string> = { A: '#047857', B: '#4d7c0f', C: '#b45309', D: '#b91c1c' };
+const GRADE_WORD: Record<string, string> = { A: 'Excellent', B: 'Good', C: 'Fair', D: 'Poor' };
+
+/** Colour for a 0-100 quality (higher = better), banded like the grade. */
+export function ratingColor(q: number | null): string {
+  if (q === null) return '#9ca3af';
+  if (q >= 85) return '#047857';
+  if (q >= 70) return '#4d7c0f';
+  if (q >= 50) return '#b45309';
+  if (q >= 30) return '#c2410c';
+  return '#b91c1c';
 }
-const FONT = `Arial, 'Helvetica Neue', Helvetica, sans-serif`;
+
+const FONT = `Arial, 'Helvetica Neue', Helvetica, 'DejaVu Sans', sans-serif`;
 
 export function escapeXml(s: string): string {
   return s.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]!));
@@ -59,127 +94,227 @@ function clip(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-/** The photo area: x 24-1056, y 300-860. */
-const AREA = { x: 24, y: 300, w: 1032, h: 560, gap: 24 };
+/** Greedy word wrap by character count (SVG has none), at most `lines` lines. */
+function wrap(s: string, max: number, lines: number): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const word of s.split(/\s+/).filter(Boolean)) {
+    if (!cur) cur = word;
+    else if ((cur + ' ' + word).length <= max) cur += ' ' + word;
+    else { out.push(cur); cur = word; }
+  }
+  if (cur) out.push(cur);
+  if (out.length > lines) {
+    const kept = out.slice(0, lines);
+    kept[lines - 1] = clip(`${kept[lines - 1]} ${out.slice(lines).join(' ')}`, max);
+    return kept;
+  }
+  return out;
+}
+
+const M = 44; // side margin
+const RIGHT = CARD_W - M;
+const W = RIGHT - M;
 
 interface Rect { left: number; top: number; w: number; h: number }
 
-/**
- * Tile layout for 1-4 images so the area is always filled - no grey holes
- * now that only 2-3 photos are taken: 1 = full, 2 = two tall halves,
- * 3 = one tall + two stacked, 4 = 2x2.
- */
-export function tileRects(n: number): Rect[] {
-  const { x, y, w, h, gap } = AREA;
-  const halfW = (w - gap) / 2;
-  const halfH = (h - gap) / 2;
-  if (n <= 1) return [{ left: x, top: y, w, h }];
-  if (n === 2) return [{ left: x, top: y, w: halfW, h }, { left: x + halfW + gap, top: y, w: halfW, h }];
-  const right = x + halfW + gap;
-  if (n === 3) return [{ left: x, top: y, w: halfW, h }, { left: right, top: y, w: halfW, h: halfH }, { left: right, top: y + halfH + gap, w: halfW, h: halfH }];
-  return [
-    { left: x, top: y, w: halfW, h: halfH }, { left: right, top: y, w: halfW, h: halfH },
-    { left: x, top: y + halfH + gap, w: halfW, h: halfH }, { left: right, top: y + halfH + gap, w: halfW, h: halfH },
-  ];
-}
+/** Photos run from below the "Photographic Evidence" title down to the footer. */
+const PHOTO_BOTTOM = CARD_H - 66;
+const PHOTO_GAP = 16;
 
 /**
- * Whole photo, never cropped (its bottom stamp must survive), centred over a
- * blurred, darkened copy of itself that fills the tile - so portrait and
- * landscape shots both fill any tile shape.
+ * Lay photos side by side at one common height, each at its own aspect ratio
+ * (no grey bars around portrait shots), as tall as the space allows, centred.
  */
-async function fitTile(buf: Buffer, rect: Rect) {
-  const base = sharp(buf).rotate();
-  const [bg, fg] = await Promise.all([
-    base.clone().resize(rect.w, rect.h, { fit: 'cover' }).blur(18).modulate({ brightness: 0.55 }).toBuffer(),
-    base.clone().resize(rect.w, rect.h, { fit: 'inside' }).toBuffer({ resolveWithObject: true }),
-  ]);
-  const input = await sharp(bg)
-    .composite([{ input: fg.data, left: Math.round((rect.w - fg.info.width) / 2), top: Math.round((rect.h - fg.info.height) / 2) }])
-    .jpeg({ quality: 82 })
-    .toBuffer();
+export function photoRects(aspects: number[], top: number, bottom = PHOTO_BOTTOM): Rect[] {
+  if (aspects.length === 0) return [];
+  const maxH = bottom - top;
+  const gaps = PHOTO_GAP * (aspects.length - 1);
+  const sum = aspects.reduce((a, b) => a + b, 0);
+  const h = Math.floor(Math.min(maxH, (W - gaps) / sum));
+  const widths = aspects.map((a) => Math.floor(a * h));
+  const total = widths.reduce((a, b) => a + b, 0) + gaps;
+  let x = M + Math.floor((W - total) / 2);
+  return widths.map((w) => { const r = { left: x, top, w, h }; x += w + PHOTO_GAP; return r; });
+}
+
+/** Upright photo (EXIF applied) and its width/height ratio. */
+async function upright(buf: Buffer): Promise<{ data: Buffer; aspect: number }> {
+  const { data, info } = await sharp(buf).rotate().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 95 }).toBuffer({ resolveWithObject: true });
+  return { data, aspect: info.width / info.height };
+}
+
+/** The whole photo (stamp intact), resized sharply into its rect. */
+async function tile(data: Buffer, rect: Rect) {
+  const input = await sharp(data).resize(rect.w, rect.h, { fit: 'fill', kernel: 'lanczos3' })
+    .sharpen({ sigma: 0.6 }).jpeg({ quality: 92 }).toBuffer();
   return { input, left: rect.left, top: rect.top };
 }
 
+/** The logo scaled to `height`, or null when the artwork is missing. */
+async function logoLayer(height: number): Promise<{ input: Buffer; width: number } | null> {
+  const buf = brandLogo();
+  const size = buf ? pngSize(buf) : null;
+  if (!buf || !size) return null;
+  const width = Math.round((size.width * height) / size.height);
+  return { input: await sharp(buf).resize(width, height).png().toBuffer(), width };
+}
+
+const t = (x: number, y: number, size: number, weight: number, fill: string, s: string, extra = '') =>
+  `<text x="${x}" y="${y}" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}"${extra}>${escapeXml(s)}</text>`;
+
 export async function renderQualityCard(input: CardInput): Promise<Buffer> {
-  const gradeColor = (input.grade && GRADE_COLOR[input.grade]) || '#64748b';
   const photos = input.photos.slice(0, 4);
+  const [prepared, logo] = await Promise.all([
+    Promise.all(photos.map((p) => upright(p.buffer))),
+    logoLayer(84),
+  ]);
 
-  const rects = tileRects(photos.length);
+  const parts: string[] = [];
 
-  const tiles = await Promise.all(photos.map((p, i) => fitTile(p.buffer, rects[i])));
+  /* -- letterhead -------------------------------------------------------- */
+  let ly = 36;
+  if (logo) ly += 84 + 10;
+  else { parts.push(t(M, 76, 40, 800, INK, clip(input.companyName, 26))); ly = 96; }
+  const co = input.company ?? {};
+  const addr = co.address ? wrap(co.address.replace(/\n/g, ', '), 54, 3) : [];
+  for (const line of addr) { parts.push(t(M, ly + 16, 17, 400, SUB, line)); ly += 22; }
+  const idLine = [co.gstin ? `GSTIN: ${co.gstin}` : null, co.contact ? `Phone: ${co.contact}` : null].filter(Boolean).join('  ·  ');
+  if (idLine) { parts.push(t(M, ly + 16, 17, 400, SUB, idLine)); ly += 22; }
 
-  const tileLabels = photos.map((p, i) => {
-    const { left, top, w, h } = rects[i];
-    // Label at the TOP: the bottom of each photo carries its own lorry/time
-    // stamp (drawn on the phone), which is the evidence and must stay visible.
-    void h;
-    return `<rect x="${left}" y="${top}" width="${w}" height="40" fill="rgba(15,23,42,0.6)"/>
-      <text x="${left + 14}" y="${top + 27}" font-family="${FONT}" font-size="20" font-weight="700" fill="#fff">${escapeXml(clip(p.label, 40))}</text>`;
+  parts.push(t(RIGHT, 66, 27, 800, INK, 'QUALITY INSPECTION REPORT', ' text-anchor="end" letter-spacing="2"'));
+  parts.push(`<rect x="${RIGHT - 470}" y="80" width="470" height="3" fill="${BAND}"/>`);
+  let ry = 112;
+  const meta: [string, string][] = [['Lorry', input.lorryNumber], ['PO', input.poNumber ?? '-'], ['Unloaded', input.dateLabel]];
+  if (input.approvedLabel) meta.push(['Approved', input.approvedLabel]);
+  for (const [k, v] of meta) {
+    parts.push(t(RIGHT, ry, 19, 700, INK, clip(v, 26), ' text-anchor="end"'));
+    parts.push(t(RIGHT - 290, ry, 19, 400, MUTED, k, ' text-anchor="end"'));
+    ry += 28;
+  }
+  if (input.draft) {
+    parts.push(t(RIGHT, ry + 4, 16, 800, '#b91c1c', 'DRAFT - AWAITING OWNER APPROVAL', ' text-anchor="end" letter-spacing="1"'));
+    ry += 26;
+  }
+
+  let y = Math.max(ly, ry) + 10;
+  parts.push(`<rect x="${M}" y="${y}" width="${W}" height="5" fill="${BRAND}"/>`);
+  y += 24;
+
+  /* -- panels: report for / consignment / result ------------------------- */
+  const panelH = 168;
+  const pw = [Math.round(W * 0.37), Math.round(W * 0.35)];
+  pw.push(W - pw[0] - pw[1]);
+  const px = [M, M + pw[0], M + pw[0] + pw[1]];
+  pw.forEach((w, i) => parts.push(`<rect x="${px[i]}" y="${y}" width="${w}" height="${panelH}" fill="#ffffff" stroke="${HAIR}" stroke-width="1.5"/>`));
+  const head = (s: string, x: number) => parts.push(t(x, y + 34, 16, 800, BRAND, s.toUpperCase(), ' letter-spacing="2"'));
+  const ins = 20;
+
+  head('Report for', px[0] + ins);
+  const nameLines = wrap(input.partyName, 20, 2);
+  nameLines.forEach((l, i) => parts.push(t(px[0] + ins, y + 72 + i * 32, 25, 800, INK, l)));
+  if (input.partyPhone) parts.push(t(px[0] + ins, y + 72 + nameLines.length * 32 + 8, 18, 400, SUB, `Phone: ${input.partyPhone}`));
+
+  head('Consignment', px[1] + ins);
+  const kv: [string, string][] = [
+    ['Lorry', input.lorryNumber],
+    ['PO', input.poNumber ?? '-'],
+    ['Commodity', 'Black seed'],
+    ['Photos', String(photos.length)],
+  ];
+  kv.forEach(([k, v], i) => {
+    parts.push(t(px[1] + ins, y + 70 + i * 26, 18, 400, MUTED, k));
+    parts.push(t(px[1] + ins + 112, y + 70 + i * 26, 18, 700, INK, clip(v, 18)));
   });
-  // No photos at all: one neutral panel rather than an empty area.
-  const placeholders = photos.length === 0
-    ? [`<rect x="${AREA.x}" y="${AREA.y}" width="${AREA.w}" height="${AREA.h}" rx="6" fill="#e2e8f0"/>`]
-    : [];
 
-  const ratings = input.ratings.slice(0, 8);
-  // Ratings sit between the photo grid (ends y=860) and the bag strip (y=1160).
-  const rowH = Math.min(56, Math.floor(270 / Math.max(1, ratings.length)));
-  // Few ratings (3 by default): bigger rows, centred in the band.
-  const top = 880 + Math.floor((270 - rowH * ratings.length) / 2);
-  const ratingRows = ratings.map((r, i) => {
-    const y = top + i * rowH;
+  head('Result', px[2] + ins);
+  const grade = input.grade ?? '-';
+  const gColor = GRADE_COLOR[grade] ?? MUTED;
+  const cx = px[2] + ins + 48;
+  const cy = y + 104;
+  parts.push(`<circle cx="${cx}" cy="${cy}" r="46" fill="${gColor}"/>`);
+  parts.push(t(cx, cy + 18, 52, 800, '#ffffff', grade, ' text-anchor="middle"'));
+  parts.push(`<text x="${cx + 64}" y="${cy + 2}" font-family="${FONT}"><tspan font-size="44" font-weight="800" fill="${INK}">${input.score === null ? '-' : input.score}</tspan><tspan font-size="20" fill="${MUTED}"> / 100</tspan></text>`);
+  if (GRADE_WORD[grade]) parts.push(t(cx + 64, cy + 32, 20, 700, gColor, GRADE_WORD[grade]));
+  y += panelH + 46;
+
+  /* -- quality assessment table ------------------------------------------ */
+  parts.push(t(M, y, 25, 800, INK, 'Quality Assessment'));
+  y += 16;
+  const bandH = 46;
+  parts.push(`<rect x="${M}" y="${y}" width="${W}" height="${bandH}" fill="${BAND}"/>`);
+  const colBetter = M + 420;
+  const colBar = M + 640;
+  parts.push(t(M + 18, y + 30, 16, 800, '#ffffff', 'PARAMETER', ' letter-spacing="2"'));
+  parts.push(t(colBetter, y + 30, 16, 800, '#ffffff', 'BETTER WHEN', ' letter-spacing="2"'));
+  parts.push(t(colBar, y + 30, 16, 800, '#ffffff', 'READING', ' letter-spacing="2"'));
+  y += bandH;
+  const ratings = input.ratings.slice(0, 6);
+  const rowH = ratings.length <= 3 ? 56 : Math.floor(168 / Math.max(1, ratings.length));
+  ratings.forEach((r, i) => {
+    const ry2 = y + i * rowH;
+    if (i % 2 === 1) parts.push(`<rect x="${M}" y="${ry2}" width="${W}" height="${rowH}" fill="${ZEBRA}"/>`);
     const v = r.value;
     const hib = r.higherIsBetter !== false;
     // Bar length = the reading; colour = the QUALITY (so 10 % damage is short and green).
     const quality = v === null ? null : hib ? v : 100 - v;
-    const barW = 470;
-    const sub = rowH >= 48 ? `<text x="40" y="${y + 44}" font-family="${FONT}" font-size="15" font-weight="600" fill="#94a3b8">${hib ? 'higher is better' : 'lower is better'}</text>` : '';
-    return `<text x="40" y="${y + 22}" font-family="${FONT}" font-size="22" font-weight="600" fill="#1e293b">${escapeXml(clip(r.label, 26))}</text>${sub}
-      <rect x="430" y="${y + 4}" width="${barW}" height="22" rx="11" fill="#e2e8f0"/>
-      <rect x="430" y="${y + 4}" width="${Math.round((barW * (v ?? 0)) / 100)}" height="22" rx="11" fill="${ratingColor(quality)}"/>
-      <text x="1040" y="${y + 23}" text-anchor="end" font-family="${FONT}" font-size="22" font-weight="800" fill="#0f172a">${v === null ? '-' : `${v}%`}</text>`;
+    const mid = ry2 + rowH / 2;
+    const barW = 250;
+    parts.push(t(M + 18, mid + 8, 22, 700, INK, clip(r.label, 30)));
+    parts.push(t(colBetter, mid + 7, 19, 400, SUB, hib ? 'Higher' : 'Lower'));
+    parts.push(`<rect x="${colBar}" y="${mid - 9}" width="${barW}" height="18" rx="9" fill="${TRACK}"/>`);
+    if (v) parts.push(`<rect x="${colBar}" y="${mid - 9}" width="${Math.max(18, Math.round((barW * v) / 100))}" height="18" rx="9" fill="${ratingColor(quality)}"/>`);
+    parts.push(t(RIGHT - 16, mid + 8, 22, 800, ratingColor(quality), v === null ? '-' : `${v}%`, ' text-anchor="end"'));
   });
+  y += rowH * ratings.length;
+  parts.push(`<rect x="${M}" y="${y}" width="${W}" height="1.5" fill="${HAIR}"/>`);
+  y += 22;
 
-  const bagsY = 1160;
-  const stat = (x: number, label: string, value: string, color = '#0f172a') =>
-    `<text x="${x}" y="${bagsY + 32}" font-family="${FONT}" font-size="18" font-weight="700" fill="#64748b" letter-spacing="1">${label}</text>
-     <text x="${x}" y="${bagsY + 76}" font-family="${FONT}" font-size="38" font-weight="800" fill="${color}">${escapeXml(value)}</text>`;
-  const n = (v: number | null) => (v === null || v === undefined ? '-' : String(v));
+  /* -- bags / deduction --------------------------------------------------- */
+  const boxH = 108;
+  const gap = 18;
+  const bw = Math.floor((W - gap * 2) / 3);
+  const kg = input.deductionKg;
+  const amt = input.deductionAmount;
+  const hasSplit = kg !== undefined || amt !== undefined;
+  const stats: [string, string, string][] = [
+    ['BAGS WITH DAMAGE / HOLES', input.damagedBags === null ? '-' : String(input.damagedBags), (input.damagedBags ?? 0) > 0 ? '#b91c1c' : INK],
+    ['DEDUCTION (WEIGHT)', hasSplit ? (kg ? `${kg.toLocaleString('en-IN')} kg` : 'None') : clip(input.deductionLabel, 18), INK],
+    ['DEDUCTION (AMOUNT)', hasSplit ? (amt ? `Rs ${Math.round(amt).toLocaleString('en-IN')}` : 'None') : '-', INK],
+  ];
+  stats.forEach(([label, value, color], i) => {
+    const bx = M + i * (bw + gap);
+    parts.push(`<rect x="${bx}" y="${y}" width="${bw}" height="${boxH}" fill="#f9fafb" stroke="${HAIR}" stroke-width="1.5"/>`);
+    parts.push(t(bx + 20, y + 36, 15, 800, MUTED, label, ' letter-spacing="1.5"'));
+    parts.push(t(bx + 20, y + 86, 40, 800, color, value));
+  });
+  y += boxH + 28;
 
-  const svg = `<svg width="${CARD_W}" height="${CARD_H}" viewBox="0 0 ${CARD_W} ${CARD_H}" xmlns="http://www.w3.org/2000/svg">
-    <rect x="0" y="0" width="${CARD_W}" height="176" fill="#0f172a"/>
-    <text x="40" y="70" font-family="${FONT}" font-size="40" font-weight="800" fill="#ffffff">${escapeXml(clip(input.companyName, 30))}</text>
-    <text x="40" y="112" font-family="${FONT}" font-size="22" font-weight="700" fill="#fbbf24" letter-spacing="3">BLACK SEED QUALITY REPORT</text>
-    ${input.draft ? `<text x="40" y="150" font-family="${FONT}" font-size="18" font-weight="700" fill="#f87171" letter-spacing="2">DRAFT - AWAITING OWNER APPROVAL</text>` : ''}
-    <circle cx="960" cy="88" r="66" fill="${gradeColor}"/>
-    <text x="960" y="112" text-anchor="middle" font-family="${FONT}" font-size="72" font-weight="900" fill="#ffffff">${escapeXml(input.grade ?? '-')}</text>
-    <text x="840" y="${input.score === null ? 96 : 80}" text-anchor="end" font-family="${FONT}" font-size="18" font-weight="700" fill="#cbd5e1" letter-spacing="1">SCORE</text>
-    <text x="840" y="${input.score === null ? 96 : 120}" text-anchor="end" font-family="${FONT}" font-size="40" font-weight="800" fill="#ffffff">${input.score === null ? '' : `${input.score}/100`}</text>
+  /* -- photos -------------------------------------------------------------- */
+  parts.push(t(M, y + 4, 25, 800, INK, 'Photographic Evidence'));
+  const photoTop = y + 22;
+  const rects = photoRects(prepared.map((p) => p.aspect), photoTop);
+  const tiles = await Promise.all(prepared.map((p, i) => tile(p.data, rects[i])));
+  if (photos.length === 0) {
+    parts.push(`<rect x="${M}" y="${photoTop}" width="${W}" height="${PHOTO_BOTTOM - photoTop}" fill="#f3f4f6"/>`);
+    parts.push(t(CARD_W / 2, (photoTop + PHOTO_BOTTOM) / 2, 22, 600, MUTED, 'No photos uploaded', ' text-anchor="middle"'));
+  }
+  rects.forEach((r) => parts.push(`<rect x="${r.left}" y="${r.top}" width="${r.w}" height="${r.h}" fill="none" stroke="${HAIR}" stroke-width="1.5"/>`));
 
-    <rect x="0" y="176" width="${CARD_W}" height="108" fill="#f1f5f9"/>
-    <text x="40" y="214" font-family="${FONT}" font-size="18" font-weight="700" fill="#64748b" letter-spacing="1">PARTY</text>
-    <text x="40" y="250" font-family="${FONT}" font-size="28" font-weight="800" fill="#0f172a">${escapeXml(clip(input.partyName, 30))}</text>
-    <text x="560" y="214" font-family="${FONT}" font-size="18" font-weight="700" fill="#64748b" letter-spacing="1">LORRY · PO · DATE</text>
-    <text x="560" y="250" font-family="${FONT}" font-size="24" font-weight="800" fill="#0f172a">${escapeXml(clip(`${input.lorryNumber} · ${input.poNumber ?? '-'}`, 34))}</text>
-    <text x="560" y="276" font-family="${FONT}" font-size="18" font-weight="600" fill="#475569">${escapeXml(input.dateLabel)}</text>
+  /* -- footer ------------------------------------------------------------- */
+  parts.push(`<rect x="${M}" y="${CARD_H - 50}" width="${W}" height="1" fill="${HAIR}"/>`);
+  parts.push(t(M, CARD_H - 22, 16, 400, MUTED, 'Photos taken at unloading, each stamped with the lorry number and time. Unloading video sent separately.'));
 
-    ${placeholders.join('')}
-    ${tileLabels.join('')}
-
-    ${ratingRows.join('')}
-
-    <rect x="0" y="${bagsY}" width="${CARD_W}" height="120" fill="#f8fafc"/>
-    ${stat(40, 'BAGS WITH DAMAGE / HOLES', n(input.damagedBags), (input.damagedBags ?? 0) > 0 ? '#dc2626' : '#0f172a')}
-    ${stat(560, 'DEDUCTION', clip(input.deductionLabel, 22))}
-
-    <rect x="0" y="${CARD_H - 70}" width="${CARD_W}" height="70" fill="#0f172a"/>
-    <text x="40" y="${CARD_H - 28}" font-family="${FONT}" font-size="18" font-weight="600" fill="#cbd5e1">Photos and videos recorded at unloading. Timestamped on each photo.</text>
-  </svg>`;
+  const svg = `<svg width="${CARD_W}" height="${CARD_H}" viewBox="0 0 ${CARD_W} ${CARD_H}" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
 
   return sharp({ create: { width: CARD_W, height: CARD_H, channels: 3, background: '#ffffff' } })
-    .composite([...tiles, { input: Buffer.from(svg), left: 0, top: 0 }])
-    .jpeg({ quality: 80, mozjpeg: true })
+    .composite([
+      ...tiles,
+      ...(logo ? [{ input: logo.input, left: M, top: 36 }] : []),
+      { input: Buffer.from(svg), left: 0, top: 0 },
+    ])
+    .jpeg({ quality: 90, mozjpeg: true })
     .toBuffer();
 }
 

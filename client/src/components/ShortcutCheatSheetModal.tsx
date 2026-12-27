@@ -12,6 +12,7 @@ import { useShortcuts } from '@/lib/shortcuts/ShortcutContext';
 import { formatKeyDisplay } from '@/lib/shortcuts/shortcutStorage';
 import type { ShortcutCategory, ShortcutDefinition } from '@/lib/shortcuts/types';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 const CATEGORY_NAMES: Record<ShortcutCategory, string> = {
   actions: 'Quick Actions & System',
@@ -82,7 +83,7 @@ export default function ShortcutCheatSheetModal() {
             <div>
               <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
                 Keyboard Shortcuts Cheat Sheet
-                <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                   Quick Reference
                 </span>
               </h2>
@@ -106,12 +107,12 @@ export default function ShortcutCheatSheetModal() {
               <span>Customize in Settings</span>
               <ExternalLink className="h-3 w-3" />
             </Button>
-            <button
+            <Button aria-label="Close"
               onClick={() => setCheatSheetOpen(false)}
-              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              variant="ghost" size="icon-xs" className="text-muted-foreground"
             >
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -119,20 +120,20 @@ export default function ShortcutCheatSheetModal() {
         <div className="px-6 py-3 border-b border-border/60 bg-card">
           <div className="relative flex items-center">
             <Search className="h-4 w-4 text-muted-foreground absolute left-3" />
-            <input
+            <Input
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Search shortcuts by name, action or key..."
-              className="w-full pl-9 pr-4 py-2 text-xs rounded-xl bg-muted/40 border border-border/80 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-amber-500/50"
+              className="w-full pl-9 pr-4 text-xs bg-muted/40 border-border/80"
             />
             {filter && (
-              <button
+              <Button aria-label="Clear search"
                 onClick={() => setFilter('')}
-                className="absolute right-3 p-0.5 text-muted-foreground hover:text-foreground"
+                variant="ghost" size="icon-xs" className="text-muted-foreground absolute right-3"
               >
                 <X className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -144,10 +145,10 @@ export default function ShortcutCheatSheetModal() {
             .map(([category, list]) => (
               <div key={category} className="space-y-3">
                 <div className="flex items-center gap-2 pb-1 border-b border-border/50">
-                  <span className="text-[11.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     {CATEGORY_NAMES[category] || category}
                   </span>
-                  <span className="text-[10px] px-1.5 py-0.2 text-muted-foreground/80 rounded bg-muted">
+                  <span className="text-xs px-1.5 py-0.2 text-muted-foreground rounded bg-muted">
                     {list.length}
                   </span>
                 </div>
@@ -165,7 +166,7 @@ export default function ShortcutCheatSheetModal() {
                           <div className="text-xs font-medium text-foreground truncate">
                             {s.label}
                           </div>
-                          <div className="text-[10.5px] text-muted-foreground truncate">
+                          <div className="text-xs text-muted-foreground truncate">
                             {s.description}
                           </div>
                         </div>
@@ -174,11 +175,11 @@ export default function ShortcutCheatSheetModal() {
                           {parts.map((p, pIdx) => (
                             <span key={pIdx} className="flex items-center gap-1">
                               {pIdx > 0 && (
-                                <span className="text-[10px] text-muted-foreground/60 font-mono">
+                                <span className="text-xs text-muted-foreground font-mono">
                                   {isSequence ? 'then' : '+'}
                                 </span>
                               )}
-                              <kbd className="min-w-6 px-2 py-1 text-[11px] font-mono font-semibold text-center rounded-md border border-border/90 bg-muted/80 text-foreground shadow-2xs">
+                              <kbd className="min-w-6 px-2 py-1 text-xs font-mono font-semibold text-center rounded-md border border-border/90 bg-muted/80 text-foreground shadow-2xs">
                                 {p}
                               </kbd>
                             </span>

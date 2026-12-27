@@ -1,3 +1,4 @@
+import { rupees } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -21,7 +22,7 @@ export interface SupplierRow {
 }
 
 export const GRADE_CLS: Record<string, string> = {
-  A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-500 text-white', D: 'bg-red-600 text-white',
+  A: 'bg-emerald-600 text-white', B: 'bg-lime-500 text-white', C: 'bg-amber-600 text-white', D: 'bg-red-600 text-white',
 };
 
 const fmtDate = (s: string) => new Date(s).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -96,7 +97,7 @@ export default function QualitySuppliers() {
                 <TableCell>
                   <span className="flex gap-1">
                     {r.recentGrades.map((g, i) => (
-                      <span key={i} className={`flex h-5 w-5 items-center justify-center rounded text-[11px] font-bold ${GRADE_CLS[g] ?? 'bg-muted'}`}>{g}</span>
+                      <span key={i} className={`flex h-5 w-5 items-center justify-center rounded text-xs font-bold ${GRADE_CLS[g] ?? 'bg-muted'}`}>{g}</span>
                     ))}
                   </span>
                 </TableCell>
@@ -108,7 +109,7 @@ export default function QualitySuppliers() {
                   {r.deductionKg || r.deductionAmount ? (
                     <>
                       {r.deductionKg ? `${r.deductionKg.toLocaleString('en-IN')} kg` : ''}
-                      {r.deductionAmount ? <span className="block text-xs text-muted-foreground">₹{r.deductionAmount.toLocaleString('en-IN')}</span> : null}
+                      {r.deductionAmount ? <span className="block text-xs text-muted-foreground">{rupees(r.deductionAmount)}</span> : null}
                     </>
                   ) : '-'}
                 </TableCell>

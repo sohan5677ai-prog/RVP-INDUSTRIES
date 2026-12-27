@@ -826,8 +826,8 @@ model PurchaseOrder {
   @@index([partyId])
   @@index([poDate])
   @@index([status])
-  @@index([unfixedContractId])
   @@index([poGroupId])
+  @@index([unfixedContractId])
 }
 
 // Running per-series-per-financial-year counter backing PO numbering
@@ -3371,6 +3371,25 @@ model Gstr2bImport {
   @@index([financialYear])
 }
 
+/// What a 2B invoice with no ERP purchase behind it is (machinery, flight
+/// tickets, services...). Keyed by supplier GSTIN + bare invoice number, so the
+/// tag survives a re-download of 2B. BLOCKED = Sec 17(5) credit: taken out of
+/// the 3B claim and listed for table 4(B)(1). TRADE = a seed bill still to be
+/// entered as Stock In (stays on the to-do list).
+model Gstr2bTag {
+  id            String   @id @default(cuid())
+  supplierGstin String // normalized, uppercase
+  invoiceKey    String // Gstr2bReconciliationService.bareInvoiceNumber
+  category      String // CAPITAL_GOODS | EXPENSE | BLOCKED | TRADE
+  note          String?
+  taggedBy      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([supplierGstin, invoiceKey])
+  @@index([supplierGstin])
+}
+
 model Gstr2bEntry {
   id            String       @id @default(cuid())
   import        Gstr2bImport @relation(fields: [importId], references: [id], onDelete: Cascade)
@@ -4255,6 +4274,48 @@ model GstAlertLog {
   sentAt DateTime @default(now())
 }
 
+// ---------------------------------------------------------------------------
+// Inward E-Way Bills (lorry autofill at the kata)
+// Suppliers' EWBs raised on RVP's GSTIN, pulled from NIC the day after they
+// were generated (NIC refuses today's list - error 366). At the first weight
+// the operator types the lorry number and the party fills in from the EWB
+// whose vehicle matches. Re-fetchable cache: not part of the books.
+// ---------------------------------------------------------------------------
+model InwardEwayBill {
+  id              String    @id @default(cuid())
+  ewbNo           String    @unique
+  ewbDate         DateTime?
+  supplierGstin   String?
+  supplierName    String?
+  partyId         String? // Party matched by GSTIN at sync time
+  docNo           String?
+  docDate         String?
+  vehicleNumber   String? // normalised: A-Z0-9 only, latest Part-B vehicle
+  totalValue      Decimal?  @db.Decimal(14, 2)
+  quantityText    String? // e.g. "25000 KGS"
+  productName     String?
+  status          String? // ACT, CNL
+  validUpto       DateTime?
+  detailFetchedAt DateTime?
+  matchedTicketId String? // WeighbridgeTicket.id that used this EWB
+  matchedAt       DateTime?
+  raw             Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([vehicleNumber])
+  @@index([ewbDate])
+}
+
+// One row per EWB generation date already pulled from NIC.
+model InwardEwbSyncDay {
+  date         String   @id // YYYY-MM-DD (IST)
+  lastSyncedAt DateTime @default(now())
+  billCount    Int      @default(0)
+  lastError    String?
+}
+
+// ---------------------------------------------------------------------------
 // APMC primary permits (agrlmktg.ap.gov.in) for tamarind seed coming IN from
 // outside Andhra Pradesh: portal Purchase Order -> Primary Permit -> PDF.
 // The portal only answers Indian connections, so apmc-helper/ (a small program

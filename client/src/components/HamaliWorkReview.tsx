@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Check, ClipboardList, Loader2, RotateCcw, X } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
+import { promptDialog } from '@/lib/confirm';
 import { rupees, shortDate } from '@/lib/format';
 import type { ManualHamaliType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -274,12 +275,12 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
                       <TableCell className="text-right">
                         <Input className="ml-auto h-8 w-24 text-right tabular-nums" inputMode="numeric" value={drafts[e.id]?.qty ?? ''}
                           onChange={(ev) => setDraft(e.id, { qty: ev.target.value.replace(/[^\d]/g, '') })} />
-                        <div className="mt-0.5 text-[11px] text-muted-foreground">{isTransfer(e.type) ? `bags · ${(((Number(drafts[e.id]?.qty) || 0) * 50) / 1000).toFixed(2)} t` : 'bags'}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">{isTransfer(e.type) ? `bags · ${(((Number(drafts[e.id]?.qty) || 0) * 50) / 1000).toFixed(2)} t` : 'bags'}</div>
                       </TableCell>
                       <TableCell className="text-right">
                         <Input className="ml-auto h-8 w-20 text-right tabular-nums" inputMode="decimal" value={drafts[e.id]?.rate ?? ''}
                           placeholder="₹" onChange={(ev) => setRate(e, ev.target.value.replace(/[^\d.]/g, ''))} />
-                        <div className="mt-0.5 text-[11px] text-muted-foreground">{isTransfer(e.type) ? '₹/tonne' : '₹/bag'}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">{isTransfer(e.type) ? '₹/tonne' : '₹/bag'}</div>
                       </TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">{valid(e) ? rupees(amountOf(e)) : '-'}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">
@@ -288,7 +289,7 @@ function HamaliWorkReviewDialog({ open, onOpenChange }: { open: boolean; onOpenC
                           <Check className="h-4 w-4" />
                         </Button>
                         <Button size="sm" variant="outline" className="ml-1 h-8 text-rose-700" disabled={busy}
-                          onClick={() => { const r = window.prompt('Reason for rejecting (shown to the crew):', ''); if (r !== null) reject.mutate({ id: e.id, reason: r.trim() || null }); }}
+                          onClick={async () => { const r = await promptDialog({ title: 'Reject this entry?', label: 'Reason, shown to the crew (optional)', confirmLabel: 'Reject' }); if (r !== null) reject.mutate({ id: e.id, reason: r.trim() || null }); }}
                           title="Reject">
                           <X className="h-4 w-4" />
                         </Button>

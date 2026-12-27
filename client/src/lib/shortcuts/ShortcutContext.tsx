@@ -258,6 +258,11 @@ export function ShortcutProvider({ children }: { children: ReactNode }) {
           setCheatSheetOpen((prev) => !prev);
           break;
 
+        case 'close':
+          setCommandPaletteOpen(false);
+          setCheatSheetOpen(false);
+          break;
+
         case 'toggle-theme':
           setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
           break;
@@ -336,6 +341,8 @@ export function ShortcutProvider({ children }: { children: ReactNode }) {
           setCheatSheetOpen(false);
           return;
         }
+        // Not ours: leave it for whichever dialog, menu or field is open.
+        return;
       }
 
       // If user is typing inside an input and no Ctrl/Meta/Alt modifiers, do NOT intercept
@@ -473,7 +480,7 @@ export function ShortcutProvider({ children }: { children: ReactNode }) {
             <div className="text-xs font-medium text-foreground">
               {hudNotice.label}
             </div>
-            <kbd className="px-2 py-0.5 text-[10.5px] font-mono font-semibold rounded bg-muted text-muted-foreground border border-border shadow-xs">
+            <kbd className="px-2 py-0.5 text-xs font-mono font-semibold rounded bg-muted text-muted-foreground border border-border shadow-xs">
               {hudNotice.keys}
             </kbd>
           </div>

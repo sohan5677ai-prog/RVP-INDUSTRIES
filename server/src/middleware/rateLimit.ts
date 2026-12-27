@@ -73,6 +73,26 @@ export const passwordResetLimiter = rateLimit({
 });
 
 /**
+ * Limiter for signed-in requests that ask for the current password again
+ * (change password, switch off two-factor). Someone at an unlocked screen could
+ * otherwise guess it as fast as the general API limit allows.
+ *
+ * Keyed on the account, not the address, and only wrong guesses count: the
+ * handler sets `res.locals.wrongSecret`, so a new password refused for being
+ * too weak does not use up a try. Must sit after requireAuth.
+ */
+export const currentPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `user:${req.user?.userId ?? 'none'}`,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => !res.locals.wrongSecret,
+  message: { error: 'Too many wrong tries. Wait 15 minutes, then try again.' },
+});
+
+/**
  * Limiter for the public (unauthenticated) WhatsApp webhook. Fast2SMS is the
  * only expected caller, but the URL has no secret in it - each POST also
  * triggers a DB write and, for text-shaped payloads, a Gemini call, so an

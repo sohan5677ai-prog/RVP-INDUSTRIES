@@ -1,3 +1,4 @@
+import { usePageTitle } from '@/lib/usePageTitle';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
 import { suryaSignUrl, useSignatureArt } from '@/lib/signatureAssets';
 import { productDescription } from '@/lib/productNames';
+import { confirmDialog } from '@/lib/confirm';
 
 /* -------------------------------------------------------------------------- */
 /* Transport stationery configurations                                        */
@@ -110,6 +112,7 @@ function bagsFor(weightKg: number, kgPerBag: number): string {
 }
 
 export default function LorryReceiptView() {
+  usePageTitle('Lorry receipt');
   useSignatureArt();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -349,8 +352,8 @@ export default function LorryReceiptView() {
               size="sm"
               variant="destructive"
               disabled={deleteGc.isPending}
-              onClick={() => {
-                if (window.confirm(`Are you sure you want to delete GC Note #${dispatch.lrNumber}?`)) {
+              onClick={async () => {
+                if (await confirmDialog(`Are you sure you want to delete GC Note #${dispatch.lrNumber}?`)) {
                   deleteGc.mutate();
                 }
               }}
@@ -367,20 +370,20 @@ export default function LorryReceiptView() {
       {/* Form Bar */}
       <div className="lr-no-print grid grid-cols-2 gap-3 border-b bg-background px-4 py-3 sm:grid-cols-5 sm:items-end">
         <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-[#1a4a99]">G.C. No. (auto)</Label>
-          <Input value={gcNo} onChange={(e) => setGcNo(e.target.value)} placeholder={assignGc.isPending ? 'Assigning…' : 'e.g. 55'} className="h-8 border-[#1a4a99]/30 focus:border-[#1a4a99]" />
+          <Label htmlFor="lr-gc-no" className="text-xs font-semibold text-[#1a4a99]">G.C. No. (auto)</Label>
+          <Input id="lr-gc-no" value={gcNo} onChange={(e) => setGcNo(e.target.value)} placeholder={assignGc.isPending ? 'Assigning…' : 'e.g. 55'} className="h-8 border-[#1a4a99]/30 focus:border-[#1a4a99]" />
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-[#1a4a99]">GC Date</Label>
-          <Input type="date" value={lrDate} onChange={(e) => setLrDate(e.target.value)} className="h-8 border-[#1a4a99]/30 focus:border-[#1a4a99]" />
+          <Label htmlFor="lr-gc-date" className="text-xs font-semibold text-[#1a4a99]">GC Date</Label>
+          <Input id="lr-gc-date" type="date" value={lrDate} onChange={(e) => setLrDate(e.target.value)} className="h-8 border-[#1a4a99]/30 focus:border-[#1a4a99]" />
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-[#1a4a99]">Bags (auto)</Label>
-          <Input type="number" min="0" value={bags} onChange={(e) => setBags(e.target.value)} placeholder="e.g. 600" className="h-8 border-[#1a4a99]/30 focus:border-[#1a4a99]" />
+          <Label htmlFor="lr-bags" className="text-xs font-semibold text-[#1a4a99]">Bags (auto)</Label>
+          <Input id="lr-bags" type="number" min="0" value={bags} onChange={(e) => setBags(e.target.value)} placeholder="e.g. 600" className="h-8 border-[#1a4a99]/30 focus:border-[#1a4a99]" />
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-[#1a4a99]">Each Bag (Kgs)</Label>
-          <Input type="number" min="0" value={kgPerBag} onChange={(e) => onKgPerBagChange(e.target.value)} placeholder="e.g. 50" className="h-8 border-[#1a4a99]/30 focus:border-[#1a4a99]" />
+          <Label htmlFor="lr-kg-per-bag" className="text-xs font-semibold text-[#1a4a99]">Each Bag (Kgs)</Label>
+          <Input id="lr-kg-per-bag" type="number" min="0" value={kgPerBag} onChange={(e) => onKgPerBagChange(e.target.value)} placeholder="e.g. 50" className="h-8 border-[#1a4a99]/30 focus:border-[#1a4a99]" />
         </div>
         <Button size="sm" variant="outline" className="h-8 border-[#1a4a99] text-[#1a4a99] hover:bg-[#1a4a99]/5" disabled={save.isPending} onClick={() => save.mutate()}>
           {save.isPending ? 'Saving…' : 'Save Details'}

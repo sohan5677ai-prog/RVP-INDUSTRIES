@@ -537,6 +537,13 @@ export interface DispatchContext {
 export const ACTIVE_DISPATCH_DAYS = 14;
 
 /**
+ * GPS is for sale lorries only (owner's decision, 11 Dec 2026). While this is
+ * false, lorries booked against a purchase order are not stored, not shown on
+ * the arrivals board and raise no approach alerts. Set true to bring it back.
+ */
+export const TRACK_PURCHASE_LORRIES: boolean = false;
+
+/**
  * Dispatches still in DISPATCHED, keyed by normalised plate.
  *
  * A plate can in principle carry two open dispatches (a part load, or a stale

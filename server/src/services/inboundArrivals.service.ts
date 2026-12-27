@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { FACTORY, resolvePlace, kmBetween, ROAD_FACTOR, AVG_LORRY_KMPH } from '../lib/gpsPlaces.js';
-import { normaliseVehicleNumber, deriveState, type TrackedState } from '../controllers/gps.controller.js';
+import { normaliseVehicleNumber, deriveState, TRACK_PURCHASE_LORRIES, type TrackedState } from '../controllers/gps.controller.js';
 import { istCalendar } from '../lib/istDate.js';
 
 /**
@@ -247,6 +247,7 @@ export const POSITION_MAX_AGE_MINUTES = 12 * 60;
  * is the one that would be forgotten.
  */
 async function liveBookings(): Promise<BookingRow[]> {
+  if (!TRACK_PURCHASE_LORRIES) return [];
   return prisma.transportConfirmation.findMany({
     where: {
       direction: 'INBOUND',

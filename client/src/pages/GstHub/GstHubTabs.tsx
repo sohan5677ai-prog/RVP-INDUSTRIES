@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import Gstr2bReconciliation from '@/pages/Reports/Gstr2bReconciliation';
+import { Gstr2bTagPicker } from '@/components/gst/Gstr2bTagPicker';
 import {
   FLAG_LABEL,
   STATUS_LABEL,
@@ -463,7 +464,7 @@ type Supplier = {
 const GRADE_TONE: Record<string, string> = {
   A: 'bg-emerald-600 text-white',
   B: 'bg-sky-600 text-white',
-  C: 'bg-orange-500 text-white',
+  C: 'bg-orange-600 text-white',
   D: 'bg-rose-600 text-white',
 };
 
@@ -669,6 +670,11 @@ export function MismatchTab() {
       </div>
       <div className="space-y-2">
         <h3 className="font-semibold">In your 2B, not in the ERP ({data?.unbooked.length ?? 0})</h3>
+        <p className="text-sm text-muted-foreground">
+          Machinery, flight tickets, CA fees and other non-seed bills land here: 3B already claims them from 2B. Tag each one so it stops
+          reading as a missing purchase. <b>Blocked 17(5)</b> (food, cabs, cars, gifts, building works) is taken out of the 3B credit and listed
+          for table 4(B)(1).
+        </p>
         {(data?.unbooked.length ?? 0) === 0 ? (
           <Empty>Every 2B invoice matches a purchase in the ERP.</Empty>
         ) : (
@@ -681,6 +687,7 @@ export function MismatchTab() {
                   <TableHead>Invoice</TableHead>
                   <TableHead className="text-right">Taxable</TableHead>
                   <TableHead className="text-right">GST</TableHead>
+                  <TableHead>What is it?</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -694,6 +701,9 @@ export function MismatchTab() {
                     <TableCell>{u.invoiceNumber} · {shortDate(u.invoiceDate)}</TableCell>
                     <TableCell className="text-right whitespace-nowrap">{rupees(u.taxable)}</TableCell>
                     <TableCell className="text-right whitespace-nowrap font-semibold">{rupees(u.gst)}</TableCell>
+                    <TableCell>
+                      <Gstr2bTagPicker supplierGstin={u.gstin} invoiceNumber={u.invoiceNumber} tag={u.tag} />
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

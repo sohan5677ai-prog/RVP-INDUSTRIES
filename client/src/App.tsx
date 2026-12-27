@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import Layout from '@/components/Layout';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import SubscriptionBoundary from '@/components/SubscriptionBoundary';
 import MaintenanceBoundary from '@/components/MaintenanceBoundary';
@@ -9,7 +8,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { registerPreload } from '@/lib/preload';
 import { ShortcutProvider } from '@/lib/shortcuts/ShortcutContext';
 import { ScaleProvider } from '@/lib/scaleContext';
-import { BrandMark } from '@/components/BrandLogo';
+import { LoadingScreen } from '@/components/LoadingScreen';
 
 function lazyWithPreload(paths: string | string[], importFn: () => Promise<any>) {
   const safeImportFn = async () => {
@@ -46,6 +45,8 @@ function lazyWithPreload(paths: string | string[], importFn: () => Promise<any>)
   return lazy(safeImportFn);
 }
 
+// The menu, search and reminders around every page; the sign-in screen skips it.
+const Layout = lazyWithPreload('layout', () => import('@/components/Layout'));
 const Login = lazyWithPreload('/login', () => import('@/pages/Login'));
 const KataCabin = lazyWithPreload('/kata-cabin', () => import('@/pages/KataCabin'));
 const QualityInspect = lazy(() => import('@/pages/QualityInspect'));
@@ -143,29 +144,13 @@ const Users = lazyWithPreload('/users', () => import('@/pages/Users'));
 const AuditTrail = lazyWithPreload('/audit-trail', () => import('@/pages/AuditTrail'));
 const Security = lazyWithPreload('/security', () => import('@/pages/Security'));
 
-function Fallback() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-[#1b1510] text-[#c8bba6]">
-      <div className="flex flex-col items-center space-y-5">
-        <BrandMark className="h-12 w-12 animate-pulse" />
-        <div className="flex flex-col items-center space-y-2.5">
-          <p className="text-xs uppercase tracking-[0.2em] text-[#c8bba6]/60">RVP Industries</p>
-          <div className="h-[3px] w-28 overflow-hidden rounded-full bg-[#c8bba6]/10">
-            <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-transparent via-amber-400 to-transparent animate-[sweep_1.4s_ease-in-out_infinite]" />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
         <ShortcutProvider>
           <ScaleProvider>
-            <Suspense fallback={<Fallback />}>
+            <Suspense fallback={<LoadingScreen />}>
               <Routes>
                 <Route path="/login" element={<Login />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />

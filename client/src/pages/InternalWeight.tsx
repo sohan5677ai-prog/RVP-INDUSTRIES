@@ -231,8 +231,8 @@ export default function InternalWeight() {
           />
         </div>
         <div className="flex items-center gap-2">
-          <label className="text-xs font-medium text-muted-foreground">From</label>
-          <Input
+          <label htmlFor="internal-weight-from" className="text-xs font-medium text-muted-foreground">From</label>
+          <Input id="internal-weight-from"
             type="date"
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
@@ -240,8 +240,8 @@ export default function InternalWeight() {
           />
         </div>
         <div className="flex items-center gap-2">
-          <label className="text-xs font-medium text-muted-foreground">To</label>
-          <Input
+          <label htmlFor="internal-weight-to" className="text-xs font-medium text-muted-foreground">To</label>
+          <Input id="internal-weight-to"
             type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
@@ -313,7 +313,7 @@ export default function InternalWeight() {
                             size="sm"
                             onCapture={(_val, formatted) => setEditValue(formatted)}
                           />
-                          <Button
+                          <Button aria-label="Save"
                             size="xs"
                             variant="ghost"
                             onClick={() => saveEdit(r.dispatchId)}
@@ -322,7 +322,7 @@ export default function InternalWeight() {
                           >
                             <Check className="h-3.5 w-3.5" />
                           </Button>
-                          <Button
+                          <Button aria-label="Cancel"
                             size="xs"
                             variant="ghost"
                             onClick={cancelEdit}
@@ -336,21 +336,21 @@ export default function InternalWeight() {
                           <span className="font-mono text-sm tabular-nums">
                             {r.internalWeightKg != null ? toTonnes(r.internalWeightKg).toFixed(2) : '-'}
                           </span>
-                          <button
+                          <Button
                             type="button"
                             onClick={() => startEdit(r)}
                             title="Edit internal weight"
-                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+                            variant="ghost" size="icon-xs" className="text-muted-foreground opacity-0 group-hover:opacity-100"
                           >
                             <Pencil className="h-3.5 w-3.5" />
-                          </button>
+                          </Button>
                         </div>
                       )}
                     </TableCell>
 
                     <TableCell className="text-right font-mono text-sm tabular-nums">
                       {r.buyerKataKg != null ? toTonnes(r.buyerKataKg).toFixed(2) : (
-                        <span className="text-muted-foreground/60">-</span>
+                        <span className="text-muted-foreground">-</span>
                       )}
                     </TableCell>
                     {(() => {
@@ -360,7 +360,7 @@ export default function InternalWeight() {
                           'text-right font-mono text-sm tabular-nums',
                           diff.tone === 'green' && 'text-emerald-600 dark:text-emerald-400 font-semibold',
                           diff.tone === 'red' && 'text-rose-600 dark:text-rose-400 font-semibold',
-                          diff.tone === 'empty' && 'text-muted-foreground/60',
+                          diff.tone === 'empty' && 'text-muted-foreground',
                         )}>
                           {diff.text}
                         </TableCell>
@@ -370,7 +370,7 @@ export default function InternalWeight() {
                       {r.driverPhone ? (
                         <span className="font-mono">{r.driverPhone}</span>
                       ) : (
-                        <span className="text-muted-foreground/60">-</span>
+                        <span className="text-muted-foreground">-</span>
                       )}
                     </TableCell>
                     <TableCell className="text-center">
@@ -388,7 +388,7 @@ export default function InternalWeight() {
                           <Phone className="h-4 w-4" />
                         </a>
                       ) : (
-                        <span className="text-muted-foreground/40">-</span>
+                        <span className="text-muted-foreground">-</span>
                       )}
                     </TableCell>
                   </TableRow>

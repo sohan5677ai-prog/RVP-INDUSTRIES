@@ -30,6 +30,7 @@ import { ExportButtons } from '@/components/ExportButtons';
 import type { ExportColumn } from '@/lib/export';
 import type { CompanyProfile } from '@/lib/types';
 import { useWeighbridgeMatch } from '@/lib/useWeighbridgeMatch';
+import { confirmDialog } from '@/lib/confirm';
 
 type PurchaseRow = Purchase & {
   stockIn?: StockIn & { purchaseOrder?: { party?: { name: string }; poNumber?: string; pricePerKg?: string; priceType?: 'BASE' | 'DELIVERY' } };
@@ -136,17 +137,17 @@ function PurchaseFormDialog({
         <div className="space-y-4 overflow-y-auto flex-1 min-h-0 pr-1">
             {editing ? (
             <div className="space-y-2">
-              <Label>Stock-in</Label>
-              <Input
+              <Label htmlFor="purchases-stock-in">Stock-in</Label>
+              <Input id="purchases-stock-in"
                 disabled
                 value={`${editing.stockIn?.purchaseOrder?.poNumber} · ${editing.stockIn?.purchaseOrder?.party?.name} - Inv ${editing.stockIn?.invoiceNumber}`}
               />
             </div>
           ) : (
             <div className="space-y-2">
-              <Label>Stock-in (awaiting purchase record)</Label>
+              <Label htmlFor="purchases-stock-in-awaiting-purchase-r">Stock-in (awaiting purchase record)</Label>
               <Select value={stockInId} onValueChange={setStockInId}>
-                  <SelectTrigger className="w-full min-w-0 overflow-hidden [&>span]:truncate [&>span]:block [&>span]:flex-1"><SelectValue placeholder="Select a stock-in" /></SelectTrigger>
+                  <SelectTrigger id="purchases-stock-in-awaiting-purchase-r" className="w-full min-w-0 overflow-hidden [&>span]:truncate [&>span]:block [&>span]:flex-1"><SelectValue placeholder="Select a stock-in" /></SelectTrigger>
                 <SelectContent className="max-w-[90vw] sm:max-w-md">
                   {available.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
@@ -167,9 +168,9 @@ function PurchaseFormDialog({
             <div className="space-y-2">
               <Label htmlFor="rvpSecond">RVP second weight / tare (kg)</Label>
               <Input id="rvpSecond" type="number" value={rvpSecondWeight} onChange={(e) => setRvpSecondWeight(e.target.value)} placeholder="e.g. 9500" required />
-              {isMatchingKata && <p className="text-[11px] text-muted-foreground">Checking the ticket register…</p>}
+              {isMatchingKata && <p className="text-xs text-muted-foreground">Checking the ticket register…</p>}
               {linkedKataTicket?.secondWeightKg && (
-                <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                   Empty weight auto-filled from Kata ticket #{linkedKataTicket.ticketNo}
                 </p>
               )}
@@ -342,7 +343,7 @@ export default function Purchases() {
         }
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 stagger">
+      <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4 stagger">
         <StatCard label="Unloaded" value={register?.summary.count ?? 0} icon={PackageCheck} tone="taupe" hint="purchase records" />
         <StatCard label="Waiting" value={available.length} icon={Scale} tone="amber" hint="stock-ins to record" />
         <StatCard label="Net weight" value={`${toTonnes(totalNet).toFixed(2)} MT`} icon={Weight} tone="forest" hint="across purchases" />
@@ -419,7 +420,7 @@ export default function Purchases() {
                   <TableCell className="text-right tabular-nums">
                     {p.stockIn?.purchaseOrder?.pricePerKg ? rupees(p.stockIn.purchaseOrder.pricePerKg) : '-'}
                     {p.stockIn?.purchaseOrder?.priceType && (
-                      <span className="block text-[10px] text-muted-foreground">{p.stockIn.purchaseOrder.priceType === 'BASE' ? 'Base' : 'Delivery'}</span>
+                      <span className="block text-xs text-muted-foreground">{p.stockIn.purchaseOrder.priceType === 'BASE' ? 'Base' : 'Delivery'}</span>
                     )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums font-medium">{kg(p.netWeightKg)}</TableCell>
@@ -427,15 +428,15 @@ export default function Purchases() {
                   <TableCell className="text-right tabular-nums">{rupees(p.kataFee)}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
-                      <Button variant="ghost" size="icon-sm" onClick={() => openEdit(p)}>
+                      <Button aria-label="Edit" variant="ghost" size="icon-sm" onClick={() => openEdit(p)}>
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      <Button
+                      <Button aria-label="Delete"
                         variant="ghost"
                         size="icon-sm"
                         className="hover:bg-destructive/10 hover:text-destructive"
-                        onClick={() => {
-                          if (confirm(`Delete this purchase record?${p.verification ? ' Its weight verification will be removed too.' : ''} This will release the Stock-In for re-purchase.`)) {
+                        onClick={async () => {
+                          if (await confirmDialog(`Delete this purchase record?${p.verification ? ' Its weight verification will be removed too.' : ''} This will release the Stock-In for re-purchase.`)) {
                             deleteMutation.mutate(p.id);
                           }
                         }}

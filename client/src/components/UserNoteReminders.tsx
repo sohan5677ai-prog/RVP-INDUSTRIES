@@ -89,13 +89,13 @@ export default function UserNoteReminders() {
     >
       <div className="flex items-center justify-between pb-1">
         <span className="text-xs text-muted-foreground">Actionable notes scheduled for today</span>
-        <button
+        <Button
           type="button"
           onClick={goToNotes}
-          className="text-xs text-primary hover:underline inline-flex items-center gap-1"
+          variant="link" size="inline" className="text-xs"
         >
           View all notes <ArrowRight className="h-3 w-3" />
-        </button>
+        </Button>
       </div>
 
       {pending.map((n) => {
@@ -116,13 +116,13 @@ export default function UserNoteReminders() {
                   <span className="font-semibold text-xs text-muted-foreground uppercase">{n.category}</span>
                 )}
                 <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 uppercase">
+                  <Badge variant="outline" className="text-xs px-1.5 py-0 uppercase">
                     {n.priority}
                   </Badge>
                   {n.reminderDate && (
                     <Badge
                       variant={d <= 0 ? 'destructive' : 'secondary'}
-                      className="text-[10px] px-1.5 py-0 flex items-center gap-1"
+                      className="text-xs px-1.5 py-0 flex items-center gap-1"
                     >
                       <Calendar className="h-2.5 w-2.5" />
                       {shortDate(n.reminderDate)} ({whenText})
@@ -136,8 +136,8 @@ export default function UserNoteReminders() {
               {n.content}
             </p>
 
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 truncate">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <div className="text-xs text-muted-foreground flex items-center gap-1.5 truncate">
                 <span>By {n.userName}</span>
                 {n.pageLabel && (
                   <>

@@ -1,13 +1,15 @@
+import { activateOnKey } from '@/lib/a11y';
 import { useState, useMemo } from 'react';
+import { PageHeader } from '@/components/PageHeader';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { Party, Purchase, Payment } from '@/lib/types';
 import { rupees, shortDate, toTonnes } from '@/lib/format';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FieldCaption, Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { Wallet, Loader2, ChevronRight, Receipt } from 'lucide-react';
+import { CalendarClock, Wallet, Loader2, ChevronRight, Receipt } from 'lucide-react';
 import { PaginationBar } from '@/components/ui/pagination-bar';
 import { usePagedRows } from '@/lib/usePagedRows';
 import { ExportButtons } from '@/components/ExportButtons';
@@ -318,10 +320,11 @@ export default function PaymentPlannerPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Payment Planner</h1>
-        <p className="text-muted-foreground font-medium">Plan supplier payments against your available bank balance. Nothing here is recorded - it is a what-if worksheet.</p>
-      </div>
+      <PageHeader
+        icon={CalendarClock}
+        title="Payment Planner"
+        description="Plan supplier payments against your available bank balance. Nothing here is recorded - it is a what-if worksheet."
+      />
 
       {isLoading ? (
         <div className="flex items-center justify-center h-48">
@@ -349,25 +352,25 @@ export default function PaymentPlannerPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Total Outstanding Dues</Label>
+                  <FieldCaption className="text-xs">Total Outstanding Dues</FieldCaption>
                   <div className="h-10 flex items-center rounded-md border bg-muted/40 px-3 font-bold text-rose-600 dark:text-rose-400">
                     {rupees(totalOutstanding)}
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Total Planned Payment</Label>
+                  <FieldCaption className="text-xs">Total Planned Payment</FieldCaption>
                   <div className="h-10 flex items-center rounded-md border bg-muted/40 px-3 font-bold">
                     {rupees(totalPlanned)}
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Balance After Payment</Label>
+                  <FieldCaption className="text-xs">Balance After Payment</FieldCaption>
                   <div className={`h-10 flex items-center rounded-md border px-3 font-bold ${bankAfter < 0 ? 'text-rose-600 dark:text-rose-400 bg-rose-500/10' : 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'}`}>
                     {rupees(bankAfter)}
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Dues After Payment</Label>
+                  <FieldCaption className="text-xs">Dues After Payment</FieldCaption>
                   <div className="h-10 flex items-center rounded-md border bg-muted/40 px-3 font-bold">
                     {rupees(Math.max(0, duesAfter))}
                   </div>
@@ -413,7 +416,7 @@ export default function PaymentPlannerPage() {
                   return (
                     <div key={group.partyId}>
                       <div
-                        onClick={() => toggleParty(group.partyId)}
+                        role="button" tabIndex={0} onKeyDown={activateOnKey} onClick={() => toggleParty(group.partyId)}
                         className={cn('w-full flex items-center justify-between gap-4 px-5 py-4 transition-colors cursor-pointer', isExpanded ? 'bg-accent/40' : 'hover:bg-accent/30')}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -428,8 +431,8 @@ export default function PaymentPlannerPage() {
                         </div>
                         <div className="flex items-center gap-4 shrink-0" onClick={(e) => e.stopPropagation()}>
                           <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground block text-right">Amount to Pay (₹)</Label>
-                            <Input
+                            <Label htmlFor={`payment-planner-amount-to-pay-${group.partyId}`} className="text-xs text-muted-foreground block text-right">Amount to Pay (₹)</Label>
+                            <Input id={`payment-planner-amount-to-pay-${group.partyId}`}
                               type="number"
                               step="0.01"
                               min="0"
@@ -492,8 +495,8 @@ export default function PaymentPlannerPage() {
                                   }
                                   actions={
                                     <div className="space-y-1" onClick={(e) => e.stopPropagation()}>
-                                      <Label className="text-[10px] uppercase tracking-wider text-muted-foreground block text-right">Amount to pay</Label>
-                                      <Input
+                                      <Label htmlFor={`payment-planner-amount-to-pay-2-${group.partyId}-${bill.id}`} className="text-xs uppercase tracking-wider text-muted-foreground block text-right">Amount to pay</Label>
+                                      <Input id={`payment-planner-amount-to-pay-2-${group.partyId}-${bill.id}`}
                                         type="number"
                                         step="0.01"
                                         min="0"

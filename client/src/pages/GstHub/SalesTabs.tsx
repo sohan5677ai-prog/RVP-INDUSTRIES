@@ -19,6 +19,7 @@ import {
   type SaleFlag,
   type SalesResp,
 } from './types';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /** GST Hub shows whole rupees: paise add noise to tax figures read at a glance. */
 const rupees = (v: number | string) => rupeesRaw(Math.round(Number(v) || 0));
@@ -101,18 +102,18 @@ export function SalesCheckTab({ sessionActive, goSettings }: { sessionActive: bo
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
           <label htmlFor="gstr1-period" className="text-sm font-medium">Month</label>
-          <select id="gstr1-period" value={p} onChange={(e) => setPeriod(e.target.value)} className="block h-9 rounded-md border bg-background px-3 text-sm">
+          <NativeSelect id="gstr1-period" value={p} onChange={(e) => setPeriod(e.target.value)} className="block h-9">
             {data.periods.map((r) => (
               <option key={r.period} value={r.period}>{periodLabel(r.period)} ({r.docs})</option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <Button onClick={() => pull.mutate()} disabled={pull.isPending || !sessionActive}>
           <RefreshCw className={`h-4 w-4 ${pull.isPending ? 'animate-spin' : ''}`} /> Download GSTR-1
         </Button>
         {!sessionActive && (
           <span className="text-sm text-muted-foreground">
-            Log in to the GST portal first in <button className="text-primary hover:underline" onClick={goSettings}>Login & Settings</button>.
+            Log in to the GST portal first in <Button variant="link" size="inline" onClick={goSettings}>Login & Settings</Button>.
           </span>
         )}
       </div>
@@ -337,7 +338,7 @@ type Buyer = {
 const GRADE_TONE: Record<string, string> = {
   A: 'bg-emerald-600 text-white',
   B: 'bg-sky-600 text-white',
-  C: 'bg-orange-500 text-white',
+  C: 'bg-orange-600 text-white',
   D: 'bg-rose-600 text-white',
 };
 

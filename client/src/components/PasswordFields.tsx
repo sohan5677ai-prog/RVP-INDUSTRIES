@@ -81,7 +81,7 @@ export function PasswordFields({
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-new`} className="text-zinc-300 ml-1">New password</Label>
+        <Label htmlFor={`${idPrefix}-new`} className="ml-1">New password</Label>
         <div className="relative">
           <Input
             id={`${idPrefix}-new`}
@@ -90,13 +90,13 @@ export function PasswordFields({
             value={password}
             onChange={(e) => onPasswordChange(e.target.value)}
             required
-            className="login-field h-12 pr-10 !bg-zinc-950/70 border-white/10 !text-white rounded-xl"
+            className="login-field h-12 pr-10"
           />
           <button
             type="button"
             onClick={() => setShow(!show)}
             aria-label={show ? 'Hide password' : 'Show password'}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
           >
             {show ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
           </button>
@@ -104,7 +104,7 @@ export function PasswordFields({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-confirm`} className="text-zinc-300 ml-1">Confirm new password</Label>
+        <Label htmlFor={`${idPrefix}-confirm`} className="ml-1">Confirm new password</Label>
         <Input
           id={`${idPrefix}-confirm`}
           type={show ? 'text' : 'password'}
@@ -112,25 +112,25 @@ export function PasswordFields({
           value={confirm}
           onChange={(e) => onConfirmChange(e.target.value)}
           required
-          className="login-field h-12 !bg-zinc-950/70 border-white/10 !text-white rounded-xl"
+          className="login-field h-12"
         />
-        {mismatch && <p className="text-xs text-rose-400 ml-1">The two passwords do not match.</p>}
+        {mismatch && <p className="text-xs text-destructive ml-1">The two passwords do not match.</p>}
       </div>
 
       <ul className="space-y-1.5 text-xs">
         {rules.map((r) => (
           <li key={r.label} className="flex items-center gap-2">
             {r.ok ? (
-              <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+              <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
             ) : (
-              <X className="h-3.5 w-3.5 text-zinc-600 shrink-0" />
+              <X className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             )}
-            <span className={r.ok ? 'text-zinc-400' : 'text-zinc-500'}>{r.label}</span>
+            <span className={r.ok ? 'text-muted-foreground' : 'text-muted-foreground'}>{r.label}</span>
           </li>
         ))}
       </ul>
 
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-muted-foreground">
         A few unrelated words make a better password than a short one with symbols in it.
       </p>
     </div>

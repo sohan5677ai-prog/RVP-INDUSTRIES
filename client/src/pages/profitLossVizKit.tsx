@@ -8,6 +8,7 @@ import { BarChart3, Table2 } from 'lucide-react';
 import { ChartCard } from '@/components/ChartCard';
 import { rupees, rupeesShort } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 
 // ── Tokens ──────────────────────────────────────────────────────────────────
 
@@ -40,7 +41,7 @@ export const signedRupees = (v: number) => (v < 0 ? `(${rupeesShort(Math.abs(v))
 export const pct = (v: number | null | undefined) => (v == null ? '-' : `${v.toFixed(1)}%`);
 
 export const axisProps = {
-  tick: { fill: 'var(--muted)', fontSize: 11 },
+  tick: { fill: 'var(--muted)', fontSize: 12 },
   axisLine: { stroke: 'var(--axis)' },
   tickLine: false,
 } as const;
@@ -69,7 +70,7 @@ export function TipBox({ title, rows }: { title: React.ReactNode; rows: TipRow[]
 /** Legend row: swatch (line key or dot) + text in ink, never series colour. */
 export function Legend({ items }: { items: { label: string; color: string; kind?: 'line' | 'dot' | 'bar'; dashed?: boolean }[] }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pt-1 text-[11px] text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pt-1 text-xs text-muted-foreground">
       {items.map((i) => (
         <span key={i.label} className="inline-flex items-center gap-1.5">
           {i.kind === 'line' ? (
@@ -89,7 +90,7 @@ export function ViewToggle({ table, onChange }: { table: boolean; onChange: (t: 
     <button
       type="button"
       onClick={() => onChange(!table)}
-      className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+      className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
       aria-pressed={table}
     >
       {table ? <BarChart3 className="h-3 w-3" /> : <Table2 className="h-3 w-3" />}
@@ -101,16 +102,16 @@ export function ViewToggle({ table, onChange }: { table: boolean; onChange: (t: 
 export function DataTable({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
   return (
     <div className="max-h-[300px] overflow-auto px-3">
-      <table className="w-full text-xs">
-        <thead className="sticky top-0 bg-card">
-          <tr>{head.map((h, i) => <th key={h} className={cn('py-1.5 font-semibold text-muted-foreground', i ? 'text-right' : 'text-left')}>{h}</th>)}</tr>
-        </thead>
-        <tbody className="divide-y divide-border/60">
+      <Table className="w-full text-xs">
+        <TableHeader className="sticky top-0 bg-card">
+          <TableRow>{head.map((h, i) => <TableHead key={h} className={cn('py-1.5 font-semibold text-muted-foreground', i ? 'text-right' : 'text-left')}>{h}</TableHead>)}</TableRow>
+        </TableHeader>
+        <TableBody className="divide-y divide-border/60">
           {rows.map((r, ri) => (
-            <tr key={ri}>{r.map((c, ci) => <td key={ci} className={cn('py-1.5', ci ? 'text-right font-mono tabular-nums' : 'text-foreground')}>{c}</td>)}</tr>
+            <TableRow key={ri}>{r.map((c, ci) => <TableCell key={ci} className={cn('py-1.5', ci ? 'text-right font-mono tabular-nums' : 'text-foreground')}>{c}</TableCell>)}</TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }

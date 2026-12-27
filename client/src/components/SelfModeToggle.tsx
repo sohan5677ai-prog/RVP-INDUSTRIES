@@ -64,7 +64,7 @@ export default function SelfModeToggle() {
           : 'Self mode is OFF - WhatsApp goes to real parties. Click to turn ON (only the owner receives messages).'
       }
       className={cn(
-        'flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-semibold transition-all shadow-sm',
+        'flex items-center gap-1.5 sm:gap-2 h-9 px-2 sm:px-3 rounded-lg border text-xs font-semibold transition-all shadow-sm',
         on
           ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/25'
           : 'bg-card/60 border-border text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -78,7 +78,7 @@ export default function SelfModeToggle() {
       <span className="hidden lg:inline">Self mode</span>
       <span
         className={cn(
-          'inline-flex items-center justify-center text-[9px] font-bold px-1.5 py-0.5 rounded',
+          'inline-flex items-center justify-center text-xs font-bold px-1.5 py-0.5 rounded',
           on ? 'bg-indigo-500/25 text-indigo-700 dark:text-indigo-200' : 'bg-muted text-muted-foreground'
         )}
       >

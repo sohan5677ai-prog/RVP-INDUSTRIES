@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Percent, Plus, Loader2, Trash2, Landmark, Pencil } from 'lucide-react';
@@ -198,10 +198,10 @@ function PrincipalPanel() {
                 <TableCell className="text-muted-foreground">{r.note ?? '-'}</TableCell>
                 <TableCell className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => openEdit(r)}>
+                    <Button aria-label="Edit" size="icon" variant="ghost" onClick={() => openEdit(r)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="ghost" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
+                    <Button aria-label="Delete" size="icon" variant="ghost" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
@@ -218,16 +218,16 @@ function PrincipalPanel() {
           <DialogHeader><DialogTitle>{editingId ? 'Edit' : 'Record'} principal payment</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1">
-              <Label>Date</Label>
-              <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
+              <Label htmlFor="interest-date">Date</Label>
+              <Input id="interest-date" type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Amount (₹)</Label>
-              <Input type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="e.g. 100000" />
+              <Label htmlFor="interest-amount">Amount (₹)</Label>
+              <Input id="interest-amount" type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="e.g. 100000" />
             </div>
             <div className="space-y-1">
-              <Label>Note (optional)</Label>
-              <Input value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="e.g. May EMI principal" />
+              <Label htmlFor="interest-note-optional">Note (optional)</Label>
+              <Input id="interest-note-optional" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="e.g. May EMI principal" />
             </div>
           </div>
           <DialogFooter>
@@ -243,6 +243,7 @@ function PrincipalPanel() {
 }
 
 function InterestPanel({ type, label, hint }: { type: InterestType; label: string; hint: string }) {
+  const fieldId = useId();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -359,10 +360,10 @@ function InterestPanel({ type, label, hint }: { type: InterestType; label: strin
                 <TableCell className="text-muted-foreground">{r.note ?? '-'}</TableCell>
                 <TableCell className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => openEdit(r)}>
+                    <Button aria-label="Edit" size="icon" variant="ghost" onClick={() => openEdit(r)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="ghost" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
+                    <Button aria-label="Delete" size="icon" variant="ghost" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
@@ -379,16 +380,16 @@ function InterestPanel({ type, label, hint }: { type: InterestType; label: strin
           <DialogHeader><DialogTitle>{editingId ? 'Edit' : 'Record'} {label}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1">
-              <Label>Date</Label>
-              <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
+              <Label htmlFor={`${fieldId}-date-2`}>Date</Label>
+              <Input id={`${fieldId}-date-2`} type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Amount (₹)</Label>
-              <Input type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="e.g. 45000" />
+              <Label htmlFor={`${fieldId}-amount-2`}>Amount (₹)</Label>
+              <Input id={`${fieldId}-amount-2`} type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="e.g. 45000" />
             </div>
             <div className="space-y-1">
-              <Label>Note (optional)</Label>
-              <Input value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="e.g. May statement" />
+              <Label htmlFor={`${fieldId}-note-optional-2`}>Note (optional)</Label>
+              <Input id={`${fieldId}-note-optional-2`} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="e.g. May statement" />
             </div>
           </div>
           <DialogFooter>

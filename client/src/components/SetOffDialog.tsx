@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useId, useEffect, useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowLeftRight, Loader2 } from 'lucide-react';
@@ -61,6 +61,7 @@ export function SetOffDialog({
   /** Correcting an existing knock-off rather than recording a new one. */
   editing?: SetOff | null;
 }) {
+  const fieldId = useId();
   const qc = useQueryClient();
   const isEdit = !!editing;
   const [partyId, setPartyId] = useState(initialPartyId ?? '');
@@ -203,10 +204,10 @@ export function SetOffDialog({
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1 sm:col-span-2">
-              <Label>Party</Label>
+              <Label htmlFor={`${fieldId}-party`}>Party</Label>
               {/* Both sides of a knock-off belong to one party by definition, so
                   a correction can restate the amounts but never move parties. */}
-              <Combobox
+              <Combobox id={`${fieldId}-party`}
                 options={options}
                 value={partyId}
                 onChange={setPartyId}

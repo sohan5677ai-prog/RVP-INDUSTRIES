@@ -177,7 +177,7 @@ export default function LorryConfirmations() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">{waitingCount}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Booked, not yet dispatched</p>
+            <p className="text-xs text-muted-foreground mt-1">Booked, not yet dispatched</p>
           </CardContent>
         </Card>
         <Card className="bg-card border shadow-sm">
@@ -187,7 +187,7 @@ export default function LorryConfirmations() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{waitingTonnes.toFixed(2)} t</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Across the waiting lorries</p>
+            <p className="text-xs text-muted-foreground mt-1">Across the waiting lorries</p>
           </CardContent>
         </Card>
         <Card className="bg-card border shadow-sm">
@@ -197,7 +197,7 @@ export default function LorryConfirmations() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{rupees(waitingFreight)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">As quoted in the messages</p>
+            <p className="text-xs text-muted-foreground mt-1">As quoted in the messages</p>
           </CardContent>
         </Card>
       </div>
@@ -268,7 +268,7 @@ export default function LorryConfirmations() {
                             {r.lorryNumber ?? '-'}
                           </div>
                           {r.requirementCode && (
-                            <div className="mt-0.5 text-[10px] font-sans font-normal text-muted-foreground">
+                            <div className="mt-0.5 text-xs font-sans font-normal text-muted-foreground">
                               {r.requirementCode}
                               {r.requirement?.supplier ? ` · ${r.requirement.supplier}` : ''}
                             </div>
@@ -285,22 +285,22 @@ export default function LorryConfirmations() {
                         <TableCell className="text-right font-semibold">{freight != null ? rupees(freight) : '-'}</TableCell>
                         <TableCell>
                           {isWaiting(r) ? (
-                            <Badge variant="outline" className="text-[10px] border-amber-400 text-amber-600 dark:text-amber-400">
+                            <Badge variant="outline" className="text-xs border-amber-400 text-amber-600 dark:text-amber-400">
                               Waiting
                             </Badge>
                           ) : isUsed(r) ? (
                             <div className="space-y-0.5">
-                              <Badge variant="default" className="text-[10px] gap-1">
+                              <Badge variant="default" className="text-xs gap-1">
                                 <CheckCircle2 className="h-3 w-3" /> Used
                               </Badge>
                               {r.dispatch && (
-                                <div className="text-[10px] text-muted-foreground">
+                                <div className="text-xs text-muted-foreground">
                                   {r.dispatch.buyer ?? 'dispatch'} · {shortDate(r.dispatch.dispatchDate)}
                                 </div>
                               )}
                             </div>
                           ) : (
-                            <Badge variant="secondary" className="text-[10px]">Dismissed</Badge>
+                            <Badge variant="secondary" className="text-xs">Dismissed</Badge>
                           )}
                         </TableCell>
                         <TableCell className="text-right">
@@ -446,44 +446,44 @@ function EditBookingDialog({ booking, onClose }: { booking: LorryConfirmation | 
           )}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">Lorry No</Label>
-              <Input value={form.lorryNumber} onChange={(e) => setForm((s) => ({ ...s, lorryNumber: e.target.value }))} placeholder="e.g. AP39T8217" />
+              <Label htmlFor="lorry-confirmations-lorry-no" className="text-xs">Lorry No</Label>
+              <Input id="lorry-confirmations-lorry-no" value={form.lorryNumber} onChange={(e) => setForm((s) => ({ ...s, lorryNumber: e.target.value }))} placeholder="e.g. AP39T8217" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Date</Label>
-              <Input type="date" value={form.messageDate} onChange={(e) => setForm((s) => ({ ...s, messageDate: e.target.value }))} />
+              <Label htmlFor="lorry-confirmations-date" className="text-xs">Date</Label>
+              <Input id="lorry-confirmations-date" type="date" value={form.messageDate} onChange={(e) => setForm((s) => ({ ...s, messageDate: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Driver Name</Label>
-              <Input value={form.driverName} onChange={(e) => setForm((s) => ({ ...s, driverName: e.target.value }))} placeholder="e.g. Moula" />
+              <Label htmlFor="lorry-confirmations-driver-name" className="text-xs">Driver Name</Label>
+              <Input id="lorry-confirmations-driver-name" value={form.driverName} onChange={(e) => setForm((s) => ({ ...s, driverName: e.target.value }))} placeholder="e.g. Moula" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Driver Phone</Label>
-              <Input value={form.driverPhone} onChange={(e) => setForm((s) => ({ ...s, driverPhone: e.target.value }))} placeholder="e.g. 7207012803" />
+              <Label htmlFor="lorry-confirmations-driver-phone" className="text-xs">Driver Phone</Label>
+              <Input id="lorry-confirmations-driver-phone" value={form.driverPhone} onChange={(e) => setForm((s) => ({ ...s, driverPhone: e.target.value }))} placeholder="e.g. 7207012803" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Tonnage (tonnes)</Label>
-              <Input type="number" step="0.01" value={form.tonnes} onChange={(e) => setForm((s) => ({ ...s, tonnes: e.target.value }))} placeholder="e.g. 30" />
+              <Label htmlFor="lorry-confirmations-tonnage-tonnes" className="text-xs">Tonnage (tonnes)</Label>
+              <Input id="lorry-confirmations-tonnage-tonnes" type="number" step="0.01" value={form.tonnes} onChange={(e) => setForm((s) => ({ ...s, tonnes: e.target.value }))} placeholder="e.g. 30" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Freight (₹)</Label>
-              <Input type="number" step="1" value={form.freightAmount} onChange={(e) => setForm((s) => ({ ...s, freightAmount: e.target.value }))} placeholder="e.g. 75000" />
-              {perTonne != null && <p className="text-[11px] text-muted-foreground">= {rupees(perTonne)}/tonne</p>}
+              <Label htmlFor="lorry-confirmations-freight" className="text-xs">Freight (₹)</Label>
+              <Input id="lorry-confirmations-freight" type="number" step="1" value={form.freightAmount} onChange={(e) => setForm((s) => ({ ...s, freightAmount: e.target.value }))} placeholder="e.g. 75000" />
+              {perTonne != null && <p className="text-xs text-muted-foreground">= {rupees(perTonne)}/tonne</p>}
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">Requirement Code</Label>
-            <Input
+            <Label htmlFor="lorry-confirmations-requirement-code" className="text-xs">Requirement Code</Label>
+            <Input id="lorry-confirmations-requirement-code"
               value={form.requirementCode}
               onChange={(e) => setForm((s) => ({ ...s, requirementCode: e.target.value }))}
               placeholder="e.g. 16NOV-02"
             />
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               The code given to the transporter when this lorry was asked for. Filling it links the booking to that
               purchase order and lets the driver be sent the factory pin. Leave it blank for a sale lorry.
             </p>
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             The freight here is the transporter's quote, kept for the record - it does not change what a dispatch was costed at.
           </p>
         </div>

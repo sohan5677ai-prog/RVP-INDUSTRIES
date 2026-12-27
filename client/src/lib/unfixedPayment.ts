@@ -1,4 +1,5 @@
 import { api, ApiError } from '@/lib/api';
+import { confirmDialog } from '@/lib/confirm';
 
 /**
  * POST /payments, handling the unfixed-contract over-advance warning.
@@ -28,7 +29,7 @@ export async function postPaymentWithAdvanceCheck<T = unknown>(
     return await send(false);
   } catch (e) {
     if (e instanceof ApiError && e.status === 428) {
-      if (!window.confirm(e.message)) return null;
+      if (!await confirmDialog(e.message)) return null;
       return send(true);
     }
     throw e;

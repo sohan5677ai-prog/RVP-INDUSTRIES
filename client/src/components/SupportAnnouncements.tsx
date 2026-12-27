@@ -111,7 +111,7 @@ export default function SupportAnnouncements() {
           </p>
 
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground truncate">
+            <span className="text-xs text-muted-foreground truncate">
               {t.resolvedByName ? `Resolved by ${t.resolvedByName}` : 'Resolved'}
             </span>
             <div className="flex items-center gap-1.5 shrink-0">

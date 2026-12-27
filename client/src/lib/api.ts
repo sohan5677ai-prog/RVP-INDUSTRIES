@@ -7,14 +7,14 @@ import {
   clearToken,
   clearSession,
   getRefreshToken,
-  refreshAccessToken,
   setSession,
+  authFetch,
 } from './apiBase';
 import { withMediaToken } from './mediaToken';
 
 // Re-exported so existing imports from './api' keep working; the definitions
 // live in apiBase.ts so mediaToken.ts can use them without an import cycle.
-export { API_BASE, getToken, setToken, clearToken, clearSession, setSession, getRefreshToken };
+export { API_BASE, getToken, setToken, clearToken, clearSession, setSession, getRefreshToken, authFetch };
 
 /**
  * Paths `cctv-bridge.mjs` serves itself on the cabin LAN.
@@ -72,8 +72,6 @@ export function getScaleApiUrl(path: string): string {
   return needsToken ? withMediaToken(url) : url;
 }
 
-const BASE = API_BASE;
-
 export class ApiError extends Error {
   status: number;
   details?: unknown;
@@ -94,28 +92,8 @@ interface ApiOptions {
   timeoutMs?: number;
 }
 
-/**
- * Endpoints that must never trigger a refresh-and-retry: the refresh itself,
- * and the unauthenticated credential endpoints. A 401 from any of these is a
- * real answer, not an expired access token.
- */
-const NO_REFRESH_PATHS = [
-  '/auth/refresh',
-  '/auth/login',
-  '/auth/mfa/verify',
-  '/auth/kiosk',
-  '/auth/forgot-password',
-  '/auth/reset-password',
-];
-
 export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
-  return apiOnce<T>(path, opts, true);
-}
-
-async function apiOnce<T>(path: string, opts: ApiOptions, mayRetry: boolean): Promise<T> {
   const headers: Record<string, string> = {};
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
 
   let body: BodyInit | undefined;
   if (opts.multipart) {
@@ -126,29 +104,12 @@ async function apiOnce<T>(path: string, opts: ApiOptions, mayRetry: boolean): Pr
   }
 
   return withRequestDeadline(opts.signal, opts.timeoutMs ?? 60_000, async (signal) => {
-    const res = await fetch(`${BASE}${path}`, {
+    const res = await authFetch(path, {
       signal,
       method: opts.method ?? 'GET',
       headers,
       body,
     });
-
-    // A 401 now usually means nothing worse than a fifteen-minute access token
-    // having expired, so try the refresh token once before giving up. Only if
-    // that fails is the session genuinely gone (revoked elsewhere, idle window
-    // lapsed, password changed, account disabled), and only then do we sign
-    // out - broadcasting it so AuthProvider drops the user without a reload.
-    if (res.status === 401) {
-      const refreshable =
-        mayRetry && !!token && !!getRefreshToken() && !NO_REFRESH_PATHS.includes(path);
-      if (refreshable && (await refreshAccessToken())) {
-        return apiOnce<T>(path, opts, false);
-      }
-      clearSession();
-      if (token && path !== '/auth/login') {
-        window.dispatchEvent(new Event('auth:unauthorized'));
-      }
-    }
 
     // 402 = the licensing gate rejected the call (subscription expired / stopped).
     // Broadcast it so SubscriptionBoundary can flip to the paywall without a
@@ -191,16 +152,8 @@ async function apiOnce<T>(path: string, opts: ApiOptions, mayRetry: boolean): Pr
  * back a Blob. Plain <a href> links can't carry the bearer token.
  */
 export async function apiBlob(path: string, opts: Pick<ApiOptions, 'signal' | 'timeoutMs'> = {}): Promise<Blob> {
-  const headers: Record<string, string> = {};
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-
   return withRequestDeadline(opts.signal, opts.timeoutMs ?? 120_000, async (signal) => {
-    const res = await fetch(`${BASE}${path}`, { headers, signal });
-    if (res.status === 401) {
-      clearToken();
-      if (token) window.dispatchEvent(new Event('auth:unauthorized'));
-    }
+    const res = await authFetch(path, { signal });
     if (!res.ok) throw new ApiError(res.status, res.statusText);
     return res.blob();
   });

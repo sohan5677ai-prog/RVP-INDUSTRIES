@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Wrench, Plus, Loader2, Trash2, Pencil } from 'lucide-react';
@@ -32,6 +32,7 @@ const MAINTENANCE_COLUMNS: ExportColumn<MaintenanceExpense>[] = [
 const today = () => new Date().toISOString().slice(0, 10);
 
 export default function Maintenance({ embedded = false }: { embedded?: boolean } = {}) {
+  const fieldId = useId();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -163,10 +164,10 @@ export default function Maintenance({ embedded = false }: { embedded?: boolean }
                 <TableCell className="text-muted-foreground">{r.note ?? '-'}</TableCell>
                 <TableCell className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => openEdit(r)}>
+                    <Button aria-label="Edit" size="icon" variant="ghost" onClick={() => openEdit(r)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="ghost" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
+                    <Button aria-label="Delete" size="icon" variant="ghost" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
@@ -182,20 +183,20 @@ export default function Maintenance({ embedded = false }: { embedded?: boolean }
           <DialogHeader><DialogTitle>{editingId ? 'Edit' : 'Record'} Maintenance Expense</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1">
-              <Label>Date</Label>
-              <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
+              <Label htmlFor={`${fieldId}-date`}>Date</Label>
+              <Input id={`${fieldId}-date`} type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Description</Label>
-              <Input placeholder="e.g. QED AMC, factory repair" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+              <Label htmlFor={`${fieldId}-description`}>Description</Label>
+              <Input id={`${fieldId}-description`} placeholder="e.g. QED AMC, factory repair" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Amount (₹)</Label>
-              <Input type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
+              <Label htmlFor={`${fieldId}-amount`}>Amount (₹)</Label>
+              <Input id={`${fieldId}-amount`} type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label>Note (optional)</Label>
-              <Input value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+              <Label htmlFor={`${fieldId}-note-optional`}>Note (optional)</Label>
+              <Input id={`${fieldId}-note-optional`} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
             </div>
           </div>
           <DialogFooter>

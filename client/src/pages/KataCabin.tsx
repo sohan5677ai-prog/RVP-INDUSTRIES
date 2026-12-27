@@ -1,3 +1,4 @@
+import { usePageTitle } from '@/lib/usePageTitle';
 import { useEffect, useState } from 'react';
 import { LoaderCircle, MonitorCog, ShieldAlert } from 'lucide-react';
 import { API_BASE, setToken } from '@/lib/api';
@@ -12,6 +13,7 @@ const CABIN_KEY_STORAGE = 'rvp_kata_cabin_installation_key';
  * that local installation key for a narrowly-scoped API token automatically.
  */
 export default function KataCabin() {
+  usePageTitle('Kata cabin');
   const [state, setState] = useState<'starting' | 'ready' | 'not-activated' | 'error'>('starting');
   const [message, setMessage] = useState('Connecting the kata cabin…');
 
@@ -85,7 +87,7 @@ export default function KataCabin() {
 
   const notActivated = state === 'not-activated';
   return (
-    <main className="min-h-screen bg-[#15130f] text-stone-100 grid place-items-center p-6">
+    <main className="on-dark min-h-screen bg-[#15130f] text-stone-100 grid place-items-center p-6">
       <section className="w-full max-w-md rounded-3xl border border-amber-500/20 bg-stone-900 p-8 text-center shadow-2xl shadow-black/40">
         <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-amber-500/10 text-amber-400 ring-1 ring-amber-500/25">
           {notActivated ? <MonitorCog className="h-7 w-7" /> : state === 'error' ? <ShieldAlert className="h-7 w-7" /> : <LoaderCircle className="h-7 w-7 animate-spin" />}

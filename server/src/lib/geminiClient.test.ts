@@ -3,7 +3,7 @@ import { createGeminiClient } from './geminiClient.js';
 
 // A non-literal path: the function lives outside rootDir, so a plain import
 // would fail the server's tsc build.
-const RELAY_MODULE = '../../../supabase/functions/gemini-relay/index.ts';
+const RELAY_MODULE = new URL('../../../supabase/functions/gemini-relay/index.ts', import.meta.url).href;
 const { relay } = (await import(/* @vite-ignore */ RELAY_MODULE)) as {
   relay: (req: Request, secret: string | undefined) => Promise<Response>;
 };

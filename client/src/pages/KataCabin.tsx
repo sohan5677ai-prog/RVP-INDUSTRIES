@@ -59,6 +59,28 @@ export default function KataCabin() {
     activate();
   }, []);
 
+  // The cabin's login lasts a week; renew it twice a day so a screen left open
+  // never signs itself out. A failed try just waits for the next one.
+  useEffect(() => {
+    if (state !== 'ready') return;
+    const renew = async () => {
+      const key = localStorage.getItem(CABIN_KEY_STORAGE);
+      if (!key) return;
+      try {
+        const res = await fetch(`${API_BASE}/auth/kiosk`, {
+          method: 'POST',
+          headers: { 'X-Kata-Cabin-Key': key },
+        });
+        const data = await res.json();
+        if (res.ok && data.token) setToken(data.token);
+      } catch {
+        /* offline: the current login still has days left */
+      }
+    };
+    const timer = setInterval(renew, 12 * 60 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [state]);
+
   if (state === 'ready') return <WeighbridgeScreen cabinMode />;
 
   const notActivated = state === 'not-activated';

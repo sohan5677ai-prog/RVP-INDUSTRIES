@@ -1,8 +1,8 @@
 import type { Request, Response } from 'express';
-import crypto from 'node:crypto';
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { HttpError } from '../lib/httpError.js';
+import { secretMatches } from '../lib/secretMatch.js';
 import { FACTORY, resolvePlace, kmBetween, ROAD_FACTOR, AVG_LORRY_KMPH } from '../lib/gpsPlaces.js';
 import { resolveDestination } from '../lib/destinationPin.js';
 import { progressAlongRoute, OFF_ROUTE_KM, type LatLng } from '../lib/routeGeometry.js';
@@ -42,11 +42,8 @@ const MAX_RECORDS_PER_PUSH = 500;
  * a provider's URL-validation probe (GET) without a token while still refusing
  * unauthenticated writes.
  *
- * The token is accepted from four places because the caller is someone else's
- * server and we do not control what it can send: most platforms can set a
- * header, some can only append a query parameter. Headers are what the
- * integration note asks for - a token in the URL ends up in access logs at
- * both ends.
+ * Accepted from three headers because the caller is someone else's server.
+ * Never from the address: a token in a URL ends up in access logs at both ends.
  */
 function assertPushAuthorised(req: Request): void {
   const expected = process.env.GPS_PUSH_TOKEN;
@@ -62,16 +59,9 @@ function assertPushAuthorised(req: Request): void {
     bearer,
     req.headers['x-api-key'],
     req.headers['x-gps-token'],
-    (req.query.token as string | undefined),
   ];
 
-  const ok = candidates.some((value) => {
-    if (typeof value !== 'string' || value.length === 0) return false;
-    const a = Buffer.from(value);
-    const b = Buffer.from(expected);
-    if (a.length !== b.length) return false;
-    return crypto.timingSafeEqual(a, b);
-  });
+  const ok = candidates.some((value) => secretMatches(value, expected));
 
   if (!ok) throw new HttpError(401, 'Invalid or missing GPS push token');
 }

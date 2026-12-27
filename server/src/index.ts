@@ -11,7 +11,9 @@ import { apiLimiter } from "./middleware/rateLimit.js";
 import { assertJwtSecret } from "./lib/jwt.js";
 import { isOriginAllowed, originPolicyFromEnv } from "./lib/corsOrigin.js";
 import { requireMediaRead, requireMediaWrite } from "./middleware/mediaAuth.js";
-import { requireAuth } from "./middleware/auth.js";
+import { requireAuth, requireScaleManager } from "./middleware/auth.js";
+import { checkWeighbridgeInput } from "./lib/weighbridgeInput.js";
+import { assertSafeDevStart, planDevStart } from "./lib/localDev.js";
 import { requestContextMiddleware } from "./lib/requestContext.js";
 import { prisma } from "./lib/prisma.js";
 import { clearComputeCacheOnWrite } from "./lib/computeCache.js";
@@ -21,6 +23,10 @@ import { syncTransportRateCards } from "./services/transportRateCard.service.js"
 // Fail fast if the JWT secret isn't configured, rather than booting an insecure
 // server that only errors on the first login.
 assertJwtSecret();
+
+// Only ever acts when running from source on a PC; a no-op on the hosted server.
+const startPlan = planDevStart({ entryUrl: import.meta.url, argv: process.argv, env: process.env });
+assertSafeDevStart(startPlan);
 
 const app = express();
 
@@ -211,10 +217,10 @@ app.get("/api/weighbridge/scale/stream", requireMediaRead, (req, res, next) => {
 app.get("/api/weighbridge/scale/ports", requireMediaWrite, (req, res, next) => {
   import("./controllers/weighbridge.controller.js").then((m) => m.listScalePortsHandler(req, res)).catch(next);
 });
-app.post("/api/weighbridge/scale/config", requireMediaWrite, (req, res, next) => {
+app.post("/api/weighbridge/scale/config", requireMediaWrite, requireScaleManager, checkWeighbridgeInput, (req, res, next) => {
   import("./controllers/weighbridge.controller.js").then((m) => m.configScalePortHandler(req, res)).catch(next);
 });
-app.post("/api/weighbridge/scale/broadcast", requireMediaWrite, (req, res, next) => {
+app.post("/api/weighbridge/scale/broadcast", requireMediaWrite, checkWeighbridgeInput, (req, res, next) => {
   import("./controllers/weighbridge.controller.js").then((m) => m.broadcastScaleReadingHandler(req, res)).catch(next);
 });
 
@@ -241,7 +247,7 @@ app.use("/api", apiLimiter, clearComputeCacheOnWrite, bulkReadAudit(), fileUrlRe
 app.use(errorHandler);
 
 const port = Number(process.env.PORT ?? 4000);
-app.listen(port, "0.0.0.0", () => {
+app.listen(port, startPlan.host, () => {
   logger.info(`rvp-server listening on http://localhost:${port}`);
 
   // Memory telemetry. Render kills the process at 512 MB with no word on what
@@ -255,6 +261,10 @@ app.listen(port, "0.0.0.0", () => {
     if (m.rss > 420 * 1048576) logger.warn(line);
     else logger.info(line);
   }, 5 * 60_000).unref();
+
+  // A development copy on the live database stops here: no boot-time writes and
+  // no scheduled jobs, which the hosted server already runs.
+  if (!startPlan.runJobs) return;
 
   // Bootstrap missing accounts. (40040 Internal Weight Profit was decommissioned.)
   //

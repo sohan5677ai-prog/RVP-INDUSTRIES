@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { HttpError } from '../lib/httpError.js';
+import { secretMatches } from '../lib/secretMatch.js';
 
 /**
  * Auth for the office-PC Tally agent. The agent runs on a different machine and
@@ -14,7 +15,7 @@ export function requireTallyAgent(req: Request, _res: Response, next: NextFuncti
   }
   const header = req.headers.authorization;
   const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
-  if (!token || token !== expected) {
+  if (!secretMatches(token, expected)) {
     throw new HttpError(401, 'Invalid Tally agent token');
   }
   next();

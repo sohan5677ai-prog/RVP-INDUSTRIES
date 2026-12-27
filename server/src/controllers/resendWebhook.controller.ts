@@ -18,7 +18,7 @@ interface ResendWebhookPayload {
 }
 
 /**
- * Validates Svix signature sent by Resend if RESEND_WEBHOOK_SECRET is set.
+ * Validates the Svix signature Resend sends with every event.
  */
 function verifyResendSignature(
   rawBody: Buffer | string | undefined,
@@ -75,6 +75,10 @@ function verifyResendSignature(
 export async function handleResendWebhook(req: Request, res: Response) {
   const secret = process.env.RESEND_WEBHOOK_SECRET;
 
+  if (!secret && process.env.NODE_ENV === 'production') {
+    logger.error('Resend webhook refused: RESEND_WEBHOOK_SECRET is not set on the server');
+    return res.status(503).json({ error: 'Webhook is not configured' });
+  }
   if (secret) {
     const rawBody = (req as unknown as { rawBody?: Buffer }).rawBody;
     const isValid = verifyResendSignature(rawBody, req.headers, secret);

@@ -223,7 +223,7 @@ export default function Users() {
               >
                 <option value="ADMIN">Admin</option>
                 <option value="USER">User</option>
-                <option value="OWNER">Owner</option>
+                {(isDeveloper || currentUser?.role === 'OWNER') && <option value="OWNER">Owner</option>}
                 {isDeveloper && <option value="DEVELOPER">Developer</option>}
               </select>
             </div>

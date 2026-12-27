@@ -80,14 +80,13 @@ export function signAccessToken(payload: AccessTokenPayload): string {
  * for them, which is correct: they are not authenticated by a password, so a
  * password change has no bearing on them.
  *
- * The tradeoff is deliberate and worth stating plainly: these tokens cannot be
- * revoked except by rotating JWT_SECRET. The cabin's is constrained to the
- * weighbridge routes by the KATA_CABIN scope check, which is what makes that
- * acceptable.
+ * They last a week and the cabin screen renews its own twice a day. Disabling
+ * the cabin account stops them within 30 seconds (middleware/auth.ts), and the
+ * KATA_CABIN scope confines them to the weighbridge.
  */
 export function signServiceToken(
   payload: Omit<AccessTokenPayload, 'pwdAt'>,
-  expiresIn: jwt.SignOptions['expiresIn'] = '30d'
+  expiresIn: jwt.SignOptions['expiresIn'] = '7d'
 ): string {
   return jwt.sign({ ...payload, pwdAt: 0 }, getSecret(), { expiresIn });
 }

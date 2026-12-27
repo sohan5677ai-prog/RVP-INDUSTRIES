@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import type { WaDelivery, WaLanguage } from '@prisma/client';
+import { secretMatches } from '../lib/secretMatch.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
@@ -1775,8 +1776,8 @@ function routeWebhookEvent(rawBody: unknown): WebhookRoute {
  * The URL is public (Fast2SMS can't send a JWT), so when
  * FAST2SMS_WEBHOOK_SECRET is set we require it back on every call - otherwise
  * anyone who learns the URL can post fabricated transporter messages and get
- * freight drafts queued for confirmation. Unset = accept everything, so an
- * un-configured deploy keeps working.
+ * freight drafts queued for confirmation. Unset on the hosted server = refuse
+ * everything (503, so Fast2SMS retries); unset elsewhere = accept.
  *
  * Inbound messages are WRITTEN BEFORE THE ACK. Once we return 2xx, Fast2SMS
  * considers the event delivered and never retries it, so anything still only in
@@ -1787,9 +1788,14 @@ function routeWebhookEvent(rawBody: unknown): WebhookRoute {
  */
 export async function handleWhatsAppWebhook(req: Request, res: Response) {
   const secret = process.env.FAST2SMS_WEBHOOK_SECRET?.trim();
+  if (!secret && process.env.NODE_ENV === 'production') {
+    logger.error('[whatsapp] webhook refused - FAST2SMS_WEBHOOK_SECRET is not set on the server');
+    res.status(503).json({ error: 'Webhook is not configured' });
+    return;
+  }
   if (secret) {
     const provided = req.header('webhook_secret_key') || req.header('x-webhook-secret');
-    if (provided?.trim() !== secret) {
+    if (!secretMatches(provided?.trim(), secret)) {
       logger.warn('[whatsapp] webhook rejected - bad or missing webhook_secret_key');
       // 401, not 200: a wrong secret is a real misconfiguration, and Fast2SMS
       // retrying makes it visible rather than silently dropping every event.
@@ -1861,13 +1867,15 @@ export async function handleWhatsAppWebhook(req: Request, res: Response) {
 /**
  * Run a scheduled WhatsApp job on demand (public, secret-guarded - so an external
  * cron can drive it despite Render's free-tier spin-down). Job name in the path:
- * `daily`, `weekly` or `dispatch-reminders`. Auth via CRON_SECRET (X-Cron-Secret
- * header or ?secret= query).
+ * `daily`, `weekly` or `dispatch-reminders`. Auth via CRON_SECRET in the
+ * X-Cron-Secret header. Not in the address: those end up in logs and history.
  */
 export async function runWhatsAppJob(req: Request, res: Response) {
   const secret = process.env.CRON_SECRET;
-  const provided = req.header('x-cron-secret') || (typeof req.query.secret === 'string' ? req.query.secret : undefined);
-  if (!secret || provided !== secret) throw new HttpError(401, 'Invalid or missing cron secret');
+  if (req.query.secret !== undefined) {
+    logger.warn('[whatsapp] job call carried its secret in the address - send it as the X-Cron-Secret header');
+  }
+  if (!secretMatches(req.header('x-cron-secret'), secret)) throw new HttpError(401, 'Invalid or missing cron secret');
   const runner = JOB_RUNNERS[req.params.job];
   if (!runner) throw new HttpError(404, `Unknown job "${req.params.job}"`);
   const result = await runner();

@@ -10,11 +10,13 @@ import express from 'express';
 import request from 'supertest';
 
 const sessionFindUnique = vi.fn();
+const userFindUnique = vi.fn();
 const sessionUpdate = vi.fn();
 const sessionDeleteMany = vi.fn();
 
 vi.mock('../src/lib/prisma.js', () => ({
   prisma: {
+    user: { findUnique: (...a: unknown[]) => userFindUnique(...a) },
     userSession: {
       findUnique: (...a: unknown[]) => sessionFindUnique(...a),
       update: (...a: unknown[]) => sessionUpdate(...a),
@@ -23,7 +25,7 @@ vi.mock('../src/lib/prisma.js', () => ({
   },
 }));
 
-const { requireAuth, forgetSession } = await import('../src/middleware/auth.js');
+const { requireAuth, forgetSession, forgetCabinCheck, requireScaleManager } = await import('../src/middleware/auth.js');
 const { signAccessToken, signServiceToken } = await import('../src/lib/tokens.js');
 const { errorHandler } = await import('../src/middleware/error.js');
 const { SERVICE_SESSION_ID } = await import('../src/lib/sessionPolicy.js');
@@ -73,6 +75,8 @@ beforeEach(() => {
   // The 30-second lastSeen cache would short-circuit the DB checks between
   // tests that reuse the same sid.
   forgetSession('sess_1');
+  forgetCabinCheck();
+  userFindUnique.mockReset().mockResolvedValue({ username: 'kata-cabin', disabledAt: null });
 });
 
 afterEach(() => {
@@ -227,6 +231,40 @@ describe('service tokens', () => {
     expect(sessionFindUnique).not.toHaveBeenCalled();
   });
 
+  const cabin = (over: Record<string, unknown> = {}) =>
+    signServiceToken({
+      userId: 'cabin',
+      role: 'USER',
+      sid: SERVICE_SESSION_ID,
+      scope: 'KATA_CABIN',
+      ...over,
+    } as Parameters<typeof signServiceToken>[0]);
+  const ask = (token: string) =>
+    request(buildApp()).get('/protected').set('Authorization', `Bearer ${token}`);
+
+  it('stop working once the cabin account is disabled or deleted', async () => {
+    userFindUnique.mockResolvedValue({ username: 'kata-cabin', disabledAt: new Date() });
+    expect((await ask(cabin())).status).toBe(401);
+    userFindUnique.mockResolvedValue(null);
+    expect((await ask(cabin())).status).toBe(401);
+  });
+
+  it('cannot name a higher role, another account, or skip the cabin scope', async () => {
+    expect((await ask(cabin({ role: 'OWNER' }))).body.role).toBe('USER');
+    expect((await ask(cabin({ scope: undefined, role: 'OWNER' }))).status).toBe(401);
+    userFindUnique.mockResolvedValue({ username: 'someone-else', disabledAt: null });
+    expect((await ask(cabin({ userId: 'owner1' }))).status).toBe(401);
+  });
+
+  it('keep the cabin weighing through a brief database outage', async () => {
+    expect((await ask(cabin())).status).toBe(200);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    userFindUnique.mockRejectedValue(new Error('db down'));
+    expect((await ask(cabin())).status).toBe(200);
+    clock.mockRestore();
+  });
+
   it('401s a token with no sid at all', async () => {
     const legacy = (await import('jsonwebtoken')).default.sign(
       { userId: 'u1', role: 'ADMIN', pwdAt: PWD_AT },
@@ -234,5 +272,19 @@ describe('service tokens', () => {
     );
     const res = await request(buildApp()).get('/protected').set('Authorization', `Bearer ${legacy}`);
     expect(res.status).toBe(401);
+  });
+});
+
+describe('scale settings', () => {
+  const allowed = (user: unknown) => {
+    let err: unknown;
+    requireScaleManager({ user } as never, {} as never, (e?: unknown) => { err = e; });
+    return !err;
+  };
+  it('are for owners, the cabin and its bridge only', () => {
+    expect(allowed({ role: 'OWNER' })).toBe(true);
+    expect(allowed({ role: 'USER', scope: 'KATA_CABIN' })).toBe(true);
+    expect(allowed(undefined)).toBe(true); // the bridge, already let in by its key
+    expect(allowed({ role: 'USER' })).toBe(false);
   });
 });

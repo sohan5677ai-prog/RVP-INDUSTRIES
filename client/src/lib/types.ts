@@ -16,6 +16,7 @@ export interface User {
   mfaEnrolled?: boolean;
   /** True for a privileged role that has not set up two-factor yet. */
   mfaEnrolmentRequired?: boolean;
+  mfaLocked?: boolean;
 }
 
 export interface PartyAddress {

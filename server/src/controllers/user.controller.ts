@@ -90,8 +90,16 @@ export async function listUsers(req: Request, res: Response) {
   );
 }
 
+/** Owner accounts are managed by owners (and the developer), never by an admin. */
+function canManageOwners(req: Request): boolean {
+  return req.user?.role === 'OWNER' || req.user?.role === 'DEVELOPER';
+}
+
 export async function createUser(req: Request, res: Response) {
   const data = userSchema.parse(req.body);
+  if (data.role === 'OWNER' && !canManageOwners(req)) {
+    throw new HttpError(403, 'Only an owner can create an owner account');
+  }
   if (data.role === 'DEVELOPER' && req.user?.role !== 'DEVELOPER') {
     throw new HttpError(403, 'Only a developer can create a developer account');
   }
@@ -136,6 +144,18 @@ export async function updateUser(req: Request, res: Response) {
     }
     if (target.role === 'DEVELOPER') {
       throw new HttpError(403, 'Only a developer can modify a developer account');
+    }
+  }
+
+  if (!canManageOwners(req)) {
+    if (target.role === 'OWNER') throw new HttpError(403, 'Only an owner can modify an owner account');
+    if (data.role === 'OWNER') throw new HttpError(403, 'Only an owner can grant the owner role');
+  }
+  // Always a slip, and one that could leave nobody able to undo it.
+  if (target.id === req.user?.userId) {
+    if (data.disabled) throw new HttpError(400, 'You cannot disable your own account');
+    if (data.role && data.role !== target.role) {
+      throw new HttpError(400, 'You cannot change your own role');
     }
   }
 

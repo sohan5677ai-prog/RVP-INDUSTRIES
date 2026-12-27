@@ -11,9 +11,11 @@ export default defineConfig({
     },
   },
   server: {
-    host: "0.0.0.0",
+    // This computer only. Set DEV_LAN=true to open it from a phone on the same
+    // network (and on the server too, if you point the phone straight at it).
+    host: process.env.DEV_LAN === "true" ? "0.0.0.0" : "localhost",
     port: Number(process.env.PORT) || 5173,
-    allowedHosts: true,
+    allowedHosts: process.env.DEV_LAN === "true" ? true : undefined,
     // Which API this dev client talks to. Overridable so a second checkout -
     // or a second agent session - can run its own server on another port
     // without editing a tracked file.

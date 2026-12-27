@@ -377,6 +377,14 @@ describe('Fast2SMS webhook routing', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('refuses everything on the hosted server when no secret is configured', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const res = await post({ webhook_type: 'incoming_message', from: '91994', body: TRANSPORT_TEXT });
+    vi.unstubAllEnvs();
+    expect(res.statusCode).toBe(503);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('accepts a call carrying the right secret', async () => {
     process.env.FAST2SMS_WEBHOOK_SECRET = 'realsecret';
     const res = await post(

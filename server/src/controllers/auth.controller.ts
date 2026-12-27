@@ -94,12 +94,10 @@ function clientUserAgent(req: Request): string | null {
 }
 
 /**
- * MFA is enforced only when MFA_ENFORCE is on.
+ * Whether privileged roles are REQUIRED to keep two-step login on.
  *
- * Default off, on purpose. Turning this on before the privileged accounts have
- * enrolled would lock every administrator out of the ERP with no way back in
- * except a database edit. So it ships inert: enrol, confirm it works, then set
- * MFA_ENFORCE=true. Same approach as the report-only CSP in Phase 6b.
+ * Someone who has set it up is always asked for a code; this switch only stops
+ * them turning it off again. Set MFA_ENFORCE=true once every owner is enrolled.
  */
 function mfaEnforced(): boolean {
   return process.env.MFA_ENFORCE === 'true';
@@ -114,6 +112,8 @@ interface SessionUser {
   mustChangePassword: boolean;
   mfaEnrolled: boolean;
   mfaEnrolmentRequired: boolean;
+  /** Set up, and not allowed to be switched off. */
+  mfaLocked: boolean;
 }
 
 function shapeUser(u: {
@@ -134,6 +134,7 @@ function shapeUser(u: {
     mustChangePassword: u.mustChangePassword,
     mfaEnrolled: !!u.mfaEnabledAt,
     mfaEnrolmentRequired: mfaRequiredFor(u.role) && !u.mfaEnabledAt,
+    mfaLocked: mfaRequiredFor(u.role) && mfaEnforced(),
   };
 }
 
@@ -209,7 +210,7 @@ export async function login(req: Request, res: Response) {
   if (needsRehash) await upgradePasswordHash(user.id, password);
 
   // MFA: hand back a challenge rather than a session.
-  if (user.mfaEnabledAt && mfaEnforced()) {
+  if (user.mfaEnabledAt && user.mfaSecret) {
     await recordLoginAttempt({ ...attempt, outcome: 'MFA_REQUIRED' });
     return res.json({
       mfaRequired: true,
@@ -745,6 +746,7 @@ export async function me(req: Request, res: Response) {
         mustChangePassword: false,
         mfaEnrolled: false,
         mfaEnrolmentRequired: false,
+        mfaLocked: false,
       },
     });
   }

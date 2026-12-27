@@ -1,12 +1,40 @@
-import rateLimit from 'express-rate-limit';
+import type { Request } from 'express';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { isTrustedCameraBridge } from '../lib/cameraBridgeKey.js';
+import { verifyAccessToken } from '../lib/tokens.js';
+
+/**
+ * Whose allowance a request uses up: the signed-in device's own, or the
+ * network's when nobody is signed in. The whole office is one address, so
+ * counting by address alone let one busy screen lock out everybody else.
+ *
+ * Only a token whose signature checks out earns its own allowance; otherwise a
+ * caller could make up a new one for every request.
+ */
+export function apiLimitKey(req: Request): string {
+  const ip = ipKeyGenerator(req.ip ?? '');
+  try {
+    if (isTrustedCameraBridge(req)) return `bridge:${ip}`;
+    const header = req.headers.authorization;
+    if (header?.startsWith('Bearer ')) {
+      const { sid, userId } = verifyAccessToken(header.slice('Bearer '.length));
+      // The cabin's logins share one sid, so tell its machines apart by address.
+      if (sid) return sid === 'service' ? `service:${userId}:${ip}` : `session:${sid}`;
+    }
+  } catch {
+    // Expired or forged: fall through to the shared, per-network allowance.
+  }
+  return `ip:${ip}`;
+}
 
 /**
  * Global limiter applied to every API request. Generous enough for normal ERP
- * use by a small team, but caps runaway/abusive traffic.
+ * use, but caps runaway/abusive traffic.
  */
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   limit: 1000,
+  keyGenerator: apiLimitKey,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Too many requests, please slow down.' },

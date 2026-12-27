@@ -71,7 +71,8 @@ const LOCAL_CONFIG = loadLocalConfig();
 const setting = (name, fallback = '') => process.env[name] || LOCAL_CONFIG[name] || fallback;
 
 function getDefaultBridgeKey() {
-  const secret = process.env.JWT_SECRET || 'e4e783e85d137a23b282370d8dc67fd2a002425843a69ab32200fc5173040508';
+  const secret = process.env.JWT_SECRET;
+  if (!secret) return '';
   return crypto.createHmac('sha256', secret).update('rvp-cctv-bridge-v1').digest('hex');
 }
 

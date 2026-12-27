@@ -40,7 +40,7 @@ Authorization: Bearer <token>
 X-Gps-Token: <token>
 ```
 
-As a last resort it is also read from `?token=<token>` on the URL — but a token in a URL gets written into access logs at both ends, so a header is strongly preferred.
+The token is not accepted in the URL, because URLs get written into access logs at both ends.
 
 The token is sent to them out of band (not in the same email as this document). Without it, or with a wrong one, the endpoint returns `401` and stores nothing.
 

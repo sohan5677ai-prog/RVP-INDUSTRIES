@@ -10,16 +10,17 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/index.js",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev",
-    "seed": "tsx prisma/seed.ts",
-    "import-data": "tsx prisma/importTestData.ts",
-    "import-pgr-cold": "tsx prisma/importPgrColdStock.ts",
-    "import-murugan-loans": "tsx prisma/importMuruganLoans.ts",
-    "import-sales": "tsx prisma/importPappuSales.ts",
-    "import-husk-sales": "tsx addHuskSales.ts",
-    "delete-sales": "tsx deleteSales.ts",
+    "prisma:migrate": "node scripts/guard-live-db.mjs && prisma migrate dev",
+    "seed": "node scripts/guard-live-db.mjs && tsx prisma/seed.ts",
+    "import-data": "node scripts/guard-live-db.mjs && tsx prisma/importTestData.ts",
+    "import-pgr-cold": "node scripts/guard-live-db.mjs && tsx prisma/importPgrColdStock.ts",
+    "import-murugan-loans": "node scripts/guard-live-db.mjs && tsx prisma/importMuruganLoans.ts",
+    "import-sales": "node scripts/guard-live-db.mjs && tsx prisma/importPappuSales.ts",
+    "import-husk-sales": "node scripts/guard-live-db.mjs && tsx addHuskSales.ts",
+    "delete-sales": "node scripts/guard-live-db.mjs && tsx deleteSales.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:live": "tsx watch src/index.ts --live-db"
   },
   "dependencies": {
     "@google/genai": "^2.8.0",
@@ -62,6 +63,13 @@
     "supertest": "^7.3.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
-    "vitest": "^2.1.8"
+    "vite": "^6.4.6",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1",
+    "effect": "^3.22.6",
+    "deepmerge-ts": "^8.0.0"
   }
 }

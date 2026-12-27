@@ -62,7 +62,8 @@ export default function SecuritySettings() {
   if (!user) return null;
 
   const enrolled = !!user.mfaEnrolled;
-  const required = !!user.mfaEnrolmentRequired || (enrolled && isPrivileged(user.role));
+  const recommended = !!user.mfaEnrolmentRequired;
+  const locked = !!user.mfaLocked;
 
   async function beginEnrolment() {
     setError(null);
@@ -190,12 +191,12 @@ export default function SecuritySettings() {
         </CardHeader>
 
         <CardContent className="space-y-4">
-          {!enrolled && required && stage === 'idle' && (
+          {!enrolled && recommended && stage === 'idle' && (
             <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
               <p className="text-muted-foreground">
-                Your role requires two-factor authentication. Set it up now — once it is enforced,
-                accounts without it will not be able to sign in.
+                Recommended for owners. Once it is on, signing in on this account also asks for a
+                code from your phone. Everyone else signs in as before.
               </p>
             </div>
           )}
@@ -217,12 +218,12 @@ export default function SecuritySettings() {
               <p className="text-sm text-muted-foreground">
                 Set up and active on this account.
               </p>
-              {!required && (
+              {!locked && (
                 <Button variant="outline" size="sm" onClick={() => setShowDisable(true)}>
                   Turn off
                 </Button>
               )}
-              {required && (
+              {locked && (
                 <p className="text-xs text-muted-foreground">
                   It cannot be switched off for your role.
                 </p>
@@ -440,9 +441,4 @@ export default function SecuritySettings() {
       </Card>
     </div>
   );
-}
-
-/** Mirrors MFA_REQUIRED_ROLES in server/src/lib/mfa.ts. */
-function isPrivileged(role: string): boolean {
-  return role === 'ADMIN' || role === 'OWNER' || role === 'DEVELOPER';
 }

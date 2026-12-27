@@ -1,5 +1,11 @@
-import { describe, it, expect } from 'vitest';
-import { resolveOrderEffectiveDetails } from '../lib/orderAddress.js';
+import { describe, it, expect, vi } from 'vitest';
+
+// These orders carry no saved branch addresses beyond the ones given inline.
+vi.mock('../lib/prisma.js', () => ({
+  prisma: { partyAddress: { findUnique: async () => null, findMany: async () => [] } },
+}));
+
+const { resolveOrderEffectiveDetails } = await import('../lib/orderAddress.js');
 
 describe('Dispatch Phone Routing', () => {
   describe('resolveOrderEffectiveDetails for WhatsApp Bundles', () => {

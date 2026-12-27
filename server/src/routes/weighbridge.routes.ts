@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { checkWeighbridgeInput } from '../lib/weighbridgeInput.js';
+import { requireScaleManager } from '../middleware/auth.js';
 import {
   getNextTicketNumberHandler,
   getTicketsHandler,
@@ -30,6 +32,8 @@ import {
 
 const router = Router();
 
+router.use(checkWeighbridgeInput);
+
 router.get('/cctv/stream', asyncHandler(streamCctvHandler));
 router.get('/cctv/snapshot', asyncHandler(snapshotCctvHandler));
 router.post('/cctv/broadcast', asyncHandler(broadcastCctvHandler));
@@ -47,7 +51,7 @@ router.get('/scale/stream', (req, res, next) => {
 router.get('/scale/ports', (req, res, next) => {
   import('../controllers/weighbridge.controller.js').then((m) => m.listScalePortsHandler(req, res)).catch(next);
 });
-router.post('/scale/config', (req, res, next) => {
+router.post('/scale/config', requireScaleManager, (req, res, next) => {
   import('../controllers/weighbridge.controller.js').then((m) => m.configScalePortHandler(req, res)).catch(next);
 });
 router.post('/scale/broadcast', (req, res, next) => {

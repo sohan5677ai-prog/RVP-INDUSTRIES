@@ -1,7 +1,6 @@
 import { MILL_LOCATION } from '../lib/millLocation.js';
 import { applyTargetNet, readTargetNet, TargetNetError } from '../lib/kataTargetNet.js';
 import { Request, Response } from 'express';
-import { timingSafeEqual } from 'crypto';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/httpError.js';
 import { logger } from '../lib/logger.js';
@@ -24,7 +23,7 @@ import { calcKataFee, findCompanyVehicle, isVehicleExempt, clean10DigitPhone } f
 import { renderWeighbridgeSlipPdf } from '../lib/weighbridgeSlipPdf.js';
 import { generateWeighbridgeSlipJpeg } from '../lib/weighbridgeSlipImage.js';
 import { uploadBufferToStorage } from '../lib/upload.js';
-import { weighbridgeSlipToken } from '../lib/weighbridgeSlipToken.js';
+import { checkWeighbridgeSlipToken, weighbridgeSlipToken } from '../lib/weighbridgeSlipToken.js';
 import {
   sendWeighbridgePaidSlip,
   sendWeighbridgeSecondWeightReminder,
@@ -1325,15 +1324,17 @@ export async function sendTicketSlipWhatsappHandler(req: Request, res: Response)
   res.json({ ok: whatsapp.ok, whatsapp });
 }
 
+function assertSlipLink(req: Request, ticket: { id: string; paidAt: Date | null; createdAt: Date }): void {
+  const result = checkWeighbridgeSlipToken(req.query.token, ticket);
+  if (result === 'expired') throw new HttpError(410, 'This slip link has expired. Ask RVP Industries for a new one.');
+  if (result !== 'ok') throw new HttpError(403, 'Invalid slip link');
+}
+
 /** Public, unguessable document URL consumed by WhatsApp's media fetcher. */
 export async function downloadSignedWeighbridgeSlipHandler(req: Request, res: Response) {
   const ticket = await prisma.weighbridgeTicket.findUnique({ where: { id: req.params.id } });
   if (!ticket || !ticket.paidAt) throw new HttpError(404, 'Signed Kata slip not found');
-  const expected = weighbridgeSlipToken(ticket.id, ticket.paidAt, ticket.createdAt) ?? '';
-  const received = String(req.query.token || '');
-  const a = Buffer.from(received);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) throw new HttpError(403, 'Invalid slip link');
+  assertSlipLink(req, ticket);
   const company = await prisma.companyProfile.findFirst({ select: { name: true, address: true, gstin: true, contact: true } });
   const pdf = await renderWeighbridgeSlipPdf(ticket, company || { name: 'RVP INDUSTRIES', address: null, gstin: null, contact: null });
   res.setHeader('Content-Type', 'application/pdf');
@@ -1346,11 +1347,7 @@ export async function downloadSignedWeighbridgeSlipHandler(req: Request, res: Re
 export async function downloadSignedWeighbridgeSlipImageHandler(req: Request, res: Response) {
   const ticket = await prisma.weighbridgeTicket.findUnique({ where: { id: req.params.id } });
   if (!ticket) throw new HttpError(404, 'Signed Kata slip not found');
-  const expected = weighbridgeSlipToken(ticket.id, ticket.paidAt, ticket.createdAt) ?? '';
-  const received = String(req.query.token || '');
-  const a = Buffer.from(received);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) throw new HttpError(403, 'Invalid slip link');
+  assertSlipLink(req, ticket);
 
   const jpegBuffer = await generateWeighbridgeSlipJpeg(ticket);
   res.setHeader('Content-Type', 'image/jpeg');
@@ -1600,9 +1597,15 @@ export async function configScalePortHandler(req: Request, res: Response) {
   if (!port) {
     throw new HttpError(400, 'Port name is required (e.g. COM4)');
   }
+  if (!/^(COM\d{1,3}|\/dev\/[\w./-]{1,60})$/i.test(String(port).trim())) {
+    throw new HttpError(400, 'That is not a valid port name (e.g. COM4)');
+  }
+  if (baudRate && !(Number(baudRate) >= 110 && Number(baudRate) <= 921600)) {
+    throw new HttpError(400, 'That is not a valid scale speed');
+  }
   const { getServerScaleService } = await import('../lib/serverScaleService.js');
   const service = getServerScaleService();
-  await service.setConfig(String(port), baudRate ? Number(baudRate) : undefined);
+  await service.setConfig(String(port).trim(), baudRate ? Number(baudRate) : undefined);
   res.json({ success: true, reading: service.getReading() });
 }
 

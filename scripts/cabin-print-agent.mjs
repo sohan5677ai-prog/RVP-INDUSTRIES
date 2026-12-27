@@ -77,7 +77,8 @@ const LOCAL_CONFIG = loadLocalConfig();
 const setting = (name, fallback = '') => process.env[name] || LOCAL_CONFIG[name] || fallback;
 
 function getDefaultBridgeKey() {
-  const secret = process.env.JWT_SECRET || 'e4e783e85d137a23b282370d8dc67fd2a002425843a69ab32200fc5173040508';
+  const secret = process.env.JWT_SECRET;
+  if (!secret) return '';
   return crypto.createHmac('sha256', secret).update('rvp-cctv-bridge-v1').digest('hex');
 }
 
@@ -99,11 +100,16 @@ console.log(`  Printer: ${CONFIG.printerName || '(System Default)'}`);
 console.log(`  Local Port: ${CONFIG.localPort}`);
 console.log(`  Log file: ${LOG_FILE}`);
 console.log('================================================================');
+if (!CONFIG.bridgeKey) {
+  console.error(`[PRINT-AGENT] PRINTING WILL NOT WORK: set CCTV_BRIDGE_KEY in ${LOCAL_CONFIG_FILE}`);
+}
 
 function getKataCabinAccessKey() {
   const configured = setting('KATA_CABIN_ACCESS_KEY');
   if (configured && configured.length >= 24) return configured;
-  const secret = process.env.JWT_SECRET || 'e4e783e85d137a23b282370d8dc67fd2a002425843a69ab32200fc5173040508';
+  // Without one the agent still works: the bridge key alone opens the print queue.
+  const secret = process.env.JWT_SECRET;
+  if (!secret) return '';
   return crypto.createHmac('sha256', secret)
     .update('rvp-kata-cabin-activation-v1')
     .digest('base64url');
@@ -118,6 +124,7 @@ async function getCabinAuthToken() {
   }
   try {
     const key = getKataCabinAccessKey();
+    if (!key) return null;
     const res = await new Promise((resolve, reject) => {
       const url = new URL(`${CONFIG.cloudApiUrl}/auth/kiosk`);
       const isHttps = url.protocol === 'https:';

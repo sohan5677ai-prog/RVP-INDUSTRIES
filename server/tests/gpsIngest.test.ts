@@ -220,18 +220,23 @@ describe('POST /api/webhooks/gps', () => {
     expect(createMany).not.toHaveBeenCalled();
   });
 
-  it('accepts the token as X-API-Key, Bearer or ?token', async () => {
+  it('accepts the token as X-API-Key, Bearer or X-Gps-Token, never from the URL', async () => {
     createMany.mockResolvedValue({ count: 1 });
     for (const req of [
       fakeReq(reading, { 'x-api-key': 'test-token-0123456789' }),
       fakeReq(reading, { authorization: 'Bearer test-token-0123456789' }),
-      fakeReq(reading, {}, { token: 'test-token-0123456789' }),
+      fakeReq(reading, { 'x-gps-token': 'test-token-0123456789' }),
     ]) {
       const { res, state } = fakeRes();
       await handleGpsPush(req, res);
       expect(state.status).toBe(200);
     }
     expect(createMany).toHaveBeenCalledTimes(3);
+
+    const { res } = fakeRes();
+    await expect(
+      handleGpsPush(fakeReq(reading, {}, { token: 'test-token-0123456789' }), res),
+    ).rejects.toThrow(/GPS push token/);
   });
 
   it('stores a batch and reports the counts', async () => {

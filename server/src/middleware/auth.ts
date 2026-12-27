@@ -50,6 +50,42 @@ export function forgetSession(sid: string) {
   lastSeenCache.delete(sid);
 }
 
+/**
+ * Disabling (or deleting) the cabin account stops its screen within 30 seconds,
+ * even though its token is valid for days.
+ *
+ * If the database cannot be asked, a cabin that was fine a moment ago carries
+ * on: a brief outage must not throw the operator off the scale.
+ */
+const CABIN_CHECK_INTERVAL_MS = 30_000;
+let cabinCheck: { userId: string; at: number } | null = null;
+
+export function forgetCabinCheck() {
+  cabinCheck = null;
+}
+
+async function assertCabinAccountActive(userId: string): Promise<void> {
+  const known = cabinCheck?.userId === userId ? cabinCheck : null;
+  if (known && Date.now() - known.at < CABIN_CHECK_INTERVAL_MS) return;
+
+  let user: { username: string; disabledAt: Date | null } | null;
+  try {
+    user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { username: true, disabledAt: true },
+    });
+  } catch (err) {
+    if (known) return;
+    throw err;
+  }
+  const cabinUsername = process.env.KATA_CABIN_USERNAME || 'kata-cabin';
+  if (!user || user.disabledAt || user.username !== cabinUsername) {
+    cabinCheck = null;
+    throw new HttpError(401, 'The kata cabin account has been disabled.');
+  }
+  cabinCheck = { userId, at: Date.now() };
+}
+
 async function authenticate(req: Request): Promise<void> {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
@@ -73,7 +109,14 @@ async function authenticate(req: Request): Promise<void> {
   // Service principals such as the kata cabin screen. No session row, no idle timeout,
   // and no password to have changed - see signServiceToken.
   if (payload.sid === SERVICE_SESSION_ID) {
-    setContextUser({ userId: payload.userId, userName: payload.name, role: payload.role });
+    // The cabin is the only service principal there is. Without this, a token
+    // that merely claimed to be a service could name any role it liked.
+    if (payload.scope !== 'KATA_CABIN') {
+      throw new HttpError(401, 'Session ended. Please sign in again.');
+    }
+    await assertCabinAccountActive(payload.userId);
+    req.user = { ...payload, role: 'USER' };
+    setContextUser({ userId: payload.userId, userName: payload.name, role: 'USER' });
     return;
   }
 
@@ -154,6 +197,16 @@ async function dropSession(sid: string): Promise<void> {
 /** Reject unless a valid Bearer token with a live device session is present. */
 export function requireAuth(req: Request, _res: Response, next: NextFunction) {
   authenticate(req).then(() => next(), next);
+}
+
+/**
+ * Changing which port the scale is read from. The cabin terminal, the cabin
+ * bridge (already let through by requireMediaWrite, with no user) and managers.
+ */
+export function requireScaleManager(req: Request, _res: Response, next: NextFunction) {
+  const user = req.user;
+  if (!user || user.scope === 'KATA_CABIN' || user.role !== 'USER') return next();
+  next(new HttpError(403, 'Only an owner or the kata cabin can change the scale settings'));
 }
 
 /** Reject unless the authenticated user has one of the allowed roles. */

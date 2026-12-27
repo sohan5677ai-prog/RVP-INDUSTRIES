@@ -2,6 +2,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // Not the compiled copies `npm run build` leaves behind.
+    include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
     // Vitest's default is 5s, which several tests here were already brushing
     // against: the two-page PDF render takes ~4.7s on its own, and the zip
     // round-trips deflate real buffers. They passed only while the suite was
@@ -16,6 +18,10 @@ export default defineConfig({
     // requiring a real JWT_SECRET in the environment. Never used outside tests.
     env: {
       JWT_SECRET: 'test-only-secret-not-used-in-production',
+      // server/.env can point at the live database. Tests must never reach it:
+      // nothing listens on this address, so a test that forgets to mock fails.
+      DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/test',
+      DIRECT_URL: 'postgresql://test:test@127.0.0.1:1/test',
     },
   },
 });

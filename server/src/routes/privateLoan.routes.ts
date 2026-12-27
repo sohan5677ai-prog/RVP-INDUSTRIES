@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { messageLimiter } from '../middleware/rateLimit.js';
 import {
   listPrivateLoans,
   createPrivateLoan,
@@ -23,7 +24,7 @@ router.delete('/private-loans/:id', asyncHandler(deletePrivateLoan));
 router.post('/private-loans/:id/repayments', asyncHandler(createPrivateLoanRepayment));
 router.delete('/private-loan-repayments/:id', asyncHandler(deletePrivateLoanRepayment));
 
-router.post('/private-loans/:id/send-statement', asyncHandler(sendPrivateLoanStatement));
+router.post('/private-loans/:id/send-statement', messageLimiter, asyncHandler(sendPrivateLoanStatement));
 
 router.get('/private-loans/:id/reminder-schedule', asyncHandler(getPrivateLoanReminderSchedule));
 router.put('/private-loans/:id/reminder-schedule', asyncHandler(upsertPrivateLoanReminderSchedule));

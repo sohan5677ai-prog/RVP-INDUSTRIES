@@ -89,6 +89,30 @@ export const webhookLimiter = rateLimit({
 });
 
 /**
+ * Buttons that cost money or message people, counted per signed-in device.
+ * Each is well above a busy day's use; they exist so a stuck button, a script
+ * or a stolen login cannot run up a bill or flood a customer.
+ */
+const perDevice = (limit: number, what: string) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    keyGenerator: apiLimitKey,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: `Too many ${what} in a short time. Please wait a few minutes.` },
+  });
+
+/** Reading invoices, slips and screenshots, quality checks, wish text. */
+export const aiLimiter = perDevice(60, 'AI requests');
+/** Generated pictures cost far more than text. */
+export const aiImageLimiter = perDevice(10, 'pictures generated');
+/** One message to one person. */
+export const messageLimiter = perDevice(60, 'messages sent');
+/** One press that messages many people. */
+export const bulkMessageLimiter = perDevice(5, 'bulk sends');
+
+/**
  * Limiter for the bulk-import parse endpoint. It buffers the whole upload
  * into memory (multer memoryStorage) before parsing, so a few concurrent
  * uploads from one client could pressure memory; this caps how often one

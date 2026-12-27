@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { messageLimiter } from '../middleware/rateLimit.js';
 import {
   listDispatchSlots,
   listDispatchBacklog,
@@ -18,8 +19,8 @@ const router = Router();
 // Static paths first - `/backlog` and `/indent` must not be swallowed by `/:id`.
 router.get('/dispatch-slots/backlog', asyncHandler(listDispatchBacklog));
 router.get('/dispatch-slots/indent', asyncHandler(previewDispatchIndent));
-router.post('/dispatch-slots/indent', asyncHandler(sendDispatchIndent));
-router.post('/dispatch-slots/code-sheet/whatsapp', asyncHandler(sendCodeSheetWhatsapp));
+router.post('/dispatch-slots/indent', messageLimiter, asyncHandler(sendDispatchIndent));
+router.post('/dispatch-slots/code-sheet/whatsapp', messageLimiter, asyncHandler(sendCodeSheetWhatsapp));
 
 router.get('/dispatch-slots', asyncHandler(listDispatchSlots));
 router.post('/dispatch-slots', asyncHandler(createDispatchSlot));

@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { aiLimiter, messageLimiter } from '../middleware/rateLimit.js';
 import {
   approveQualityInspection,
   createQualityInspection,
@@ -45,12 +46,12 @@ router.get('/quality-inspections/:id', asyncHandler(getQualityInspection));
 router.patch('/quality-inspections/:id', asyncHandler(reviewQualityInspection));
 router.post('/quality-inspections/:id/link', asyncHandler(renewQualityLink));
 router.post('/quality-inspections/:id/reshoot', asyncHandler(requestReshoot));
-router.post('/quality-inspections/:id/ai-check', asyncHandler(rerunAiCheck));
+router.post('/quality-inspections/:id/ai-check', aiLimiter, asyncHandler(rerunAiCheck));
 router.post('/quality-inspections/:id/keep', asyncHandler(setKeepMedia));
 router.post('/quality-inspections/:id/card', asyncHandler(previewReportCard));
 router.post('/quality-inspections/:id/report-pdf', asyncHandler(previewReportPdf));
-router.post('/quality-inspections/:id/send-to-party', asyncHandler(sendToParty));
-router.post('/quality-inspections/:id/send-videos-to-owners', asyncHandler(sendOwnerVideos));
+router.post('/quality-inspections/:id/send-to-party', messageLimiter, asyncHandler(sendToParty));
+router.post('/quality-inspections/:id/send-videos-to-owners', messageLimiter, asyncHandler(sendOwnerVideos));
 router.post('/quality-inspections/:id/approve', asyncHandler(approveQualityInspection));
 router.post('/quality-inspections/:id/reject', asyncHandler(rejectQualityInspection));
 router.delete('/quality-inspections/:id', asyncHandler(deleteQualityInspection));

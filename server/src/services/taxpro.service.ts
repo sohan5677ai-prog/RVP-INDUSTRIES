@@ -50,12 +50,7 @@ export class TaxproService {
     if (isSandbox) return; // Sandbox calls are free
 
     const now = Date.now();
-    // Prune calls older than 60 seconds
-    while (this.liveCallTimestamps.length > 0 && now - this.liveCallTimestamps[0] > 60_000) {
-      this.liveCallTimestamps.shift();
-    }
-
-    if (this.liveCallTimestamps.length >= this.MAX_LIVE_CALLS_PER_MINUTE) {
+    if (!this.liveBudgetLeft(now)) {
       const waitSec = Math.ceil((60_000 - (now - this.liveCallTimestamps[0])) / 1000);
       throw new Error(
         `🛡️ TaxPro Credit Safety Guard: Too many live API calls within 1 minute (limit: ${this.MAX_LIVE_CALLS_PER_MINUTE}/min). ` +
@@ -70,6 +65,14 @@ export class TaxproService {
     }
 
     this.liveCallTimestamps.push(now);
+  }
+
+  /** Whether one more live call fits in this minute's allowance. */
+  private static liveBudgetLeft(now = Date.now()): boolean {
+    while (this.liveCallTimestamps.length > 0 && now - this.liveCallTimestamps[0] > 60_000) {
+      this.liveCallTimestamps.shift();
+    }
+    return this.liveCallTimestamps.length < this.MAX_LIVE_CALLS_PER_MINUTE;
   }
 
   // Production is HTTPS with DNS round-robin backups; sandbox is a single host.
@@ -323,11 +326,23 @@ export class TaxproService {
 
     try {
       let lastError: any = null;
+      // Each retry can cost a credit like the first try, so each is counted. The
+      // guard above already counted the first.
+      const countLive = !isSandbox && process.env.NODE_ENV !== 'test';
+      let tries = 0;
 
       for (const base of this.baseUrls(isSandbox)) {
         // Retry transient transport failures against the same host before moving
         // on - important for sandbox, which has only a single base URL.
         for (let attempt = 0; attempt <= this.TRANSPORT_RETRIES; attempt++) {
+          if (countLive && tries++ > 0) {
+            if (!this.liveBudgetLeft()) {
+              throw new Error(
+                `TaxPro is not answering (${this.describeError(lastError)}). Stopped after ${tries - 1} tries to protect your credits. Please wait a minute and try again.`
+              );
+            }
+            this.liveCallTimestamps.push(Date.now());
+          }
           try {
             const res = await fetch(`${base}${path}`, {
               ...init,

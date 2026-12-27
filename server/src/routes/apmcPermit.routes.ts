@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { messageLimiter } from '../middleware/rateLimit.js';
 import {
   listPermits,
   permitStatus,
@@ -24,6 +25,6 @@ router.get('/:id/pdf', asyncHandler(permitPdf));
 router.post('/:id/retry', asyncHandler(retryPermit));
 router.post('/:id/captcha', asyncHandler(answerCaptcha));
 router.post('/:id/cancel', asyncHandler(cancelPermit));
-router.post('/:id/whatsapp', asyncHandler(whatsappPermit));
+router.post('/:id/whatsapp', messageLimiter, asyncHandler(whatsappPermit));
 
 export default router;

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { messageLimiter } from '../middleware/rateLimit.js';
 import {
   bookCurrentMonth,
   closeSaleContract,
@@ -42,7 +43,7 @@ router.delete('/sale-contracts/:id/orders/:orderId', asyncHandler(unlinkSaleOrde
 router.get('/sale-contracts/:id/terms', asyncHandler(getSaleContractTerms));
 router.put('/sale-contracts/:id/terms', asyncHandler(saveSaleContractTerms));
 router.get('/sale-contracts/:id/pdf', asyncHandler(saleContractPdf));
-router.post('/sale-contracts/:id/send-whatsapp', asyncHandler(sendMonthlyNow));
-router.post('/sale-contracts/:id/send-confirmation', asyncHandler(sendConfirmationNow));
+router.post('/sale-contracts/:id/send-whatsapp', messageLimiter, asyncHandler(sendMonthlyNow));
+router.post('/sale-contracts/:id/send-confirmation', messageLimiter, asyncHandler(sendConfirmationNow));
 
 export default router;

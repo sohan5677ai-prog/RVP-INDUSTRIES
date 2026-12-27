@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { messageLimiter } from '../middleware/rateLimit.js';
 import {
   clearEstimatedPrices,
   createPriceEvent,
@@ -21,7 +22,7 @@ router.post('/market-prices/estimate', asyncHandler(estimateMarketPrices));
 router.delete('/market-prices/estimates', asyncHandler(clearEstimatedPrices));
 router.post('/market-prices/events', asyncHandler(createPriceEvent));
 router.delete('/market-prices/events/:id', asyncHandler(deletePriceEvent));
-router.post('/market-prices/remind-now', asyncHandler(remindNow));
+router.post('/market-prices/remind-now', messageLimiter, asyncHandler(remindNow));
 router.put('/market-prices/:day', asyncHandler(saveMarketPriceDay));
 
 export default router;

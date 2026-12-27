@@ -19,6 +19,7 @@ import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { HttpError } from '../lib/httpError.js';
+import { RAZORPAY_TIMEOUT_MS, isTimeout } from '../lib/fetchTimeout.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
   getSubscription,
@@ -133,6 +134,10 @@ router.post(
     }
 
     const auth64 = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+    const noAnswer = (err: unknown): never => {
+      if (isTimeout(err)) throw new HttpError(504, 'The payment gateway did not answer in time. Please try again.');
+      throw err;
+    };
     const rzpRes = await fetch(RAZORPAY_ORDERS_URL, {
       method: 'POST',
       headers: { Authorization: `Basic ${auth64}`, 'Content-Type': 'application/json' },
@@ -142,9 +147,10 @@ router.post(
         receipt: `sub_${Date.now()}`,
         notes: { purpose: 'RVP ERP monthly subscription' },
       }),
-    });
+      signal: AbortSignal.timeout(RAZORPAY_TIMEOUT_MS),
+    }).catch(noAnswer);
 
-    const order: any = await rzpRes.json();
+    const order: any = await rzpRes.json().catch(noAnswer);
     if (!rzpRes.ok || !order.id) {
       logger.error('Razorpay order failed:', order);
       if (rzpRes.status === 401) {

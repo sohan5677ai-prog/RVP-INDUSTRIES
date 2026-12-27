@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { messageLimiter } from '../middleware/rateLimit.js';
 import {
   listCutBills,
   getCutBill,
@@ -30,6 +31,6 @@ router.put('/:id', asyncHandler(updateCutBill));
 router.post('/:id/cancel', asyncHandler(cancelCutBill));
 router.post('/:id/ewb', asyncHandler(generateCutBillEwb));
 router.post('/:id/ewb/cancel', asyncHandler(cancelCutBillEwb));
-router.post('/:id/whatsapp', asyncHandler(whatsappCutBill));
+router.post('/:id/whatsapp', messageLimiter, asyncHandler(whatsappCutBill));
 
 export default router;

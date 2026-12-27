@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { messageLimiter } from '../middleware/rateLimit.js';
 import { checkWeighbridgeInput } from '../lib/weighbridgeInput.js';
 import { requireScaleManager } from '../middleware/auth.js';
 import {
@@ -71,9 +72,9 @@ router.post('/tickets', asyncHandler(createTicketHandler));
 router.patch('/tickets/:id', asyncHandler(updateTicketHandler));
 router.post('/tickets/:id/second-weight', asyncHandler(completeSecondWeightHandler));
 router.patch('/tickets/:id/second-weight', asyncHandler(completeSecondWeightHandler));
-router.post('/tickets/:id/remind-second-weight', asyncHandler(remindSecondWeightHandler));
+router.post('/tickets/:id/remind-second-weight', messageLimiter, asyncHandler(remindSecondWeightHandler));
 router.post('/tickets/:id/verify-payment', asyncHandler(verifyTicketPaymentHandler));
-router.post('/tickets/:id/send-whatsapp-slip', asyncHandler(sendTicketSlipWhatsappHandler));
+router.post('/tickets/:id/send-whatsapp-slip', messageLimiter, asyncHandler(sendTicketSlipWhatsappHandler));
 router.patch('/tickets/:id/cancel', asyncHandler(cancelTicketHandler));
 router.delete('/tickets/:id', asyncHandler(deleteTicketHandler));
 

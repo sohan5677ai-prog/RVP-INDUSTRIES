@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { aiLimiter } from '../middleware/rateLimit.js';
 import { upload, memoryUpload } from '../lib/upload.js';
 import {
   listSaleOrders,
@@ -41,7 +42,7 @@ router.delete('/sale-orders/:id', asyncHandler(deleteSaleOrder));
 
 // Dispatch: read a doc for pre-fill (in-memory), then dispatch a (partial) lorry
 // against the order with the kata slip - creates a SaleDispatch shipment.
-router.post('/sale-orders/extract', memoryUpload.single('document'), asyncHandler(extractSaleDoc));
+router.post('/sale-orders/extract', aiLimiter, memoryUpload.single('document'), asyncHandler(extractSaleDoc));
 router.post(
   '/sale-orders/:id/dispatch',
   upload.fields([{ name: 'kata', maxCount: 1 }]),

@@ -11,6 +11,7 @@
 
 import type { Request, Response, NextFunction } from 'express';
 import { logger } from '../lib/logger.js';
+import { cached } from '../lib/computeCache.js';
 import { getSubscription, isLocked } from '../services/subscription.service.js';
 
 export async function subscriptionGate(req: Request, res: Response, next: NextFunction) {
@@ -18,7 +19,9 @@ export async function subscriptionGate(req: Request, res: Response, next: NextFu
   if (req.user?.role === 'DEVELOPER') return next();
 
   try {
-    const sub = await getSubscription();
+    // Remembered for up to a minute. Any write through the API empties this cache,
+    // so stopping services or paying still takes effect at once.
+    const sub = await cached('subscription:gate', getSubscription);
     if (isLocked(sub)) {
       return res.status(402).json({
         code: 'SUBSCRIPTION_EXPIRED',

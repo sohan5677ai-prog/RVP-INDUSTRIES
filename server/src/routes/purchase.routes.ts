@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { aiLimiter } from '../middleware/rateLimit.js';
 import { upload, memoryUpload } from '../lib/upload.js';
 import {
   listPurchaseOrders,
@@ -60,7 +61,7 @@ router.post('/purchase-orders/:id/close-order', asyncHandler(closePurchaseOrderG
 router.post('/purchase-orders/:id/requirement-code', asyncHandler(issueRequirementCode));
 
 // Stock-in (multipart invoice upload)
-router.post('/stock-in/extract', memoryUpload.single('invoice'), asyncHandler(extractStockInInvoice));
+router.post('/stock-in/extract', aiLimiter, memoryUpload.single('invoice'), asyncHandler(extractStockInInvoice));
 router.post('/stock-in/cold-storage-batch', asyncHandler(createColdStorageBatch));
 router.get('/stock-in', asyncHandler(listStockIns));
 router.get('/stock-in/:id', asyncHandler(getStockIn));

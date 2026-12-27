@@ -1,4 +1,5 @@
 import { MILL_LOCATION } from '../lib/millLocation.js';
+import { WHATSAPP_TIMEOUT_MS, whatsappErrorMessage } from '../lib/fetchTimeout.js';
 import type { WaLanguage } from '@prisma/client';
 export type { WaLanguage };
 import { prisma } from '../lib/prisma.js';
@@ -1019,6 +1020,7 @@ export async function sendWhatsAppTemplate(args: SendArgs): Promise<{ ok: boolea
     try {
       const res = await fetch(`${FAST2SMS_URL}?${params.toString()}`, {
         headers: { Authorization: apiKey },
+        signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
       });
       const text = await res.text();
       if (!res.ok) {
@@ -1043,7 +1045,7 @@ export async function sendWhatsAppTemplate(args: SendArgs): Promise<{ ok: boolea
       logger.info(`[whatsapp] ${args.templateKey} sent to ${target}${testMode ? ' (test mode)' : redirectedBySelfMode ? ' (self mode -> owner)' : ''}`);
       results.push({ ok: true });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = whatsappErrorMessage(err);
       await log(args, 'FAILED', { phone: target, error: msg });
       logger.error(`[whatsapp] ${args.templateKey} send failed: ${msg}`);
       results.push({ ok: false, error: msg });
@@ -1357,6 +1359,7 @@ export async function sendLocationWhatsAppTemplate(
       method: 'POST',
       headers: { Authorization: apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
     });
     const text = await res.text();
     let providerId: string | undefined;
@@ -1381,7 +1384,7 @@ export async function sendLocationWhatsAppTemplate(
     logger.info(`[whatsapp] ${args.templateKey} (location) sent to ${targetNumber}${testMode ? ' (test mode)' : redirectedBySelfMode ? ' (self mode -> owner)' : ''}`);
     return { ok: true };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = whatsappErrorMessage(err);
     await log(logArgs, 'FAILED', { phone: targetNumber, error: msg });
     logger.error(`[whatsapp] ${args.templateKey} (location) send failed: ${msg}`);
     return { ok: false, error: msg };
@@ -2877,6 +2880,7 @@ export async function downloadWhatsAppMedia(urlOrId: string): Promise<{ buffer: 
       try {
         const res = await fetch(ep, {
           headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+          signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
         });
         if (!res.ok) continue;
         const contentType = res.headers.get('content-type') || '';
@@ -2885,6 +2889,7 @@ export async function downloadWhatsAppMedia(urlOrId: string): Promise<{ buffer: 
           if (json?.url) {
             const dlRes = await fetch(json.url, {
               headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+              signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
             });
             if (dlRes.ok) {
               const arrayBuffer = await dlRes.arrayBuffer();
@@ -2967,6 +2972,7 @@ export async function sendSessionTextMessage(args: {
         method: 'POST',
         headers: { Authorization: apiKey, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
       });
 
       // If sending with image failed, retry as pure text
@@ -2983,6 +2989,7 @@ export async function sendSessionTextMessage(args: {
           method: 'POST',
           headers: { Authorization: apiKey, 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
+          signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
         });
       }
 

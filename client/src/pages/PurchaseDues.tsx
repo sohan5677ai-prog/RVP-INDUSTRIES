@@ -129,7 +129,7 @@ export default function PurchaseDuesPage() {
   });
 
   const { data: purchases, isLoading: loadingPurchases } = useQuery({
-    queryKey: ['purchases', { all: true }],
+    queryKey: ['purchases'],
     queryFn: () => api<PurchaseRow[]>('/purchases?all=true'),
   });
 

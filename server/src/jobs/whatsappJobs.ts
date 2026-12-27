@@ -529,6 +529,7 @@ async function runCheckDriverTemplate(): Promise<Record<string, unknown>> {
 
   const res = await fetch('https://www.fast2sms.com/dev/dlt_manager/whatsapp?type=template', {
     headers: { Authorization: apiKey },
+    signal: AbortSignal.timeout(30_000),
   });
   const text = await res.text();
   if (!res.ok) return { error: `HTTP ${res.status}`, body: text.slice(0, 2000) };
@@ -584,6 +585,7 @@ async function runCheckTemplates(): Promise<Record<string, unknown>> {
 
   const res = await fetch('https://www.fast2sms.com/dev/dlt_manager/whatsapp?type=template', {
     headers: { Authorization: apiKey },
+    signal: AbortSignal.timeout(30_000),
   });
   const text = await res.text();
   if (!res.ok) return { error: `HTTP ${res.status}`, body: text.slice(0, 2000), configuredEnv };

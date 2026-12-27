@@ -6,6 +6,8 @@
 // and creating a Subscription against it. One-time orders stay inline in
 // subscription.routes.ts.
 
+import { RAZORPAY_TIMEOUT_MS, isTimeout } from '../lib/fetchTimeout.js';
+
 const RAZORPAY_API = 'https://api.razorpay.com/v1';
 
 /** Error carrying the upstream HTTP status so callers can branch on 401 etc. */
@@ -50,6 +52,12 @@ export async function rzp<T = any>(path: string, { method = 'GET', body }: RzpOp
   if (!keyId || !keySecret) throw new RazorpayError('Razorpay is not configured', 503);
 
   const auth64 = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+  // One deadline covers the answer's body too, so a stalled reply is not read as
+  // an empty success.
+  const noAnswer = (err: unknown): never => {
+    if (isTimeout(err)) throw new RazorpayError('Razorpay did not answer in time. Please try again.', 504);
+    throw err;
+  };
   const res = await fetch(`${RAZORPAY_API}${path}`, {
     method,
     headers: {
@@ -57,8 +65,9 @@ export async function rzp<T = any>(path: string, { method = 'GET', body }: RzpOp
       'Content-Type': 'application/json',
     },
     body: body ? JSON.stringify(body) : undefined,
-  });
-  const data: any = await res.json().catch(() => ({}));
+    signal: AbortSignal.timeout(RAZORPAY_TIMEOUT_MS),
+  }).catch(noAnswer);
+  const data: any = await res.json().catch((err) => (isTimeout(err) ? noAnswer(err) : {}));
   if (!res.ok) {
     throw new RazorpayError(
       data?.error?.description || `Razorpay ${path} failed (${res.status})`,

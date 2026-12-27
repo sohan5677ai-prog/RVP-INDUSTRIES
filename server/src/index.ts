@@ -8,6 +8,7 @@ import { errorHandler } from "./middleware/error.js";
 import { bulkReadAudit } from './middleware/bulkReadAudit.js';
 import { fileUrlRewrite } from './middleware/fileUrlRewrite.js';
 import { apiLimiter } from "./middleware/rateLimit.js";
+import { clientIp } from "./middleware/clientIp.js";
 import { assertJwtSecret } from "./lib/jwt.js";
 import { isOriginAllowed, originPolicyFromEnv } from "./lib/corsOrigin.js";
 import { requireMediaRead, requireMediaWrite } from "./middleware/mediaAuth.js";
@@ -30,9 +31,11 @@ assertSafeDevStart(startPlan);
 
 const app = express();
 
-// Trust the reverse proxy (needed for correct client IPs behind nginx/render,
-// which the rate limiter keys on).
+// One proxy hop, which is right behind nginx. On Render there are more, and
+// clientIp sets the real visitor address. First, because limits, audit rows and
+// login records all read req.ip.
 app.set("trust proxy", 1);
+app.use(clientIp);
 
 // Whole-origin allow-list. CLIENT_ORIGIN (comma-separated) adds custom domains
 // and preview deployments on top of the built-in production origin; localhost

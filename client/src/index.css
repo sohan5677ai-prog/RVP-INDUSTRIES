@@ -155,6 +155,27 @@
   --tone-bark-500: #a99c86;
 }
 
+/* The sign-in page keeps its own dark look in both themes, so its colours are
+   fixed here and do not follow the brand scales below. */
+@theme {
+  --color-login-amber-200: oklch(92.4% 0.12 95.746);
+  --color-login-amber-300: oklch(87.9% 0.169 91.605);
+  --color-login-amber-400: oklch(82.8% 0.189 84.429);
+  --color-login-amber-500: oklch(76.9% 0.188 70.08);
+  --color-login-amber-600: oklch(66.6% 0.179 58.318);
+  --color-login-emerald-600: oklch(59.6% 0.145 163.225);
+  --color-login-orange-500: oklch(70.5% 0.213 47.604);
+  --color-login-rose-400: oklch(71.2% 0.194 13.428);
+  --color-login-rose-500: oklch(64.5% 0.246 16.439);
+  --color-login-violet-600: oklch(54.1% 0.281 293.009);
+  --color-login-zinc-200: oklch(92% 0.004 286.32);
+  --color-login-zinc-300: oklch(87.1% 0.006 286.286);
+  --color-login-zinc-400: oklch(70.5% 0.015 286.067);
+  --color-login-zinc-500: oklch(55.2% 0.016 285.938);
+  --color-login-zinc-900: oklch(21% 0.006 285.885);
+  --color-login-zinc-950: oklch(14.1% 0.005 285.823);
+}
+
 @theme inline {
   /* Three corner styles: small marks, controls, surfaces (plus rounded-full). */
   --radius: 0.375rem;
@@ -346,6 +367,17 @@
     caret-color: var(--foreground);
     -webkit-box-shadow: 0 0 0 1000px var(--card) inset;
     box-shadow: 0 0 0 1000px var(--card) inset;
+    transition: background-color 9999s ease-in-out 0s;
+  }
+  /* The sign-in page is dark in both themes, so its autofill is too. */
+  .login-field-dark:-webkit-autofill,
+  .login-field-dark:-webkit-autofill:hover,
+  .login-field-dark:-webkit-autofill:focus,
+  .login-field-dark:-webkit-autofill:active {
+    -webkit-text-fill-color: #fff;
+    caret-color: #fff;
+    -webkit-box-shadow: 0 0 0 1000px rgb(9 9 11 / 0.9) inset;
+    box-shadow: 0 0 0 1000px rgb(9 9 11 / 0.9) inset;
     transition: background-color 9999s ease-in-out 0s;
   }
   /* Strips that scroll sideways on a phone without showing a bar. */

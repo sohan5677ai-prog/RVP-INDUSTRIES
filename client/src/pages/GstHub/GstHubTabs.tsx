@@ -610,11 +610,51 @@ export function EarlyWarningTab({ onDownload2a, busy, period }: { onDownload2a: 
   );
 }
 
+function UnbookedTable({ rows }: { rows: Unbooked[] }) {
+  return (
+    <div className="glass rounded-2xl overflow-x-auto">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Month</TableHead>
+            <TableHead>Supplier</TableHead>
+            <TableHead>Invoice</TableHead>
+            <TableHead className="text-right">Taxable</TableHead>
+            <TableHead className="text-right">GST</TableHead>
+            <TableHead>What is it?</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((u) => (
+            <TableRow key={u.id}>
+              <TableCell>{periodLabel(u.period)}</TableCell>
+              <TableCell>
+                <div className="font-medium">{u.supplierName || '-'}</div>
+                <div className="font-mono text-xs text-muted-foreground">{u.gstin}</div>
+              </TableCell>
+              <TableCell>{u.invoiceNumber} · {shortDate(u.invoiceDate)}</TableCell>
+              <TableCell className="text-right whitespace-nowrap">{rupees(u.taxable)}</TableCell>
+              <TableCell className="text-right whitespace-nowrap font-semibold">{rupees(u.gst)}</TableCell>
+              <TableCell>
+                <Gstr2bTagPicker supplierGstin={u.gstin} invoiceNumber={u.invoiceNumber} tag={u.tag} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
 // ── Mismatch detective ──────────────────────────────────────────────────────
 
 export function MismatchTab() {
   const { data, isLoading } = useBills();
   const flagged = (data?.bills ?? []).filter((b) => b.flags.length > 0);
+  // Same rule as isSettledTag on the server: a TRADE tag still needs its Stock In.
+  const isDone = (u: Unbooked) => !!u.tag && u.tag.category !== 'TRADE';
+  const open = (data?.unbooked ?? []).filter((u) => !isDone(u));
+  const done = (data?.unbooked ?? []).filter(isDone);
   if (isLoading) return <Loading />;
   return (
     <div className="space-y-6">
@@ -669,46 +709,23 @@ export function MismatchTab() {
         )}
       </div>
       <div className="space-y-2">
-        <h3 className="font-semibold">In your 2B, not in the ERP ({data?.unbooked.length ?? 0})</h3>
+        <h3 className="font-semibold">In your 2B, not in the ERP ({open.length})</h3>
         <p className="text-sm text-muted-foreground">
-          Machinery, flight tickets, CA fees and other non-seed bills land here: 3B already claims them from 2B. Tag each one so it stops
-          reading as a missing purchase. <b>Blocked 17(5)</b> (food, cabs, cars, gifts, building works) is taken out of the 3B credit and listed
+          Machinery, flight tickets, CA fees and other non-seed bills land here: 3B already claims them from 2B. Tag each one and it
+          moves to the tagged list below. <b>Blocked 17(5)</b> (food, cabs, cars, gifts, building works) is taken out of the 3B credit and listed
           for table 4(B)(1).
         </p>
-        {(data?.unbooked.length ?? 0) === 0 ? (
-          <Empty>Every 2B invoice matches a purchase in the ERP.</Empty>
+        {open.length === 0 ? (
+          <Empty>{done.length > 0 ? 'Nothing left to tag.' : 'Every 2B invoice matches a purchase in the ERP.'}</Empty>
         ) : (
-          <div className="glass rounded-2xl overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Month</TableHead>
-                  <TableHead>Supplier</TableHead>
-                  <TableHead>Invoice</TableHead>
-                  <TableHead className="text-right">Taxable</TableHead>
-                  <TableHead className="text-right">GST</TableHead>
-                  <TableHead>What is it?</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data!.unbooked.map((u) => (
-                  <TableRow key={u.id}>
-                    <TableCell>{periodLabel(u.period)}</TableCell>
-                    <TableCell>
-                      <div className="font-medium">{u.supplierName || '-'}</div>
-                      <div className="font-mono text-xs text-muted-foreground">{u.gstin}</div>
-                    </TableCell>
-                    <TableCell>{u.invoiceNumber} · {shortDate(u.invoiceDate)}</TableCell>
-                    <TableCell className="text-right whitespace-nowrap">{rupees(u.taxable)}</TableCell>
-                    <TableCell className="text-right whitespace-nowrap font-semibold">{rupees(u.gst)}</TableCell>
-                    <TableCell>
-                      <Gstr2bTagPicker supplierGstin={u.gstin} invoiceNumber={u.invoiceNumber} tag={u.tag} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <UnbookedTable rows={open} />
+        )}
+        {done.length > 0 && (
+          <details className="pt-2">
+            <summary className="cursor-pointer text-sm font-medium">Tagged, nothing to enter ({done.length})</summary>
+            <p className="py-2 text-sm text-muted-foreground">Picked the wrong tag? Change it here, or clear it to send the bill back to the list above.</p>
+            <UnbookedTable rows={done} />
+          </details>
         )}
       </div>
     </div>

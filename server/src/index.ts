@@ -101,8 +101,8 @@ app.use(
 );
 
 /**
- * The cabin bridge posts a whole JPEG as a base64 string in a JSON body, which
- * is the only thing here that legitimately needs megabytes.
+ * The cabin bridge posts a whole JPEG, older versions as a base64 string in a
+ * JSON body.
  */
 const CAMERA_FRAME_PATHS = [
   '/api/weighbridge/cctv/broadcast',
@@ -111,6 +111,17 @@ const CAMERA_FRAME_PATHS = [
 app.use(CAMERA_FRAME_PATHS, express.raw({ type: 'image/jpeg', limit: '5mb' }));
 // An older bridge still sends base64 in JSON.
 app.use(CAMERA_FRAME_PATHS, express.json({ limit: '15mb' }));
+
+/**
+ * Kata saves carry both camera photos as base64 (snapCam1/snapCam2), and the
+ * WhatsApp slip send carries the slip picture. Two camera frames
+ * alone go past 1 MB, and the general limit below then refused the weighment
+ * with "request entity too large" while the lorry stood on the scale.
+ */
+const KATA_PHOTO_PATHS = [
+  '/api/weighbridge/tickets',
+];
+app.use(KATA_PHOTO_PATHS, express.json({ limit: '15mb' }));
 
 /**
  * Everything else. The largest ordinary body is a GPS push, capped at 500
